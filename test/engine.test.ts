@@ -202,3 +202,36 @@ describe('softClip', () => {
     expect(softClip(1.2)).toBeGreaterThan(softClip(1.1));
   });
 });
+
+describe('Engine start position and levels', () => {
+  it('starts at the given order entry and row', () => {
+    const song = songWithSquare();
+    setCell(song, 10, 0, { note: 60, inst: 1 });
+    const engine = new Engine(song, { sampleRate: RATE, start: { order: 0, row: 10 } });
+    const buf = new Float32Array(256);
+    engine.render(buf, 128);
+    expect(engine.position).toEqual({ order: 0, row: 10 });
+    expect(peak(buf)).toBeGreaterThan(0);
+  });
+
+  it('reports each track\u2019s peak since the last call, after its volume', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 1, { note: 60, inst: 1, vol: 0x20 });
+    const engine = new Engine(song, { sampleRate: RATE });
+    engine.render(new Float32Array(2048), 1024);
+    const levels = engine.takeLevels();
+    expect(levels[0]).toBe(0);
+    expect(levels[1]).toBeGreaterThan(0.45);
+    expect(levels[1]).toBeLessThanOrEqual(0.5 + 1e-6);
+    expect(engine.takeLevels()).toEqual([0, 0, 0, 0]);
+  });
+
+  it('reports no level for muted tracks', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 0, { note: 60, inst: 1 });
+    song.tracks[0]!.mute = true;
+    const engine = new Engine(song, { sampleRate: RATE });
+    engine.render(new Float32Array(2048), 1024);
+    expect(engine.takeLevels()[0]).toBe(0);
+  });
+});

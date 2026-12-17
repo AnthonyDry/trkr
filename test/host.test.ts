@@ -1,0 +1,170 @@
+import { describe, expect, it } from 'vitest';
+import { BLOCK_FRAMES, EngineHost } from '../src/audio/host';
+import type { Sink } from '../src/audio/sinks';
+import { NOTE_OFF, type Song } from '../src/core/song';
+import { tickBoundary } from '../src/engine/sequencer';
+import { peak, songWithSquare } from './helpers';
+
+const RATE = 44100;
+
+class FakeSink implements Sink {
+  played = 0;
+  closed = false;
+  total = 0;
+  private chunks: Float32Array[] = [];
+  constructor(private readonly capacity: number) {}
+  writable(): number {
+    return this.capacity - (this.total - this.played);
+  }
+  write(interleaved: Float32Array, frames: number): void {
+    this.chunks.push(interleaved.slice(0, frames * 2));
+    this.total += frames;
+  }
+  playedFrames(): number {
+    return this.played;
+  }
+  underruns(): number {
+    return 0;
+  }
+  close(): void {
+    this.closed = true;
+  }
+  /** Everything written so far, then forgets it. */
+  take(): Float32Array {
+    const all = new Float32Array(this.chunks.reduce((n, c) => n + c.length, 0));
+    let o = 0;
+    for (const c of this.chunks) {
+      all.set(c, o);
+      o += c.length;
+    }
+    this.chunks = [];
+    return all;
+  }
+}
+
+function setup(capacity = BLOCK_FRAMES * 64) {
+  const song = songWithSquare();
+  song.bpm = 120; // a row is 5512.5 frames
+  song.patterns[0]!.rows[0]![0] = { note: 60, inst: 1, vol: null, fx: null };
+  const sink = new FakeSink(capacity);
+  const host = new EngineHost(sink, RATE);
+  host.handle({ type: 'load', song });
+  return { song, sink, host };
+}
+
+const rowFrame = (song: Song, row: number) => tickBoundary(row * song.ticksPerRow, song, RATE);
+
+describe('EngineHost', () => {
+  it('keeps the sink full of silence while stopped', () => {
+    const { sink, host } = setup();
+    host.pump();
+    expect(sink.writable()).toBe(0);
+    expect(peak(sink.take())).toBe(0);
+    expect(host.status().playing).toBe(false);
+  });
+
+  it('writes whole blocks only', () => {
+    const { sink, host } = setup(BLOCK_FRAMES * 4 + 50);
+    host.pump();
+    expect(sink.total).toBe(BLOCK_FRAMES * 4);
+  });
+
+  it('plays from the top, and goes quiet again after stop', () => {
+    const { sink, host } = setup();
+    host.handle({ type: 'play' });
+    host.pump();
+    expect(peak(sink.take())).toBeGreaterThan(0.1);
+    host.handle({ type: 'stop' });
+    sink.played = sink.total;
+    host.pump();
+    expect(peak(sink.take())).toBe(0);
+  });
+
+  it('reports the row being heard, not the row being rendered', () => {
+    const { song, sink, host } = setup(BLOCK_FRAMES * 256); // about 6 rows ahead
+    host.handle({ type: 'play' });
+    host.pump();
+    expect(host.status()).toMatchObject({ playing: true, position: { order: 0, row: 0 } });
+    sink.played = rowFrame(song, 2) + BLOCK_FRAMES;
+    expect(host.status().position).toEqual({ order: 0, row: 2 });
+    sink.played = rowFrame(song, 5) + BLOCK_FRAMES;
+    expect(host.status().position).toEqual({ order: 0, row: 5 });
+  });
+
+  it('reports stopped once the stop is heard', () => {
+    const { sink, host } = setup();
+    host.handle({ type: 'play' });
+    host.pump();
+    host.handle({ type: 'stop' });
+    expect(host.status().playing).toBe(true); // still draining what was rendered
+    sink.played = sink.total;
+    host.pump();
+    sink.played = sink.total;
+    expect(host.status().playing).toBe(false);
+  });
+
+  it('reports each track’s peak level since the last status', () => {
+    const { host } = setup();
+    host.handle({ type: 'play' });
+    host.pump();
+    const levels = host.status().levels;
+    expect(levels).toHaveLength(4);
+    expect(levels[0]).toBeGreaterThan(0.5);
+    expect(levels.slice(1)).toEqual([0, 0, 0]);
+    expect(host.status().levels).toEqual([0, 0, 0, 0]);
+  });
+
+  it('stops by itself at the end of the song when not looping', () => {
+    const { song, sink, host } = setup();
+    song.patterns[0]!.length = 2;
+    song.patterns[0]!.rows.length = 2;
+    host.handle({ type: 'play', loop: false });
+    for (let i = 0; i < 4; i++) {
+      host.pump();
+      sink.played = sink.total;
+    }
+    expect(host.status().playing).toBe(false);
+  });
+
+  it('starts from a seek position, and restarts there if already playing', () => {
+    const { song, sink, host } = setup(BLOCK_FRAMES * 2);
+    host.handle({ type: 'seek', to: { order: 0, row: 8 } });
+    host.handle({ type: 'play' });
+    host.pump();
+    expect(host.status().position).toEqual({ order: 0, row: 8 });
+
+    sink.played = sink.total;
+    host.handle({ type: 'seek', to: { order: 0, row: 20 } });
+    host.pump();
+    sink.played = sink.total - 1;
+    expect(host.status().position).toEqual({ order: 0, row: 20 });
+    expect(song.bpm).toBe(120);
+  });
+
+  it('applies edits to its own song while playing', () => {
+    const { song, sink, host } = setup();
+    host.handle({ type: 'play' });
+    host.handle({ type: 'edit', edit: { kind: 'setTrack', track: 0, settings: { mute: true } } });
+    host.pump();
+    expect(song.tracks[0]!.mute).toBe(true);
+    expect(peak(sink.take())).toBe(0);
+  });
+
+  it('plays an edited cell when the playhead reaches it', () => {
+    const { song, sink, host } = setup(BLOCK_FRAMES * 512);
+    host.handle({ type: 'edit', edit: { kind: 'setCell', pattern: 0, row: 0, track: 0, cell: { note: null, inst: null, vol: null, fx: null } } });
+    host.handle({ type: 'edit', edit: { kind: 'setCell', pattern: 0, row: 4, track: 1, cell: { note: 64, inst: 1, vol: null, fx: null } } });
+    host.handle({ type: 'edit', edit: { kind: 'setCell', pattern: 0, row: 6, track: 1, cell: { note: NOTE_OFF, inst: null, vol: null, fx: null } } });
+    host.handle({ type: 'play' });
+    host.pump();
+    const out = sink.take();
+    expect(peak(out, 0, 2 * rowFrame(song, 4))).toBe(0);
+    expect(peak(out, 2 * rowFrame(song, 4), 2 * rowFrame(song, 6))).toBeGreaterThan(0.1);
+  });
+
+  it('closes the sink', () => {
+    const { sink, host } = setup();
+    host.handle({ type: 'close' });
+    expect(sink.closed).toBe(true);
+  });
+});

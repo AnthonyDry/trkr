@@ -1,0 +1,176 @@
+// The UI thread's handle on live playback: picks an output, starts the audio
+// worker, and turns method calls into messages. Status comes back about 30
+// times a second through onStatus.
+
+import { fileURLToPath } from 'node:url';
+import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
+import type { SongEdit } from '../core/edits';
+import type { Song } from '../core/song';
+import type { SongPosition } from '../engine/sequencer';
+import type { AudioConfig, Backend } from '../config';
+import { pipeCommand } from './out-pipe';
+import { loadWebAudio, openWebAudio, type WebAudioOutput } from './out-webaudio';
+import type { EngineStatus, FromEngine, SinkConfig, ToEngine, WorkerData } from './protocol';
+import { createRingBuffer } from './ring';
+
+export interface PlayerOptions {
+  audio: AudioConfig;
+  onStatus?: (status: EngineStatus) => void;
+  onError?: (message: string) => void;
+  /** Built files; the defaults are next to the bundle. */
+  workerUrl?: URL;
+  workletUrl?: URL;
+}
+
+const CLOSE_TIMEOUT_MS = 1000;
+
+export class AudioOutputError extends Error {
+  override name = 'AudioOutputError';
+}
+
+export class Player {
+  private lastStatus: EngineStatus | null = null;
+
+  private readonly wake: Int32Array;
+
+  private constructor(
+    private readonly worker: Worker,
+    private readonly commands: MessagePort,
+    wake: SharedArrayBuffer,
+    private readonly webaudio: WebAudioOutput | null,
+    /** The output in use, e.g. "webaudio (MacBook Pro Speakers)" or "sox". */
+    readonly output: string,
+  ) {
+    this.wake = new Int32Array(wake);
+  }
+
+  static async open(song: Song, options: PlayerOptions): Promise<Player> {
+    const { audio } = options;
+    const workerUrl = options.workerUrl ?? new URL('./audio-worker.js', import.meta.url);
+    const workletUrl = options.workletUrl ?? new URL('./ring-processor.js', import.meta.url);
+    const failures: string[] = [];
+
+    for (const backend of backendsToTry(audio.backend)) {
+      let webaudio: WebAudioOutput | null = null;
+      let sink: SinkConfig;
+      let sampleRate = audio.sampleRate;
+      try {
+        if (backend === 'webaudio') {
+          const buffer = createRingBuffer(audio.bufferFrames);
+          webaudio = await openWebAudio({
+            lib: await loadWebAudio(),
+            sampleRate,
+            device: audio.device,
+            buffer,
+            workletPath: fileURLToPath(workletUrl),
+          });
+          sampleRate = webaudio.sampleRate;
+          sink = { kind: 'ring', buffer };
+        } else if (backend === 'none') {
+          sink = { kind: 'clock', bufferFrames: audio.bufferFrames };
+        } else {
+          sink = { kind: 'pipe', commands: [pipeCommand(backend, sampleRate)], bufferFrames: audio.bufferFrames };
+        }
+        const { port1, port2 } = new MessageChannel();
+        const wake = new SharedArrayBuffer(4);
+        const workerData: WorkerData = { sampleRate, sink, commands: port2, wake };
+        const worker = new Worker(workerUrl, { workerData, transferList: [port2] });
+        const output = await waitForReady(worker);
+        const name = webaudio ? `${output} (${webaudio.deviceName})` : output;
+        const player = new Player(worker, port1, wake, webaudio, name);
+        player.listen(options);
+        player.send({ type: 'load', song });
+        return player;
+      } catch (err) {
+        await webaudio?.close();
+        failures.push(`${backend}: ${(err as Error).message}`);
+      }
+    }
+    throw new AudioOutputError(`Could not open an audio output.\n  ${failures.join('\n  ')}`);
+  }
+
+  play(from?: SongPosition, loop = true): void {
+    this.send({ type: 'play', from, loop });
+  }
+
+  stop(): void {
+    this.send({ type: 'stop' });
+  }
+
+  seek(to: SongPosition): void {
+    this.send({ type: 'seek', to });
+  }
+
+  /** Apply the same edit to the UI's own song; the worker keeps a copy. */
+  edit(edit: SongEdit): void {
+    this.send({ type: 'edit', edit });
+  }
+
+  get status(): EngineStatus | null {
+    return this.lastStatus;
+  }
+
+  /**
+   * Dropouts so far: the engine falling behind, and the sound card running
+   * dry (null when there is no sound card to ask).
+   */
+  get underruns(): { engine: number; device: number | null } {
+    return { engine: this.lastStatus?.underruns ?? 0, device: this.webaudio?.deviceUnderruns() ?? null };
+  }
+
+  async close(): Promise<void> {
+    const exited = new Promise<void>((resolve) => this.worker.once('exit', () => resolve()));
+    this.send({ type: 'close' });
+    const timer = setTimeout(() => void this.worker.terminate(), CLOSE_TIMEOUT_MS);
+    await exited;
+    clearTimeout(timer);
+    this.commands.close();
+    await this.webaudio?.close();
+  }
+
+  private send(message: ToEngine): void {
+    this.commands.postMessage(message);
+    Atomics.add(this.wake, 0, 1);
+    Atomics.notify(this.wake, 0);
+  }
+
+  private listen(options: PlayerOptions): void {
+    this.worker.on('message', (message: FromEngine) => {
+      if (message.type === 'status') {
+        const status: EngineStatus = {
+          playing: message.playing,
+          position: message.position,
+          levels: message.levels,
+          underruns: message.underruns,
+        };
+        this.lastStatus = status;
+        options.onStatus?.(status);
+      } else if (message.type === 'error') {
+        options.onError?.(message.message);
+      }
+    });
+    this.worker.on('error', (err) => options.onError?.(err.message));
+  }
+}
+
+function backendsToTry(backend: Backend): Exclude<Backend, 'auto'>[] {
+  return backend === 'auto' ? ['webaudio', 'sox', 'aplay'] : [backend];
+}
+
+function waitForReady(worker: Worker): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const onMessage = (message: FromEngine) => {
+      if (message.type === 'ready') {
+        worker.off('message', onMessage);
+        resolve(message.output);
+      } else if (message.type === 'error') {
+        worker.off('message', onMessage);
+        void worker.terminate();
+        reject(new Error(message.message));
+      }
+    };
+    worker.on('message', onMessage);
+    worker.once('error', reject);
+  });
+}
+

@@ -1,0 +1,55 @@
+// Messages between the UI thread and the audio worker.
+
+import type { MessagePort } from 'node:worker_threads';
+import type { SongEdit } from '../core/edits';
+import type { Song } from '../core/song';
+import type { SongPosition } from '../engine/sequencer';
+
+export type ToEngine =
+  | { type: 'load'; song: Song }
+  | { type: 'edit'; edit: SongEdit }
+  | { type: 'play'; from?: SongPosition; loop?: boolean }
+  | { type: 'stop' }
+  | { type: 'seek'; to: SongPosition }
+  | { type: 'close' };
+
+export interface EngineStatus {
+  playing: boolean;
+  /** The row being heard now, allowing for the output buffer. */
+  position: SongPosition | null;
+  /** Peak level per track since the last status, 0–1. */
+  levels: number[];
+  /** Times the output ran short of audio from the engine. */
+  underruns: number;
+}
+
+export type FromEngine =
+  | { type: 'ready'; output: string }
+  | ({ type: 'status' } & EngineStatus)
+  | { type: 'error'; message: string };
+
+/** How the worker sends audio out. */
+export type SinkConfig =
+  | { kind: 'ring'; buffer: SharedArrayBuffer }
+  | { kind: 'pipe'; commands: PipeCommand[]; bufferFrames: number }
+  | { kind: 'clock'; bufferFrames: number };
+
+export interface PipeCommand {
+  name: string;
+  file: string;
+  args: string[];
+}
+
+export interface WorkerData {
+  sampleRate: number;
+  sink: SinkConfig;
+  /** Commands from the UI thread (ToEngine). */
+  commands: MessagePort;
+  /** One Int32 the UI thread bumps and notifies after each command, to wake the worker at once. */
+  wake: SharedArrayBuffer;
+}
+
+export const STATUS_INTERVAL_MS = 33; // about 30 times a second
+
+/** The name the AudioWorklet processor registers under. */
+export const RING_PROCESSOR = 'trkr-ring';

@@ -4,7 +4,7 @@
 // playback and WAV export both call it.
 
 import { MAX_VOLUME, NOTE_OFF, type Song } from '../core/song';
-import { Sequencer, songLengthFrames, type TickEvent } from './sequencer';
+import { Sequencer, songLengthFrames, type SongPosition, type TickEvent } from './sequencer';
 import { createVoice, type Voice } from './voices';
 
 export const MASTER_GAIN = 0.5;
@@ -15,6 +15,8 @@ export interface EngineOptions {
   sampleRate: number;
   /** Loop the song's loop range (or the whole song) instead of stopping at the end. */
   loop?: boolean;
+  /** Where to start playing; the default is the top of the song. */
+  start?: SongPosition;
 }
 
 interface TrackState {
@@ -30,14 +32,16 @@ export class Engine {
   private scratch = new Float32Array(0);
   private frame = 0;
   private lastEvent: TickEvent | null = null;
+  private readonly peaks: number[];
 
   constructor(
     private readonly song: Song,
     options: EngineOptions,
   ) {
     this.sampleRate = options.sampleRate;
-    this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false);
+    this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start);
     this.tracks = song.tracks.map(() => ({ voice: null, inst: null, vol: MAX_VOLUME }));
+    this.peaks = song.tracks.map(() => 0);
   }
 
   get ended(): boolean {
@@ -45,8 +49,15 @@ export class Engine {
   }
 
   /** The order entry and row last triggered, or null before the first tick. */
-  get position(): { order: number; row: number } | null {
+  get position(): SongPosition | null {
     return this.lastEvent && { order: this.lastEvent.order, row: this.lastEvent.row };
+  }
+
+  /** Each track's peak level since the last call, after volume, before pan. */
+  takeLevels(): number[] {
+    const levels = [...this.peaks];
+    this.peaks.fill(0);
+    return levels;
   }
 
   /**
@@ -111,12 +122,15 @@ export class Engine {
       const [left, right] = panGains(settings.pan);
       const l = gain * left;
       const r = gain * right;
+      let peak = this.peaks[t] ?? 0;
       for (let i = 0; i < frames; i++) {
         const s = this.scratch[i] ?? 0;
         const o = (offset + i) * 2;
         out[o] = (out[o] ?? 0) + s * l;
         out[o + 1] = (out[o + 1] ?? 0) + s * r;
+        peak = Math.max(peak, Math.abs(s * gain));
       }
+      this.peaks[t] = peak;
     });
   }
 }

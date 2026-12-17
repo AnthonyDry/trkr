@@ -117,4 +117,9 @@ describe('Sequencer', () => {
     song.patterns[0] = createEmptyPattern(2);
     expect(seq.advance()).toMatchObject({ order: 1, row: 0 });
   });
+
+  it('can start partway through the song', () => {
+    const seq = new Sequencer(songWith([4, 4], { ticksPerRow: 1 }), RATE, false, { order: 1, row: 2 });
+    expect(drive(seq, 10).map(({ event }) => [event.order, event.row])).toEqual([[1, 2], [1, 3]]);
+  });
 });

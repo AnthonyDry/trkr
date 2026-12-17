@@ -1,0 +1,88 @@
+// The audio worker: runs the engine away from the UI thread and keeps the
+// output topped up, so screen redraws and key handling can't cause dropouts.
+//
+// It does not use Node timers to wake up: under load, setInterval was seen
+// waking up to 90 ms late, longer than the whole output buffer, while a
+// blocking Atomics.wait stayed within 18 ms. So the worker loops, waiting on
+// a shared "wake" counter that the UI thread bumps after each command, and
+// reads commands with receiveMessageOnPort instead of event-loop listeners.
+// Every SLICE_MS it lets the event loop run briefly, which the pipe output
+// needs to flush data to its player.
+
+import { parentPort, receiveMessageOnPort, workerData } from 'node:worker_threads';
+import { EngineHost } from './host';
+import { spawnFirst } from './out-pipe';
+import { STATUS_INTERVAL_MS, type FromEngine, type ToEngine, type WorkerData } from './protocol';
+import { ClockSink, PipeSink, RingSink, type Sink } from './sinks';
+
+const SLICE_MS = 20;
+
+if (!parentPort) throw new Error('worker.ts must run in a worker thread');
+const port = parentPort;
+const { sampleRate, sink: sinkConfig, commands, wake: wakeBuffer } = workerData as WorkerData;
+const wake = new Int32Array(wakeBuffer);
+const post = (message: FromEngine) => port.postMessage(message);
+
+async function createSink(): Promise<{ sink: Sink; output: string; bufferFrames: number }> {
+  switch (sinkConfig.kind) {
+    case 'ring': {
+      const sink = new RingSink(sinkConfig.buffer);
+      return { sink, output: 'webaudio', bufferFrames: sink.writable() };
+    }
+    case 'clock':
+      return { sink: new ClockSink(sampleRate, sinkConfig.bufferFrames), output: 'none', bufferFrames: sinkConfig.bufferFrames };
+    case 'pipe': {
+      const { child, command } = await spawnFirst(sinkConfig.commands);
+      let closing = false;
+      child.once('exit', (code) => {
+        if (!closing) post({ type: 'error', message: `${command.name} stopped unexpectedly (exit code ${code})` });
+      });
+      child.stdin!.on('error', () => {}); // reported through 'exit'
+      const sink = new PipeSink(child.stdin!, sampleRate, sinkConfig.bufferFrames, () => {
+        closing = true;
+        child.kill();
+      });
+      return { sink, output: command.name, bufferFrames: sinkConfig.bufferFrames };
+    }
+  }
+}
+
+function run(host: EngineHost, waitMs: number): void {
+  let nextStatus = performance.now();
+  const slice = () => {
+    const sliceEnd = performance.now() + SLICE_MS;
+    do {
+      const seen = Atomics.load(wake, 0);
+      for (let m = receiveMessageOnPort(commands); m; m = receiveMessageOnPort(commands)) {
+        const message = m.message as ToEngine;
+        host.handle(message);
+        if (message.type === 'close') {
+          commands.close();
+          port.close();
+          return;
+        }
+      }
+      host.pump();
+      const now = performance.now();
+      if (now >= nextStatus) {
+        post({ type: 'status', ...host.status() });
+        nextStatus = now + STATUS_INTERVAL_MS;
+      }
+      Atomics.wait(wake, 0, seen, waitMs);
+    } while (performance.now() < sliceEnd);
+    setImmediate(slice);
+  };
+  slice();
+}
+
+try {
+  const { sink, output, bufferFrames } = await createSink();
+  const host = new EngineHost(sink, sampleRate);
+  // Wake at least four times per buffer, so the output never drops below 3/4 full.
+  const waitMs = Math.max(1, Math.min(20, Math.floor((bufferFrames / sampleRate) * 250)));
+  post({ type: 'ready', output });
+  run(host, waitMs);
+} catch (err) {
+  post({ type: 'error', message: (err as Error).message });
+  port.close();
+}

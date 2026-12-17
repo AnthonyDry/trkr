@@ -33,9 +33,14 @@ export function songLengthFrames(song: Song, sampleRate: number): number {
   return tickBoundary(songLengthTicks(song), song, sampleRate);
 }
 
+export interface SongPosition {
+  order: number; // index into song.order
+  row: number;
+}
+
 export class Sequencer {
-  private orderIndex = 0;
-  private row = 0;
+  private orderIndex: number;
+  private row: number;
   private tick = 0;
   private isEnded = false;
   // The current tempo segment: tick boundaries are measured from its start,
@@ -50,8 +55,11 @@ export class Sequencer {
     private readonly song: Song,
     private readonly sampleRate: number,
     private readonly loop: boolean,
+    start: SongPosition = { order: 0, row: 0 },
   ) {
     this.timing = currentTiming(song);
+    this.orderIndex = start.order;
+    this.row = start.row;
   }
 
   get ended(): boolean {

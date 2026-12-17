@@ -6,7 +6,10 @@ import pkg from '../package.json';
 import { createDemoSong } from '../src/core/demo';
 import { parseSong } from '../src/core/serialize';
 import { songLengthFrames } from '../src/engine/sequencer';
-import { DEFAULT_SAMPLE_RATE, formatDuration, main } from '../src/main';
+import type { Player, PlayerOptions } from '../src/audio/player';
+import type { EngineStatus } from '../src/audio/protocol';
+import { DEFAULT_CONFIG } from '../src/config';
+import { DEFAULT_SAMPLE_RATE, formatDuration, main, parsePlayArgs, statusLine, type Deps } from '../src/main';
 import { parseWavHeader } from './helpers';
 
 const DEMO = join(import.meta.dirname, 'songs', 'demo.json');
@@ -84,5 +87,91 @@ describe('trkr CLI', () => {
 
   it('can render the hard-coded demo song directly', () => {
     expect(songLengthFrames(createDemoSong(), DEFAULT_SAMPLE_RATE)).toBe(661500);
+  });
+});
+
+describe('trkr play', () => {
+  const status = (playing: boolean): EngineStatus => ({ playing, position: { order: 0, row: 4 }, levels: [0, 0, 0, 0], underruns: 0 });
+
+  function fakeDeps(script: (options: PlayerOptions) => void, interrupted = new Promise<void>(() => {})) {
+    const calls: unknown[][] = [];
+    let opened: PlayerOptions | null = null;
+    const deps: Deps = {
+      loadConfig: async () => structuredClone(DEFAULT_CONFIG),
+      interrupted: () => interrupted,
+      openPlayer: async (_song, options) => {
+        opened = options;
+        script(options);
+        return {
+          output: 'fake',
+          play: (...args: unknown[]) => calls.push(['play', ...args]),
+          close: async () => void calls.push(['close']),
+          underruns: { engine: 2, device: null },
+        } as unknown as Player;
+      },
+    };
+    return { deps, calls, opened: () => opened };
+  }
+
+  it('plays once from the top and stops when the song has been heard to the end', async () => {
+    const { deps, calls } = fakeDeps((o) => {
+      setTimeout(() => o.onStatus?.(status(true)), 10);
+      setTimeout(() => o.onStatus?.(status(false)), 60);
+    });
+    const { io, out } = capture();
+    expect(await main(['play', DEMO, '--once'], io, deps)).toBe(0);
+    expect(calls).toEqual([['play', { order: 0, row: 0 }, false], ['close']]);
+    expect(out[0]).toMatch(/through fake/);
+    expect(out[1]).toMatch(/2 underruns \(engine 2, device n\/a\)/);
+  });
+
+  it('loops until the time is up', async () => {
+    const { deps, calls } = fakeDeps(() => {});
+    const started = performance.now();
+    expect(await main(['play', DEMO, '--seconds', '0.2'], capture().io, deps)).toBe(0);
+    expect(performance.now() - started).toBeGreaterThanOrEqual(190);
+    expect(calls[0]).toEqual(['play', { order: 0, row: 0 }, true]);
+  });
+
+  it('stops on Ctrl+C', async () => {
+    const { deps, calls } = fakeDeps(() => {}, new Promise((r) => setTimeout(r, 30)));
+    expect(await main(['play', DEMO], capture().io, deps)).toBe(0);
+    expect(calls.at(-1)).toEqual(['close']);
+  });
+
+  it('fails when the output reports an error', async () => {
+    const { deps } = fakeDeps((o) => setTimeout(() => o.onError?.('sox stopped'), 10));
+    const { io, err } = capture();
+    expect(await main(['play', DEMO], io, deps)).toBe(1);
+    expect(err).toEqual(['Playback failed: sox stopped']);
+  });
+
+  it('passes --backend and --device over the config file', async () => {
+    const { deps, opened } = fakeDeps(() => {});
+    await main(['play', DEMO, '--seconds', '0.05', '--backend', 'none', '--device', 'USB'], capture().io, deps);
+    expect(opened()?.audio).toEqual({ ...DEFAULT_CONFIG.audio, backend: 'none', device: 'USB' });
+  });
+
+  it.each([
+    [[], /exactly one song/],
+    [['a.json', 'b.json'], /exactly one song/],
+    [['a.json', '--seconds', 'soon'], /--seconds/],
+    [['a.json', '--seconds', '0'], /--seconds/],
+    [['a.json', '--backend', 'alsa'], /--backend/],
+    [['a.json', '--loud'], /--loud/],
+  ])('rejects %j', (args, message) => {
+    expect(() => parsePlayArgs(args)).toThrow(message);
+  });
+
+  it('shows usage for bad play arguments', async () => {
+    const { io, err } = capture();
+    expect(await main(['play'], io, fakeDeps(() => {}).deps)).toBe(1);
+    expect(err.join('\n')).toMatch(/trkr play <song.json>/);
+  });
+
+  it('draws a status line with position in hex and level meters', () => {
+    const song = createDemoSong();
+    const line = statusLine(song, { playing: true, position: { order: 1, row: 0x1f }, levels: [1, 0.5, 0, 0.26], underruns: 3 }, 61.5);
+    expect(line).toBe('▶ 1:01.500  ORD 01/02 ROW 1F  ▮▮▮▮ ▮▮▯▯ ▯▯▯▯ ▮▯▯▯  underruns 3');
   });
 });

@@ -1,0 +1,105 @@
+// The audio worker's logic, kept free of threads and timers so it can be
+// tested directly. The worker calls pump() often to keep the sink topped up,
+// and status() about 30 times a second.
+
+import { applyEdit } from '../core/edits';
+import type { Song } from '../core/song';
+import { Engine } from '../engine/engine';
+import type { SongPosition } from '../engine/sequencer';
+import type { EngineStatus, ToEngine } from './protocol';
+import type { Sink } from './sinks';
+
+export const BLOCK_FRAMES = 128;
+
+export class EngineHost {
+  private song: Song | null = null;
+  private engine: Engine | null = null;
+  private cursor: SongPosition = { order: 0, row: 0 };
+  private loop = true;
+  private written = 0;
+  private readonly block = new Float32Array(BLOCK_FRAMES * 2);
+  // Where each rendered block started, so status() can report what is heard
+  // rather than what was just rendered.
+  private history: { frame: number; position: SongPosition | null; playing: boolean }[] = [];
+  private levels: number[] = [];
+
+  constructor(
+    private readonly sink: Sink,
+    private readonly sampleRate: number,
+  ) {}
+
+  handle(message: ToEngine): void {
+    switch (message.type) {
+      case 'load':
+        this.song = message.song;
+        this.engine = null;
+        this.cursor = { order: 0, row: 0 };
+        break;
+      case 'edit':
+        if (this.song) applyEdit(this.song, message.edit);
+        break;
+      case 'play':
+        this.loop = message.loop ?? true;
+        this.start(message.from ?? this.cursor);
+        break;
+      case 'stop':
+        this.engine = null;
+        break;
+      case 'seek':
+        this.cursor = message.to;
+        if (this.engine) this.start(message.to);
+        break;
+      case 'close':
+        this.engine = null;
+        this.sink.close();
+        break;
+    }
+  }
+
+  /** Renders blocks until the sink is full. Silence is written while stopped. */
+  pump(): void {
+    while (this.sink.writable() >= BLOCK_FRAMES) {
+      const engine = this.engine;
+      if (engine) {
+        const n = engine.render(this.block, BLOCK_FRAMES);
+        if (n < BLOCK_FRAMES) this.engine = null; // the song ended
+        this.mergeLevels(engine.takeLevels());
+      } else {
+        this.block.fill(0);
+      }
+      this.history.push({ frame: this.written, position: engine?.position ?? null, playing: engine !== null });
+      this.sink.write(this.block, BLOCK_FRAMES);
+      this.written += BLOCK_FRAMES;
+    }
+  }
+
+  status(): EngineStatus {
+    const heard = this.sink.playedFrames();
+    let current = this.history[0];
+    let drop = 0;
+    for (let i = 1; i < this.history.length && this.history[i]!.frame <= heard; i++) {
+      current = this.history[i];
+      drop = i;
+    }
+    this.history.splice(0, drop);
+
+    const levels = this.levels;
+    this.levels = [];
+    return {
+      playing: current?.playing ?? false,
+      position: current?.position ?? null,
+      levels: this.song ? this.song.tracks.map((_, t) => levels[t] ?? 0) : [],
+      underruns: this.sink.underruns(),
+    };
+  }
+
+  private start(from: SongPosition): void {
+    if (!this.song) return;
+    this.cursor = from;
+    this.engine = new Engine(this.song, { sampleRate: this.sampleRate, loop: this.loop, start: from });
+  }
+
+  private mergeLevels(levels: number[]): void {
+    levels.forEach((v, t) => (this.levels[t] = Math.max(this.levels[t] ?? 0, v)));
+  }
+}
