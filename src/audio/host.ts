@@ -16,6 +16,7 @@ export class EngineHost {
   private engine: Engine | null = null;
   private cursor: SongPosition = { order: 0, row: 0 };
   private loop = true;
+  private patternLoop = false;
   private written = 0;
   private readonly block = new Float32Array(BLOCK_FRAMES * 2);
   // Where each rendered block started, so status() can report what is heard
@@ -40,6 +41,7 @@ export class EngineHost {
         break;
       case 'play':
         this.loop = message.loop ?? true;
+        this.patternLoop = message.patternLoop ?? false;
         this.start(message.from ?? this.cursor);
         break;
       case 'stop':
@@ -96,7 +98,12 @@ export class EngineHost {
   private start(from: SongPosition): void {
     if (!this.song) return;
     this.cursor = from;
-    this.engine = new Engine(this.song, { sampleRate: this.sampleRate, loop: this.loop, start: from });
+    this.engine = new Engine(this.song, {
+      sampleRate: this.sampleRate,
+      loop: this.loop,
+      start: from,
+      patternLoop: this.patternLoop,
+    });
   }
 
   private mergeLevels(levels: number[]): void {

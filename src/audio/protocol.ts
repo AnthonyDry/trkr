@@ -8,7 +8,7 @@ import type { SongPosition } from '../engine/sequencer';
 export type ToEngine =
   | { type: 'load'; song: Song }
   | { type: 'edit'; edit: SongEdit }
-  | { type: 'play'; from?: SongPosition; loop?: boolean }
+  | { type: 'play'; from?: SongPosition; loop?: boolean; patternLoop?: boolean }
   | { type: 'stop' }
   | { type: 'seek'; to: SongPosition }
   | { type: 'close' };

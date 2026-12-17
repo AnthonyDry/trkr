@@ -126,6 +126,25 @@ describe('EngineHost', () => {
     expect(host.status().playing).toBe(false);
   });
 
+  it('loops one pattern when asked to', () => {
+    const { song, sink, host } = setup();
+    song.patterns[0]!.length = 2;
+    song.patterns[0]!.rows.length = 2;
+    song.patterns.push(structuredClone(song.patterns[0]!));
+    song.order = [0, 1];
+    host.handle({ type: 'load', song });
+    host.handle({ type: 'play', from: { order: 1, row: 0 }, patternLoop: true });
+    const orders = new Set<number>();
+    for (let i = 0; i < 20; i++) {
+      host.pump();
+      sink.played = sink.total;
+      const position = host.status().position;
+      if (position) orders.add(position.order);
+    }
+    expect(sink.total).toBeGreaterThan(rowFrame(song, 6));
+    expect([...orders]).toEqual([1]);
+  });
+
   it('starts from a seek position, and restarts there if already playing', () => {
     const { song, sink, host } = setup(BLOCK_FRAMES * 2);
     host.handle({ type: 'seek', to: { order: 0, row: 8 } });

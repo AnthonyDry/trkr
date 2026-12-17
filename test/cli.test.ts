@@ -73,10 +73,19 @@ describe('trkr CLI', () => {
     expect(out).toEqual([pkg.version]);
   });
 
-  it('says the tracker screens are not built yet', async () => {
+  it('needs an interactive terminal to open the tracker', async () => {
     const { io, err } = capture();
-    expect(await main([], io)).toBe(1);
-    expect(err[0]).toMatch(/not built yet/);
+    const deps = { loadConfig: async () => structuredClone(DEFAULT_CONFIG), terminal: () => null } as unknown as Deps;
+    expect(await main([], io, deps)).toBe(1);
+    expect(err[0]).toMatch(/needs an interactive terminal/);
+  });
+
+  it('rejects unknown tracker options and extra files', async () => {
+    const { io, err } = capture();
+    expect(await main(['--bogus'], io)).toBe(1);
+    expect(err[0]).toMatch(/bogus/);
+    expect(await main(['a.json', 'b.json'], io)).toBe(1);
+    expect(await main(['--backend', 'cassette'], io)).toBe(1);
   });
 
   it('formats durations as m:ss.mmm', () => {
@@ -98,6 +107,7 @@ describe('trkr play', () => {
     let opened: PlayerOptions | null = null;
     const deps: Deps = {
       loadConfig: async () => structuredClone(DEFAULT_CONFIG),
+      terminal: () => null,
       interrupted: () => interrupted,
       openPlayer: async (_song, options) => {
         opened = options;

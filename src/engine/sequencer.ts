@@ -56,6 +56,8 @@ export class Sequencer {
     private readonly sampleRate: number,
     private readonly loop: boolean,
     start: SongPosition = { order: 0, row: 0 },
+    /** Repeat the starting order entry's pattern instead of moving on. */
+    private readonly patternLoop = false,
   ) {
     this.timing = currentTiming(song);
     this.orderIndex = start.order;
@@ -98,6 +100,7 @@ export class Sequencer {
   }
 
   private nextOrder(): void {
+    if (this.patternLoop) return;
     this.orderIndex++;
     if (!this.loop) return;
     const range = this.song.loop;

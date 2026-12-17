@@ -16,11 +16,17 @@ const instruments: Record<number, Instrument> = {
   [KICK]: { kind: 'pulse', name: 'blip kick', width: 0.5, sweep: -180, env: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.01 } },
 };
 
-export function createDemoSong(): Song {
+/** A new song with the demo's instruments, so there is something to play before the Instruments screen exists. */
+export function createStarterSong(): Song {
   const song = createEmptySong();
+  for (const [slot, inst] of Object.entries(instruments)) song.instruments[Number(slot)] = structuredClone(inst);
+  return song;
+}
+
+export function createDemoSong(): Song {
+  const song = createStarterSong();
   song.name = 'demo';
   song.bpm = 128;
-  for (const [slot, inst] of Object.entries(instruments)) song.instruments[Number(slot)] = inst;
   // Four full-volume square waves would drive the soft clipper, so leave headroom.
   const mix: [volume: number, pan: number][] = [[0x28, -16], [0x28, 16], [0x30, 0], [0x30, 0]];
   mix.forEach(([volume, pan], t) => Object.assign(song.tracks[t]!, { volume, pan }));

@@ -9,6 +9,9 @@ import { parseSong, SongFormatError } from './core/serialize';
 import type { Song } from './core/song';
 import { renderSong } from './engine/engine';
 import type { EngineStatus } from './audio/protocol';
+import { createStarterSong } from './core/demo';
+import { App } from './tui/app';
+import { processTerminal, runApp, type Terminal } from './tui/terminal';
 
 export const DEFAULT_SAMPLE_RATE = 44100;
 
@@ -27,6 +30,8 @@ const consoleIo: Io = {
 
 export interface Deps {
   loadConfig: () => Promise<Config>;
+  /** The terminal to run the tracker on, or null if there is none. */
+  terminal: () => Terminal | null;
   openPlayer: typeof Player.open;
   /** Resolves when the user asks to stop (Ctrl+C). */
   interrupted: () => Promise<void>;
@@ -34,12 +39,14 @@ export interface Deps {
 
 const defaultDeps: Deps = {
   loadConfig,
+  terminal: () => (process.stdin.isTTY && process.stdout.isTTY ? processTerminal() : null),
   openPlayer: (song, options) => Player.open(song, options),
   interrupted: () => new Promise((resolve) => process.once('SIGINT', () => resolve())),
 };
 
 const USAGE = `Usage:
-  trkr [song.json]                    open the tracker (not built yet)
+  trkr [song.json] [--backend <name>] [--device <name>]
+                                      open the tracker; a new file is created on save
   trkr play <song.json> [options]     play a song live
       --once              stop at the end instead of looping
       --seconds <n>       stop after n seconds
@@ -70,9 +77,7 @@ export async function main(argv: string[], io: Io = consoleIo, deps: Deps = defa
       case 'devices':
         return await devices(io);
       default:
-        io.err('The tracker screens are not built yet. For now, use trkr play or trkr render.');
-        io.err(USAGE);
-        return 1;
+        return await tracker(argv, io, deps);
     }
   } catch (err) {
     if (err instanceof SongFormatError || err instanceof ConfigError || err instanceof UsageError || err instanceof AudioOutputError) {
@@ -141,16 +146,13 @@ export function parsePlayArgs(args: string[]): PlayOptions {
   if (positionals.length !== 1) throw new UsageError('play needs exactly one song file');
   const seconds = values.seconds === undefined ? null : Number(values.seconds);
   if (seconds !== null && !(seconds > 0)) throw new UsageError('--seconds must be a number above 0');
-  const backend = values.backend ?? null;
-  if (backend !== null && !BACKENDS.includes(backend as Backend)) {
-    throw new UsageError(`--backend must be one of ${BACKENDS.join(', ')}`);
-  }
+  const backend = parseBackend(values.backend);
   return {
     path: positionals[0]!,
     once: values.once,
     seconds,
     stress: values.stress,
-    backend: backend as Backend | null,
+    backend,
     device: values.device ?? null,
   };
 }
@@ -206,6 +208,67 @@ async function play(args: string[], io: Io, deps: Deps): Promise<number> {
   }
   const total = engine + (device ?? 0);
   io.out(`Played ${formatDuration(elapsed)} through ${player.output}: ${total} underruns (engine ${engine}, device ${device ?? 'n/a'})`);
+  return 0;
+}
+
+function parseBackend(value: string | undefined): Backend | null {
+  if (value === undefined) return null;
+  if (!BACKENDS.includes(value as Backend)) throw new UsageError(`--backend must be one of ${BACKENDS.join(', ')}`);
+  return value as Backend;
+}
+
+async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: { backend: { type: 'string' }, device: { type: 'string' } },
+    });
+  } catch (err) {
+    throw new UsageError((err as Error).message);
+  }
+  const { values, positionals } = parsed;
+  if (positionals.length > 1) throw new UsageError('Give at most one song file.');
+  const backend = parseBackend(values.backend);
+  const term = deps.terminal();
+  if (!term) {
+    io.err('The tracker needs an interactive terminal. Use trkr play or trkr render for scripts.');
+    return 1;
+  }
+
+  const path = positionals[0] ?? null;
+  let song: Song;
+  try {
+    song = path ? await readSong(path) : createStarterSong();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    song = createStarterSong(); // a new song, saved to `path` on Ctrl+S
+  }
+
+  const config = await deps.loadConfig();
+  const audio = { ...config.audio, ...(backend && { backend }), ...(values.device && { device: values.device }) };
+  let app: App | null = null;
+  let player: Player | null = null;
+  let audioError: string | undefined;
+  try {
+    player = await deps.openPlayer(song, {
+      audio,
+      onStatus: (s) => app?.onStatus(s),
+      onError: (message) => app?.showMessage(`Audio stopped: ${message}`, true),
+    });
+  } catch (err) {
+    if (!(err instanceof AudioOutputError)) throw err;
+    audioError = err.message;
+  }
+
+  app = new App({ song, path, player, audioError, writeFile: (p, text) => writeFile(p, text) });
+  if (audioError) app.showMessage(`No audio: ${audioError}`, true);
+  try {
+    await runApp(app, term);
+  } finally {
+    await player?.close();
+  }
   return 0;
 }
 

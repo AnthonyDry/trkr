@@ -1,0 +1,395 @@
+import { describe, expect, it } from 'vitest';
+import { createStarterSong } from '../src/core/demo';
+import type { SongEdit } from '../src/core/edits';
+import { NOTE_OFF, type Cell } from '../src/core/song';
+import type { SongPosition } from '../src/engine/sequencer';
+import { renderSong } from '../src/engine/engine';
+import { App, newFrame, type PlaybackControl } from '../src/tui/app';
+import { InputParser, isKey, key, type Key } from '../src/tui/input';
+import { meterSegments, scopeText } from '../src/tui/screens/pattern';
+import { NIGHT } from '../src/tui/theme';
+import { channel, peak } from './helpers';
+
+class FakePlayer implements PlaybackControl {
+  plays: [SongPosition, boolean, boolean][] = [];
+  stops = 0;
+  edits: SongEdit[] = [];
+  play(from: SongPosition, loop: boolean, patternLoop: boolean) {
+    this.plays.push([from, loop, patternLoop]);
+  }
+  stop() {
+    this.stops++;
+  }
+  edit(edit: SongEdit) {
+    this.edits.push(edit);
+  }
+}
+
+function setup(options: { path?: string | null; player?: FakePlayer | null; writeFile?: (p: string, t: string) => Promise<void> } = {}) {
+  const player = options.player === undefined ? new FakePlayer() : options.player;
+  const saved: [string, string][] = [];
+  let now = 0;
+  const app = new App({
+    song: createStarterSong(),
+    path: options.path === undefined ? '/songs/new.json' : options.path,
+    player,
+    audioError: 'no sound card',
+    writeFile: options.writeFile ?? (async (p, t) => void saved.push([p, t])),
+    now: () => now,
+  });
+  return { app, player, saved, advance: (ms: number) => (now += ms) };
+}
+
+/** Types raw terminal input, as a person at the keyboard would. */
+function type(app: App, data: string): void {
+  const parser = new InputParser();
+  const events = [...parser.feed(data), ...parser.flush()];
+  for (const e of events) if (isKey(e)) app.handleKey(e);
+}
+
+const cell = (app: App, row: number, track: number): Cell => app.song.patterns[0]!.rows[row]![track]!;
+const press = (app: App, name: string, mods: Partial<Key> = {}) => app.handleKey(key(name, mods));
+const screenText = (app: App, width = 92, height = 34) => {
+  const buf = newFrame(width, height);
+  app.draw(buf);
+  return buf;
+};
+
+describe('pattern editing', () => {
+  it('enters notes with the piano keys at the current octave, with the current instrument, and steps down', () => {
+    const { app } = setup();
+    type(app, 'zq');
+    expect(cell(app, 0, 0)).toEqual({ note: 60, inst: 1, vol: null, fx: null });
+    expect(cell(app, 1, 0)).toEqual({ note: 72, inst: 1, vol: null, fx: null });
+    expect(app.pattern.row).toBe(2);
+  });
+
+  it('changes octave with + and -, within 0 to 8', () => {
+    const { app } = setup();
+    type(app, '-z');
+    expect(cell(app, 0, 0).note).toBe(48);
+    type(app, '+'.repeat(20));
+    expect(app.pattern.octave).toBe(8);
+    type(app, 'u'); // B9 is above the highest MIDI note: ignored
+    expect(cell(app, 1, 0).note).toBeNull();
+    type(app, '-'.repeat(20));
+    expect(app.pattern.octave).toBe(0);
+  });
+
+  it('enters note-off with 1 and §, without an instrument', () => {
+    const { app } = setup();
+    type(app, 'z');
+    app.pattern.row = 0;
+    type(app, '1§');
+    expect(cell(app, 0, 0)).toEqual({ note: NOTE_OFF, inst: null, vol: null, fx: null });
+    expect(cell(app, 1, 0).note).toBe(NOTE_OFF);
+  });
+
+  it('uses the step size, including step 0, set with Ctrl+Up and Ctrl+Down', () => {
+    const { app } = setup();
+    type(app, '\x1b[1;5A\x1b[1;5A'); // step 3
+    expect(app.pattern.step).toBe(3);
+    type(app, 'zz');
+    expect(app.pattern.row).toBe(6);
+    expect(cell(app, 3, 0).note).toBe(60);
+    for (let i = 0; i < 5; i++) press(app, 'down', { ctrl: true });
+    expect(app.pattern.step).toBe(0);
+    type(app, 'x');
+    expect(app.pattern.row).toBe(6);
+  });
+
+  it('moves through the fields of all four tracks with the arrows, and wraps rows', () => {
+    const { app } = setup();
+    press(app, 'left');
+    expect([app.pattern.track, app.pattern.field]).toEqual([0, 'note']);
+    for (let i = 0; i < 5; i++) press(app, 'right');
+    expect([app.pattern.track, app.pattern.field]).toEqual([1, 'inst']);
+    for (let i = 0; i < 20; i++) press(app, 'right');
+    expect([app.pattern.track, app.pattern.field]).toEqual([3, 'fx']);
+    press(app, 'up');
+    expect(app.pattern.row).toBe(63);
+    press(app, 'down');
+    expect(app.pattern.row).toBe(0);
+    press(app, 'pagedown');
+    expect(app.pattern.row).toBe(16);
+    press(app, 'end');
+    expect(app.pattern.row).toBe(63);
+    press(app, 'pageup');
+    expect(app.pattern.row).toBe(47);
+    press(app, 'home');
+    expect(app.pattern.row).toBe(0);
+  });
+
+  it('types hex into the instrument and volume fields, shifting digits in, without moving', () => {
+    const { app } = setup();
+    press(app, 'right');
+    type(app, '1f');
+    expect(cell(app, 0, 0).inst).toBe(0x1f);
+    press(app, 'right');
+    type(app, '7f'); // volume tops out at 40
+    expect(cell(app, 0, 0).vol).toBe(0x40);
+    type(app, '2');
+    expect(cell(app, 0, 0).vol).toBe(0x02);
+    type(app, 'g'); // not hex: ignored
+    expect(cell(app, 0, 0).vol).toBe(0x02);
+    expect(app.pattern.row).toBe(0);
+  });
+
+  it('types effects as a command letter and two hex digits', () => {
+    const { app } = setup();
+    for (let i = 0; i < 3; i++) press(app, 'right');
+    type(app, 'a04');
+    expect(cell(app, 0, 0).fx).toEqual({ cmd: 'A', arg: 0x04 });
+    type(app, 'r03');
+    expect(cell(app, 0, 0).fx).toEqual({ cmd: 'R', arg: 0x03 });
+    type(app, '4');
+    expect(cell(app, 0, 0).fx).toEqual({ cmd: '4', arg: 0x03 });
+    press(app, 'down');
+    press(app, 'up'); // moving starts again at the command
+    type(app, '3g'); // a command, then a non-hex digit is ignored
+    expect(cell(app, 0, 0).fx).toEqual({ cmd: '3', arg: 0x03 });
+    type(app, 'f');
+    expect(cell(app, 0, 0).fx).toEqual({ cmd: '3', arg: 0xf3 });
+  });
+
+  it('clears a cell with Delete, and pulls the rows below up with Backspace', () => {
+    const { app } = setup();
+    type(app, 'zxc');
+    app.pattern.row = 0;
+    press(app, 'delete');
+    expect(cell(app, 0, 0).note).toBeNull();
+    press(app, 'backspace');
+    expect(cell(app, 0, 0).note).toBe(62);
+    expect(cell(app, 1, 0).note).toBe(64);
+    expect(cell(app, 2, 0).note).toBeNull();
+  });
+
+  it('changes the current instrument with [ and ], skipping empty slots', () => {
+    const { app } = setup();
+    type(app, ']');
+    expect(app.pattern.instrument).toBe(2);
+    type(app, ']]');
+    expect(app.pattern.instrument).toBe(8);
+    type(app, ']');
+    expect(app.pattern.instrument).toBe(1); // wraps around
+    type(app, '[');
+    expect(app.pattern.instrument).toBe(8);
+  });
+
+  it('changes only that row’s instrument when [ or ] is pressed on a note', () => {
+    const { app } = setup();
+    type(app, 'z');
+    app.pattern.row = 0;
+    type(app, ']');
+    expect(cell(app, 0, 0).inst).toBe(2);
+    expect(app.pattern.instrument).toBe(1);
+  });
+
+  it('selects with Shift+arrows, and a plain move drops the selection', () => {
+    const { app } = setup();
+    type(app, '\x1b[1;2B\x1b[1;2B\x1b[1;2C');
+    expect(app.pattern.selection).toEqual({ rows: [0, 2], tracks: [0, 1] });
+    const text = screenText(app).lines();
+    expect(text[33]).toContain('3×2 SELECTED');
+    expect(text.join('\n')).toContain('rows 00–02');
+    press(app, 'down');
+    expect(app.pattern.selection).toBeNull();
+  });
+
+  it('undoes and redoes with Ctrl+Z and Ctrl+Y, and tells the audio worker', () => {
+    const { app, player } = setup();
+    type(app, 'z');
+    type(app, '\x1a');
+    expect(cell(app, 0, 0).note).toBeNull();
+    expect(player!.edits.at(-1)).toMatchObject({ kind: 'setCell', cell: { note: null } });
+    type(app, '\x19');
+    expect(cell(app, 0, 0).note).toBe(60);
+    expect(player!.edits.at(-1)).toMatchObject({ kind: 'setCell', cell: { note: 60 } });
+  });
+
+  it('mutes and solos the cursor’s track with F9 and F10, and shows it', () => {
+    const { app, player } = setup();
+    press(app, 'right', {});
+    for (let i = 0; i < 4; i++) press(app, 'right');
+    type(app, '\x1b[20~');
+    expect(app.song.tracks[1]!.mute).toBe(true);
+    expect(player!.edits).toContainEqual({ kind: 'setTrack', track: 1, settings: { mute: true } });
+    const buf = screenText(app);
+    const m = buf.lines()[5]!.indexOf('M', 20);
+    expect(buf.get(m, 5).bg).toBe(NIGHT.red);
+    type(app, '\x1b[21~');
+    expect(app.song.tracks[1]!.solo).toBe(true);
+    expect(app.history.canUndo).toBe(false); // mute and solo are not edits
+  });
+});
+
+describe('the app', () => {
+  it('plays the pattern from the top with Space, and stops with Space or Escape', () => {
+    const { app, player } = setup();
+    app.pattern.row = 9;
+    type(app, ' ');
+    expect(player!.plays).toEqual([[{ order: 0, row: 0 }, true, false]]);
+    expect(app.playing).toBe(true);
+    type(app, ' ');
+    expect(app.playing).toBe(false);
+    type(app, ' ');
+    type(app, '\x1b');
+    expect(app.playing).toBe(false);
+    expect(player!.stops).toBe(2);
+  });
+
+  it('plays from the cursor row with Enter, looping the pattern', () => {
+    const { app, player } = setup();
+    app.pattern.row = 9;
+    type(app, '\r');
+    expect(player!.plays).toEqual([[{ order: 0, row: 9 }, true, true]]);
+  });
+
+  it('follows the playhead, draws it, and stops following with Ctrl+F', () => {
+    const { app } = setup();
+    type(app, ' ');
+    app.onStatus({ playing: true, position: { order: 0, row: 0x21 }, levels: [1, 0.1, 0, 0], underruns: 0 });
+    expect(app.pattern.row).toBe(0x21);
+    const buf = screenText(app);
+    const y = buf.lines().findIndex((l) => l.startsWith('▶ 21'));
+    expect(y).toBeGreaterThan(6);
+    expect(buf.get(6, y).bg).toBe(NIGHT.play);
+    expect(buf.lines()[0]).toContain('▶ PLAY');
+    expect(buf.lines()[33]).toContain('● FOLLOW');
+
+    type(app, '\x06');
+    app.onStatus({ playing: true, position: { order: 0, row: 0x22 }, levels: [0, 0, 0, 0], underruns: 0 });
+    expect(app.pattern.row).toBe(0x21);
+  });
+
+  it('lights meter segments by level', () => {
+    expect([0, 0.001, 0.02, 0.1, 0.3, 0.6, 1].map(meterSegments)).toEqual([0, 0, 1, 3, 5, 6, 6]);
+    expect(scopeText([1, 0.5, 0])).toHaveLength(21);
+    expect(scopeText([1, 0.5, 0]).endsWith('█▄ ')).toBe(true);
+  });
+
+  it('switches screens with Tab, Shift+Tab and F1–F5', () => {
+    const { app } = setup();
+    type(app, '\t');
+    expect(app.screen).toBe(1);
+    expect(screenText(app).lines()[2]).toContain('phase 4');
+    type(app, '\x1b[Z\x1b[Z');
+    expect(app.screen).toBe(4);
+    type(app, '\x1bOP');
+    expect(app.screen).toBe(0);
+    type(app, '\x1b[15~');
+    expect(app.screen).toBe(4);
+  });
+
+  it('saves with Ctrl+S, clearing the unsaved mark', async () => {
+    const { app, saved } = setup();
+    type(app, 'z');
+    expect(app.dirty).toBe(true);
+    expect(screenText(app).lines()[2]).toContain('new.json ●');
+    type(app, '\x13');
+    await Promise.resolve();
+    expect(saved).toHaveLength(1);
+    expect(saved[0]![0]).toBe('/songs/new.json');
+    expect(JSON.parse(saved[0]![1]).patterns[0].rows[0][0].note).toBe(60);
+    expect(app.dirty).toBe(false);
+    expect(screenText(app).lines()[33]).toContain('Saved new.json');
+  });
+
+  it('says why it cannot save', async () => {
+    const noPath = setup({ path: null });
+    type(noPath.app, '\x13');
+    await Promise.resolve();
+    expect(screenText(noPath.app).lines()[33]).toContain('Start trkr with a file name');
+
+    const failing = setup({ writeFile: async () => Promise.reject(new Error('disk full')) });
+    type(failing.app, 'z\x13');
+    await new Promise((r) => setTimeout(r, 0));
+    expect(failing.app.dirty).toBe(true);
+    expect(screenText(failing.app).lines()[33]).toContain('Could not save: disk full');
+  });
+
+  it('hides messages after a few seconds', () => {
+    const { app, advance } = setup();
+    app.showMessage('hello');
+    expect(screenText(app).lines()[33]).toContain('hello');
+    advance(3001);
+    expect(screenText(app).lines()[33]).not.toContain('hello');
+  });
+
+  it('quits with Ctrl+Q, asking again when there are unsaved changes', () => {
+    const clean = setup();
+    type(clean.app, '\x11');
+    expect(clean.app.quit).toBe(true);
+
+    const { app } = setup();
+    type(app, 'z\x11');
+    expect(app.quit).toBe(false);
+    expect(screenText(app).lines()[33]).toContain('Unsaved changes');
+    type(app, '\x11');
+    expect(app.quit).toBe(true);
+
+    const changedMind = setup();
+    type(changedMind.app, 'z\x11x\x11');
+    expect(changedMind.app.quit).toBe(false);
+  });
+
+  it('explains when there is no audio', () => {
+    const { app } = setup({ player: null });
+    type(app, ' ');
+    expect(app.playing).toBe(false);
+    expect(screenText(app).lines()[33]).toContain('No audio: no sound card');
+    type(app, 'z');
+    expect(cell(app, 0, 0).note).toBe(60); // editing still works
+  });
+
+  it('fits a narrower terminal by leaving out the sidebar, and says when it is too small', () => {
+    const { app } = setup();
+    const narrow = screenText(app, 70, 20).lines();
+    expect(narrow[4]).toMatch(/^ {4}╭.*╮ $/);
+    expect(narrow.join('')).not.toContain('INSTRUMENTS');
+    expect(screenText(app, 40, 10).lines()[0]).toContain('needs at least 70×14');
+  });
+});
+
+describe('done when: a 4-track pattern written and played with the keyboard alone', () => {
+  it('writes a pattern on all four tracks and plays it, every track audible', () => {
+    const { app, player } = setup();
+    // Home goes to row 0; the arrows walk the note, inst, vol and fx fields.
+    const at = (track: number, field = 0) => `\x1b[H${'\x1b[D'.repeat(16)}${'\x1b[C'.repeat(track * 4 + field)}`;
+    // Track 1: a lead line, then a note-off.
+    type(app, 'zcbm1');
+    // Track 2: instrument 02 an octave up, with volume 20 on its note.
+    type(app, `${at(1)}]+z${at(1, 2)}20`);
+    // Track 3: sub bass, instrument 03, two octaves down, every 4 rows.
+    type(app, `${at(2)}]---\x1b[1;5A\x1b[1;5A\x1b[1;5Azzzz`);
+    expect([app.pattern.track, app.pattern.step]).toEqual([2, 4]);
+    // Track 4: the kick, instrument 08, back at octave 4.
+    type(app, `${at(3)}]++zzzz`);
+    expect(app.pattern.octave).toBe(4);
+
+    expect(app.song.patterns[0]!.rows.slice(0, 5).map((r) => r.map((c) => c.note))).toEqual([
+      [60, 72, 36, 60],
+      [64, null, null, null],
+      [67, null, null, null],
+      [71, null, null, null],
+      [NOTE_OFF, null, 36, 60],
+    ]);
+    expect([0, 1, 2, 3].map((t) => cell(app, 0, t).inst)).toEqual([1, 2, 3, 8]);
+    expect(cell(app, 0, 1).vol).toBe(0x20);
+
+    type(app, ' ');
+    expect(player!.plays).toHaveLength(1);
+    expect(player!.edits.length).toBeGreaterThan(10);
+
+    // The worker got every edit; rendering its copy, each track alone is audible.
+    const song = app.song;
+    for (let t = 0; t < 4; t++) {
+      const solo = structuredClone(song);
+      solo.patterns[0]!.length = 16;
+      solo.patterns[0]!.rows.length = 16;
+      solo.tracks.forEach((s, i) => (s.mute = i !== t));
+      const audio = renderSong(solo, 22050);
+      expect(peak(channel(audio, 0)), `track ${t + 1}`).toBeGreaterThan(0.05);
+    }
+  });
+});

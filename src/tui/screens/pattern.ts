@@ -1,0 +1,424 @@
+// The pattern screen: the 4-track grid with its cursor, note and hex entry,
+// selection, and the playhead, plus the info line and sidebar around it.
+// Layout and colours follow the Editing and Playing mockups.
+
+import { pullUp, setCell, setTrack, type Command } from '../../core/commands';
+import { noteName } from '../../core/notes';
+import { createEmptyCell, MAX_VOLUME, NOTE_OFF, TRACK_COUNT, type Cell, type Pattern, type Song } from '../../core/song';
+import type { SongPosition } from '../../engine/sequencer';
+import type { EngineStatus } from '../../audio/protocol';
+import { hexDigit, isNoteOffKey, pianoOffset } from '../keymap';
+import type { Key } from '../input';
+import { Painter, type Segment } from '../painter';
+import type { CellBuffer } from '../screen';
+import { instrumentColour, NIGHT as T } from '../theme';
+
+export const FIELDS = ['note', 'inst', 'vol', 'fx'] as const;
+export type Field = (typeof FIELDS)[number];
+
+/** Columns used by the grid: 4 for row numbers, 16 per track, 1 for the last border. */
+export const PANEL_WIDTH = 4 + TRACK_COUNT * 16 + 1;
+const SIDEBAR_WIDTH = 22;
+export const FULL_WIDTH = PANEL_WIDTH + 1 + SIDEBAR_WIDTH;
+const SCOPE_WIDTH = 21;
+const PAGE_ROWS = 16;
+const MAX_OCTAVE = 8;
+const MAX_STEP = 16;
+
+export type PatternAction =
+  | { type: 'command'; command: Command }
+  | { type: 'play'; from: SongPosition; patternLoop: boolean };
+
+/** What the pattern screen needs to know about the rest of the app to draw itself. */
+export interface PatternView {
+  playing: boolean;
+  follow: boolean;
+  status: EngineStatus | null;
+  scope: number[];
+}
+
+export class PatternScreen {
+  order = 0;
+  row = 0;
+  track = 0;
+  field: Field = 'note';
+  octave = 4;
+  step = 1;
+  instrument = 1;
+  /** The other corner of the selection; the cursor is the first. */
+  anchor: { row: number; track: number } | null = null;
+  /** Which of the effect field's three characters the next key types. */
+  fxPosition = 0;
+
+  constructor(private readonly song: Song) {}
+
+  get patternIndex(): number {
+    return this.song.order[this.order] ?? 0;
+  }
+
+  get pattern(): Pattern {
+    return this.song.patterns[this.patternIndex] ?? this.song.patterns[0]!;
+  }
+
+  get selection(): { rows: [number, number]; tracks: [number, number] } | null {
+    if (!this.anchor) return null;
+    return {
+      rows: [Math.min(this.anchor.row, this.row), Math.max(this.anchor.row, this.row)],
+      tracks: [Math.min(this.anchor.track, this.track), Math.max(this.anchor.track, this.track)],
+    };
+  }
+
+  /** Handles a key, or returns false so the app can. */
+  handleKey(key: Key, act: (action: PatternAction) => void): boolean {
+    const typed = key.text !== undefined && !key.ctrl && !key.alt;
+    if (!(typed && this.field === 'fx')) this.fxPosition = 0;
+    const len = this.pattern.length;
+    if (key.shift && ['up', 'down', 'left', 'right'].includes(key.name) && !key.ctrl && !key.alt) {
+      this.anchor ??= { row: this.row, track: this.track };
+      if (key.name === 'up') this.row = Math.max(0, this.row - 1);
+      if (key.name === 'down') this.row = Math.min(len - 1, this.row + 1);
+      if (key.name === 'left') this.track = Math.max(0, this.track - 1);
+      if (key.name === 'right') this.track = Math.min(TRACK_COUNT - 1, this.track + 1);
+      return true;
+    }
+    if (key.ctrl && (key.name === 'up' || key.name === 'down')) {
+      this.step = clamp(this.step + (key.name === 'up' ? 1 : -1), 0, MAX_STEP);
+      return true;
+    }
+
+    const moves: Record<string, () => void> = {
+      up: () => (this.row = (this.row - 1 + len) % len),
+      down: () => (this.row = (this.row + 1) % len),
+      left: () => this.moveField(-1),
+      right: () => this.moveField(1),
+      pageup: () => (this.row = Math.max(0, this.row - PAGE_ROWS)),
+      pagedown: () => (this.row = Math.min(len - 1, this.row + PAGE_ROWS)),
+      home: () => (this.row = 0),
+      end: () => (this.row = len - 1),
+    };
+    const move = !key.ctrl && !key.alt ? moves[key.name] : undefined;
+    if (move) {
+      this.anchor = null;
+      move();
+      return true;
+    }
+
+    if (key.name === 'enter' && !key.ctrl && !key.alt) {
+      act({ type: 'play', from: { order: this.order, row: this.row }, patternLoop: true });
+      return true;
+    }
+    if (key.name === 'f9' || key.name === 'f10') {
+      const settings = this.song.tracks[this.track]!;
+      const change = key.name === 'f9' ? { mute: !settings.mute } : { solo: !settings.solo };
+      act({ type: 'command', command: setTrack(this.song, this.track, change) });
+      return true;
+    }
+    if (key.name === 'delete') {
+      this.write(act, createEmptyCell());
+      return true;
+    }
+    if (key.name === 'backspace') {
+      act({ type: 'command', command: pullUp(this.song, this.patternIndex, this.row, this.track) });
+      return true;
+    }
+    if (key.ctrl || key.alt || key.text === undefined) return false;
+
+    const ch = key.text;
+    if (ch === '+' || ch === '=') return ((this.octave = Math.min(MAX_OCTAVE, this.octave + 1)), true);
+    if (ch === '-') return ((this.octave = Math.max(0, this.octave - 1)), true);
+    if (ch === '[' || ch === ']') {
+      this.cycleInstrument(ch === ']' ? 1 : -1, act);
+      return true;
+    }
+    return this.field === 'note' ? this.typeNote(ch, act) : this.typeHex(ch, act);
+  }
+
+  private moveField(delta: number): void {
+    const index = this.track * FIELDS.length + FIELDS.indexOf(this.field) + delta;
+    const clamped = clamp(index, 0, TRACK_COUNT * FIELDS.length - 1);
+    this.track = Math.floor(clamped / FIELDS.length);
+    this.field = FIELDS[clamped % FIELDS.length]!;
+  }
+
+  private get cell(): Cell {
+    return this.pattern.rows[this.row]?.[this.track] ?? createEmptyCell();
+  }
+
+  private write(act: (action: PatternAction) => void, cell: Cell): void {
+    act({ type: 'command', command: setCell(this.song, this.patternIndex, this.row, this.track, cell) });
+  }
+
+  private typeNote(ch: string, act: (action: PatternAction) => void): boolean {
+    let note: number;
+    let inst: number | null;
+    if (isNoteOffKey(ch)) {
+      note = NOTE_OFF;
+      inst = null;
+    } else {
+      const offset = pianoOffset(ch);
+      if (offset === null) return false;
+      note = (this.octave + 1) * 12 + offset;
+      if (note > 127) return true;
+      inst = this.instrument; // typing a note also writes the current instrument
+    }
+    this.write(act, { ...this.cell, note, inst });
+    if (this.step > 0) this.row = (this.row + this.step) % this.pattern.length;
+    return true;
+  }
+
+  private typeHex(ch: string, act: (action: PatternAction) => void): boolean {
+    const cell = this.cell;
+    if (this.field === 'fx') {
+      // One character at a time, as in FastTracker 2: the command (a letter
+      // or digit), then the two hex digits of its value.
+      const fx = cell.fx ?? { cmd: '0', arg: 0 };
+      const upper = ch.toUpperCase();
+      if (this.fxPosition === 0) {
+        if (!/^[0-9A-Z]$/.test(upper)) return false;
+        this.write(act, { ...cell, fx: { cmd: upper, arg: fx.arg } });
+      } else {
+        const digit = hexDigit(ch);
+        if (digit === null) return false;
+        const arg = this.fxPosition === 1 ? (digit << 4) | (fx.arg & 0x0f) : (fx.arg & 0xf0) | digit;
+        this.write(act, { ...cell, fx: { cmd: fx.cmd, arg } });
+      }
+      this.fxPosition = (this.fxPosition + 1) % 3;
+      return true;
+    }
+    const digit = hexDigit(ch);
+    if (digit === null) return false;
+    if (this.field === 'inst') this.write(act, { ...cell, inst: (((cell.inst ?? 0) << 4) | digit) & 0xff });
+    if (this.field === 'vol') this.write(act, { ...cell, vol: Math.min(MAX_VOLUME, (((cell.vol ?? 0) << 4) | digit) & 0xff) });
+    return true;
+  }
+
+  /** On a note, changes that row's instrument; elsewhere, the instrument new notes get. */
+  private cycleInstrument(delta: number, act: (action: PatternAction) => void): void {
+    const cell = this.cell;
+    if (cell.note !== null && cell.note !== NOTE_OFF) {
+      this.write(act, { ...cell, inst: this.nextInstrument(cell.inst ?? this.instrument, delta) });
+    } else {
+      this.instrument = this.nextInstrument(this.instrument, delta);
+    }
+  }
+
+  /** The next slot with an instrument in it, or simply the next slot if there are none. */
+  private nextInstrument(from: number, delta: number): number {
+    const slots = this.song.instruments.length;
+    for (let i = 1; i <= slots; i++) {
+      const slot = (from + delta * i + slots) % slots;
+      if (this.song.instruments[slot]) return slot;
+    }
+    return (from + delta + slots) % slots;
+  }
+
+  // --- Drawing ---------------------------------------------------------------
+
+  hints(): [key: string, label: string][] {
+    return [['Space', 'play'], ['Enter', 'play here'], ['Tab', 'screens'], ['Ctrl+S', 'save'], ['Ctrl+Q', 'quit']];
+  }
+
+  /** The chip at the right of the status bar. */
+  statusChip(view: PatternView): Segment | null {
+    const sel = this.selection;
+    if (sel && !(view.playing && view.follow)) {
+      const rows = sel.rows[1] - sel.rows[0] + 1;
+      const tracks = sel.tracks[1] - sel.tracks[0] + 1;
+      return [` ${rows}×${tracks} SELECTED `, T.bright, T.sel, true];
+    }
+    if (view.follow) return view.playing ? [' ● FOLLOW ', T.bg, T.accent2, true] : [' FOLLOW ', T.label, T.chip, true];
+    return null;
+  }
+
+  infoLine(p: Painter, fileName: string, dirty: boolean): void {
+    const inst = this.song.instruments[this.instrument];
+    p.put(' PAT ', T.label).put(hex2(this.patternIndex), T.bright, T.bg, true);
+    p.put('   LEN ', T.label).put(hex2(this.pattern.length), T.bright, T.bg, true);
+    p.put('   OCT ', T.label).put(String(this.octave), T.bright, T.bg, true);
+    p.put('   STEP ', T.label).put(String(this.step), T.bright, T.bg, true);
+    p.put('   INST ', T.label).put(` ${hex2(this.instrument)} `, T.bg, instrumentColour(this.instrument), true);
+    p.put(` ${inst ? inst.name : '(empty)'}`, inst ? T.text : T.dim);
+    p.right(dirty ? [[`${fileName} `, T.label, T.bg], ['● ', T.amber, T.bg]] : [[`${fileName} `, T.label, T.bg]]);
+  }
+
+  /** Draws the grid and the sidebar from line `top` down to `bottom` (exclusive). */
+  drawPanel(buf: CellBuffer, top: number, bottom: number, view: PatternView): void {
+    const song = this.song;
+    const pattern = this.pattern;
+    const visible = Math.max(1, bottom - top - 4);
+    const editing = !(view.playing && view.follow);
+    const position = view.playing ? view.status?.position ?? null : null;
+    const playRow = position && song.order[position.order] === this.patternIndex ? position.row : null;
+    const focus = !editing && playRow !== null ? playRow : this.row;
+    const first = clamp(focus - Math.floor(visible / 2), 0, Math.max(0, pattern.length - visible));
+    const count = Math.min(visible, pattern.length - first);
+    const sel = editing ? this.selection : null;
+    const anySolo = song.tracks.some((t) => t.solo);
+    const silent = song.tracks.map((t) => t.mute || (anySolo && !t.solo));
+    const levels = view.playing ? view.status?.levels ?? [] : [];
+
+    const lines: Painter[] = [];
+    const line = () => {
+      const p = new Painter(buf, top + lines.length, T.text, T.bg);
+      lines.push(p);
+      return p;
+    };
+    const border = (l: string, m: string, r: string) =>
+      line().put('    ').put(l + ['', '', '', ''].map(() => '─'.repeat(15)).join(m) + r, T.border);
+
+    border('╭', '┬', '╮');
+    const header = line().put(' row', T.label);
+    for (let t = 0; t < TRACK_COUNT; t++) {
+      const settings = song.tracks[t]!;
+      header.put('│', T.border).put(' ').put(String(t + 1), silent[t] ? T.muted : T.bright, T.bg, true).put(' ');
+      const lit = meterSegments(levels[t] ?? 0);
+      for (let k = 0; k < 6; k++) header.put('■', k < lit ? (k < 3 ? T.green : k < 5 ? T.amber : T.red) : T.meterOff);
+      header.put(' ');
+      if (settings.mute) header.put('M', T.bg, T.red, true);
+      else header.put('M', T.dim);
+      header.put(' ');
+      if (settings.solo) header.put('S', T.bg, T.amber, true);
+      else header.put('S', T.dim);
+      header.put('  ');
+    }
+    header.put('│', T.border);
+    border('├', '┼', '┤');
+
+    for (let i = 0; i < count; i++) {
+      const r = first + i;
+      const p = line();
+      const kind = r % 16 === 0 ? 'bar' : r % 4 === 0 ? 'beat' : 'row';
+      const isPlay = r === playRow;
+      const isCursorRow = editing && r === this.row;
+      const rowBg = isPlay ? T.play : isCursorRow ? T.edit : T[kind];
+      if (isPlay) p.put(`▶ ${hex2(r)}`, T.accent2, T.bg, true);
+      else p.put(` ${hex2(r)} `, kind === 'bar' ? T.accent : kind === 'beat' ? T.text : T.label, T.bg, kind !== 'row');
+
+      for (let t = 0; t < TRACK_COUNT; t++) {
+        const cell = pattern.rows[r]?.[t] ?? createEmptyCell();
+        const inSel = sel !== null && r >= sel.rows[0] && r <= sel.rows[1] && t >= sel.tracks[0] && t <= sel.tracks[1];
+        const bg = inSel ? (kind === 'row' ? T.sel : T.selBeat) : rowBg;
+        const dim = inSel ? T.selDim : T.dim;
+        const col = (c: string) => (silent[t] ? T.muted : c);
+        const field = (name: Field, text: string, fg: string, bold = false) => {
+          if (isCursorRow && t === this.track && name === this.field) p.put(text, T.bg, T.bright, true);
+          else p.put(text, fg, bg, bold);
+        };
+
+        p.put('│', T.border, rowBg).put(' ', T.text, bg);
+        if (cell.note === null) field('note', '---', dim);
+        else if (cell.note === NOTE_OFF) field('note', '===', col(T.off), true);
+        else field('note', noteName(cell.note), col(isPlay ? T.playNote : T.bright), true);
+        p.put(' ', T.text, bg);
+        if (cell.inst === null) field('inst', '..', dim);
+        else field('inst', hex2(cell.inst), col(instrumentColour(cell.inst)), true);
+        p.put(' ', T.text, bg);
+        if (cell.vol === null) field('vol', '..', dim);
+        else field('vol', hex2(cell.vol), col(T.vol));
+        p.put(' ', T.text, bg);
+        if (cell.fx === null) field('fx', '...', dim);
+        else if (isCursorRow && t === this.track && this.field === 'fx') field('fx', `${cell.fx.cmd}${hex2(cell.fx.arg)}`, T.text);
+        else p.put(cell.fx.cmd, col(T.fx), bg, true).put(hex2(cell.fx.arg), col(T.fxArg), bg);
+        p.put(' ', T.text, bg);
+      }
+      p.put('│', T.border, rowBg);
+    }
+    border('╰', '┴', '╯');
+
+    if (buf.width >= FULL_WIDTH) this.drawSidebar(buf, top, bottom, view, editing, position);
+  }
+
+  private drawSidebar(
+    buf: CellBuffer,
+    top: number,
+    bottom: number,
+    view: PatternView,
+    editing: boolean,
+    position: SongPosition | null,
+  ): void {
+    const song = this.song;
+    const lines: Segment[][] = [];
+    const add = (...segments: Segment[]) => lines.push(segments);
+    const blank = () => lines.push([]);
+
+    // Instruments that exist, windowed around the current one if they don't all fit.
+    const slots = song.instruments.flatMap((inst, slot) => (inst ? [slot] : []));
+    const room = Math.max(0, bottom - top - 11);
+    const at = Math.max(0, slots.indexOf(this.instrument));
+    const start = clamp(at - Math.floor(room / 2), 0, Math.max(0, slots.length - room));
+    add([' INSTRUMENTS', T.label, T.bg, true]);
+    blank();
+    for (const slot of slots.slice(start, start + room)) {
+      const inst = song.instruments[slot]!;
+      const on = slot === this.instrument;
+      const bg = on ? T.chip : T.bg;
+      add(
+        [on ? '▸' : ' ', T.accent, bg, true],
+        [hex2(slot), instrumentColour(slot), bg, true],
+        [` ${inst.name.slice(0, 8).padEnd(9)}`, on ? T.bright : T.text, bg],
+        [inst.kind.padEnd(7), T.label, bg],
+      );
+    }
+    blank();
+    add([' OUTPUT', T.label, T.bg, true]);
+    if (view.playing) add([` ${scopeText(view.scope)}`, T.accent2, T.bg]);
+    else add([` ${'▁'.repeat(SCOPE_WIDTH)}`, T.dim, T.bg]);
+    blank();
+    blank();
+
+    const muted = song.tracks.flatMap((t, i) => (t.mute ? [String(i + 1)] : []));
+    const mutedLine: Segment = [
+      muted.length === 0 ? '' : ` track${muted.length > 1 ? 's' : ''} ${muted.join(', ')} muted`,
+      T.red,
+      T.bg,
+    ];
+    const sel = editing ? this.selection : null;
+    if (sel) {
+      const rows = sel.rows[1] - sel.rows[0] + 1;
+      const tracks = sel.tracks[1] - sel.tracks[0] + 1;
+      add([' SELECTION', T.label, T.bg, true]);
+      add([` rows ${hex2(sel.rows[0])}–${hex2(sel.rows[1])}`, T.text, T.bg]);
+      add([` tracks ${sel.tracks[0] + 1}–${sel.tracks[1] + 1}`, T.text, T.bg]);
+      add([` ${rows} row${rows > 1 ? 's' : ''} × ${tracks} track${tracks > 1 ? 's' : ''}`, T.label, T.bg]);
+    } else {
+      const where = position ?? { order: this.order, row: this.row };
+      add([position ? ' NOW PLAYING' : ' CURSOR', T.label, T.bg, true]);
+      add([` ord ${hex2(where.order)} · pat ${hex2(song.order[where.order] ?? 0)}`, T.text, T.bg]);
+      add([` row ${hex2(where.row)} · bar ${barBeat(where.row, song.rowsPerBeat)}`, T.text, T.bg]);
+      add(mutedLine);
+    }
+
+    lines.slice(0, bottom - top).forEach((segments, i) => {
+      const p = new Painter(buf, top + i, T.text, T.bg);
+      p.x = PANEL_WIDTH + 1;
+      for (const [text, fg, bg, bold] of segments) p.put(text, fg, bg, bold);
+    });
+  }
+}
+
+export function hex2(n: number): string {
+  return n.toString(16).toUpperCase().padStart(2, '0');
+}
+
+/** Six meter segments, one per 6 dB from -36 dB to full scale. */
+export function meterSegments(level: number): number {
+  if (level <= 0) return 0;
+  return clamp(Math.ceil((20 * Math.log10(level) + 36) / 6), 0, 6);
+}
+
+const BLOCKS = '▁▂▃▄▅▆▇█';
+
+export function scopeText(history: number[]): string {
+  const recent = history.slice(-SCOPE_WIDTH);
+  const padded = [...new Array<number>(SCOPE_WIDTH - recent.length).fill(0), ...recent];
+  return padded.map((v) => (v <= 0 ? ' ' : BLOCKS[clamp(Math.ceil(v * 8), 1, 8) - 1])).join('');
+}
+
+function barBeat(row: number, rowsPerBeat: number): string {
+  const rowsPerBar = rowsPerBeat * 4;
+  return `${Math.floor(row / rowsPerBar) + 1}.${Math.floor((row % rowsPerBar) / rowsPerBeat) + 1}`;
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}

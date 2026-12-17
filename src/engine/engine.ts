@@ -17,6 +17,8 @@ export interface EngineOptions {
   loop?: boolean;
   /** Where to start playing; the default is the top of the song. */
   start?: SongPosition;
+  /** Repeat the starting order entry's pattern instead of playing the song. */
+  patternLoop?: boolean;
 }
 
 interface TrackState {
@@ -39,7 +41,7 @@ export class Engine {
     options: EngineOptions,
   ) {
     this.sampleRate = options.sampleRate;
-    this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start);
+    this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start, options.patternLoop);
     this.tracks = song.tracks.map(() => ({ voice: null, inst: null, vol: MAX_VOLUME }));
     this.peaks = song.tracks.map(() => 0);
   }

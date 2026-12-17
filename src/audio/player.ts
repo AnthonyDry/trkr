@@ -89,8 +89,9 @@ export class Player {
     throw new AudioOutputError(`Could not open an audio output.\n  ${failures.join('\n  ')}`);
   }
 
-  play(from?: SongPosition, loop = true): void {
-    this.send({ type: 'play', from, loop });
+  /** With patternLoop, repeats the pattern at `from` instead of playing on through the song. */
+  play(from?: SongPosition, loop = true, patternLoop = false): void {
+    this.send({ type: 'play', from, loop, patternLoop });
   }
 
   stop(): void {

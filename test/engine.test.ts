@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoSong } from '../src/core/demo';
-import { createEmptySong, NOTE_OFF, type Cell, type Song } from '../src/core/song';
+import { createEmptyPattern, createEmptySong, NOTE_OFF, type Cell, type Song } from '../src/core/song';
 import { Engine, panGains, renderSong, softClip } from '../src/engine/engine';
 import { songLengthFrames, tickBoundary } from '../src/engine/sequencer';
 import { channel, peak, rms, songWithSquare } from './helpers';
@@ -233,5 +233,24 @@ describe('Engine start position and levels', () => {
     const engine = new Engine(song, { sampleRate: RATE });
     engine.render(new Float32Array(2048), 1024);
     expect(engine.takeLevels()[0]).toBe(0);
+  });
+});
+
+describe('Engine pattern loop', () => {
+  it('repeats the starting pattern instead of moving on through the order list', () => {
+    const song = songWithSquare();
+    song.patterns = [createEmptyPattern(2), createEmptyPattern(2)];
+    song.order = [0, 1];
+    const engine = new Engine(song, { sampleRate: RATE, start: { order: 1, row: 0 }, patternLoop: true });
+    const rowFrames = tickBoundary(song.ticksPerRow, song, RATE);
+    const out = new Float32Array(rowFrames * 2);
+    const seen = [];
+    for (let i = 0; i < 5; i++) {
+      expect(engine.render(out, rowFrames)).toBe(rowFrames);
+      seen.push(engine.position);
+    }
+    expect(engine.ended).toBe(false);
+    expect(seen.every((p) => p?.order === 1)).toBe(true);
+    expect(seen.map((p) => p?.row)).toEqual([0, 1, 0, 1, 0]);
   });
 });
