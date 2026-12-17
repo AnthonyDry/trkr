@@ -1,0 +1,169 @@
+// The song format from the design doc. A song is one plain object that the
+// UI edits and the engine reads; nothing in core/ knows about terminals or
+// audio devices.
+
+export const SONG_FORMAT_VERSION = 1;
+export const TRACK_COUNT = 4;
+export const INSTRUMENT_SLOTS = 256;
+export const MAX_PATTERN_LENGTH = 256;
+export const DEFAULT_PATTERN_LENGTH = 64;
+export const MIN_BPM = 32;
+export const MAX_BPM = 300;
+export const MAX_VOLUME = 0x40;
+export const MIN_PAN = -64;
+export const MAX_PAN = 63;
+export const NOTE_OFF = -1;
+
+export interface Song {
+  version: typeof SONG_FORMAT_VERSION;
+  name: string;
+  bpm: number; // 32–300
+  rowsPerBeat: number; // 4 = each row is a 16th note
+  ticksPerRow: number; // 6, the resolution effects run at
+  tracks: TrackSettings[]; // always 4
+  order: number[]; // pattern indices, top to bottom
+  loop: [number, number] | null; // order range to loop, e.g. [2, 5]
+  patterns: Pattern[];
+  instruments: (Instrument | null)[]; // 256 slots, 00–FF
+  samples: Sample[]; // only for sample instruments
+}
+
+export interface TrackSettings {
+  name: string;
+  volume: number; // 00–40
+  pan: number; // -64..63
+  mute: boolean;
+  solo: boolean;
+}
+
+export interface Pattern {
+  name: string;
+  length: number; // 1–256 rows
+  rows: Cell[][]; // rows[row][track]
+}
+
+export interface Cell {
+  note: number | null; // MIDI 0–127, NOTE_OFF = -1, null = empty
+  inst: number | null; // 00–FF; null = keep the track's last instrument
+  vol: number | null; // 00–40
+  fx: Effect | null;
+}
+
+export interface Effect {
+  cmd: string;
+  arg: number;
+} // e.g. { cmd: 'A', arg: 0x04 } = volume slide
+
+export interface Envelope {
+  attack: number; // seconds
+  decay: number; // seconds
+  sustain: number; // level, 0–1
+  release: number; // seconds
+}
+
+export interface PulseInstrument {
+  kind: 'pulse';
+  name: string;
+  env: Envelope;
+  width: number; // duty cycle, 0–1; 0.5 is a square wave
+  sweep: number; // pitch change in semitones per second; 0 = none
+}
+
+export interface WaveInstrument {
+  kind: 'wave';
+  name: string;
+  env: Envelope;
+  table: number[]; // 32 steps, 0–15, Game Boy style
+}
+
+export interface NoiseInstrument {
+  kind: 'noise';
+  name: string;
+  env: Envelope;
+  short: boolean; // LFSR noise, 7- or 15-bit
+}
+
+export interface FmInstrument {
+  kind: 'fm';
+  name: string;
+  env: Envelope;
+  ratio: number;
+  index: number;
+  modEnv: Envelope;
+}
+
+export interface SampleInstrument {
+  kind: 'sample';
+  name: string;
+  env: Envelope;
+  sample: number;
+  rootNote: number;
+  loop?: [number, number];
+}
+
+export interface KitInstrument {
+  kind: 'kit';
+  name: string;
+  kit: KitRef;
+  tweaks: (DrumTweak | null)[]; // 12 entries, C-1 to B-1
+}
+
+export type Instrument =
+  | PulseInstrument
+  | WaveInstrument
+  | NoiseInstrument
+  | FmInstrument
+  | SampleInstrument
+  | KitInstrument;
+
+// v1: built-in kits only. Later, a KitRef can point to user samples instead.
+export interface KitRef {
+  id: string;
+  version: number;
+} // e.g. { id: '808', version: 1 }
+
+export interface DrumTweak {
+  pitch: number; // semitones, added to the kit's own tuning
+  volume: number;
+  pan: number;
+  choke: number | null; // drums in the same group cut each other
+}
+
+export interface Sample {
+  name: string;
+  rate: number; // Hz
+  data: Float32Array; // mono; stored as base64 16-bit PCM on disk
+}
+
+export function createEmptyCell(): Cell {
+  return { note: null, inst: null, vol: null, fx: null };
+}
+
+export function createEmptyPattern(length = DEFAULT_PATTERN_LENGTH, name = ''): Pattern {
+  const rows = Array.from({ length }, () =>
+    Array.from({ length: TRACK_COUNT }, createEmptyCell),
+  );
+  return { name, length, rows };
+}
+
+export function createEmptySong(): Song {
+  return {
+    version: SONG_FORMAT_VERSION,
+    name: 'untitled',
+    bpm: 125,
+    rowsPerBeat: 4,
+    ticksPerRow: 6,
+    tracks: Array.from({ length: TRACK_COUNT }, (_, i) => ({
+      name: `Track ${i + 1}`,
+      volume: MAX_VOLUME,
+      pan: 0,
+      mute: false,
+      solo: false,
+    })),
+    order: [0],
+    loop: null,
+    patterns: [createEmptyPattern()],
+    instruments: new Array<Instrument | null>(INSTRUMENT_SLOTS).fill(null),
+    samples: [],
+  };
+}

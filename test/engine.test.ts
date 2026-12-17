@@ -1,0 +1,204 @@
+import { describe, expect, it } from 'vitest';
+import { createDemoSong } from '../src/core/demo';
+import { createEmptySong, NOTE_OFF, type Cell, type Song } from '../src/core/song';
+import { Engine, panGains, renderSong, softClip } from '../src/engine/engine';
+import { songLengthFrames, tickBoundary } from '../src/engine/sequencer';
+import { channel, peak, rms, songWithSquare } from './helpers';
+
+const RATE = 44100;
+
+function setCell(song: Song, row: number, track: number, cell: Partial<Cell>): void {
+  Object.assign(song.patterns[0]!.rows[row]![track]!, cell);
+}
+
+function rowFrame(song: Song, row: number): number {
+  return tickBoundary(row * song.ticksPerRow, song, RATE);
+}
+
+describe('renderSong', () => {
+  it('renders exactly the song length', () => {
+    for (const bpm of [32, 97, 125, 128, 133, 300]) {
+      const song = createDemoSong();
+      song.bpm = bpm;
+      expect(renderSong(song, RATE).length / 2).toBe(songLengthFrames(song, RATE));
+    }
+  });
+
+  it('renders silence for an empty song', () => {
+    expect(peak(renderSong(createEmptySong(), RATE))).toBe(0);
+  });
+
+  it('gives the same output whatever the buffer size', () => {
+    const song = createDemoSong();
+    song.order = [0];
+    const whole = renderSong(song, RATE);
+    const engine = new Engine(song, { sampleRate: RATE });
+    const pieces = new Float32Array(whole.length);
+    const sizes = [1, 7, 128, 300, 1024, 4096, 13];
+    let done = 0;
+    for (let i = 0; done < whole.length / 2; i++) {
+      const size = sizes[i % sizes.length]!;
+      const buf = new Float32Array(size * 2);
+      const n = engine.render(buf, size);
+      pieces.set(buf.subarray(0, n * 2), done * 2);
+      done += n;
+    }
+    expect(pieces).toEqual(whole);
+  });
+});
+
+describe('Engine', () => {
+  it('starts a note on the exact frame of its row', () => {
+    const song = songWithSquare();
+    setCell(song, 3, 0, { note: 69, inst: 1 });
+    const left = channel(renderSong(song, RATE), 0);
+    const start = rowFrame(song, 3);
+    expect(peak(left, 0, start)).toBe(0);
+    expect(peak(left, start, start + 10)).toBeGreaterThan(0);
+  });
+
+  it('stops a note at a note-off', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 0, { note: 60, inst: 1 });
+    setCell(song, 8, 0, { note: NOTE_OFF });
+    const left = channel(renderSong(song, RATE), 0);
+    expect(peak(left, 0, rowFrame(song, 8))).toBeGreaterThan(0.1);
+    expect(peak(left, rowFrame(song, 8) + 1)).toBe(0); // SQUARE has zero release
+  });
+
+  it('keeps the last instrument when a cell has none', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 0, { note: 60, inst: 1 });
+    setCell(song, 4, 0, { note: NOTE_OFF });
+    setCell(song, 8, 0, { note: 64 });
+    const left = channel(renderSong(song, RATE), 0);
+    expect(peak(left, rowFrame(song, 8))).toBeGreaterThan(0.1);
+  });
+
+  it('stays silent for an empty instrument slot', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 0, { note: 60, inst: 2 });
+    expect(peak(renderSong(song, RATE))).toBe(0);
+  });
+
+  it('scales by the volume column and the track volume', () => {
+    const level = (cell: Partial<Cell>, trackVolume = 0x40): number => {
+      const song = songWithSquare();
+      song.tracks[0]!.volume = trackVolume;
+      setCell(song, 0, 0, { note: 60, inst: 1, ...cell });
+      return rms(renderSong(song, RATE));
+    };
+    const full = level({});
+    expect(level({ vol: 0x20 }) / full).toBeCloseTo(0.5, 2);
+    expect(level({}, 0x10) / full).toBeCloseTo(0.25, 2);
+    expect(level({ vol: 0 })).toBe(0);
+  });
+
+  it('changes the volume of a playing note from a cell with only a volume', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 0, { note: 60, inst: 1 });
+    setCell(song, 32, 0, { vol: 0x10 });
+    const left = channel(renderSong(song, RATE), 0);
+    const split = rowFrame(song, 32);
+    const before = rms(left.subarray(0, split));
+    const after = rms(left.subarray(split));
+    expect(after / before).toBeCloseTo(0.25, 2);
+  });
+
+  it('pans with equal power', () => {
+    const [l, r] = panGains(0);
+    expect(l).toBeCloseTo(Math.SQRT1_2, 10);
+    expect(r).toBeCloseTo(Math.SQRT1_2, 10);
+    expect(panGains(-64)).toEqual([1, 0]);
+
+    const song = songWithSquare();
+    song.tracks[0]!.pan = -64;
+    setCell(song, 0, 0, { note: 60, inst: 1 });
+    const out = renderSong(song, RATE);
+    expect(peak(channel(out, 1))).toBe(0);
+    expect(peak(channel(out, 0))).toBeGreaterThan(0.1);
+  });
+
+  it('silences muted tracks and plays only soloed tracks when any is soloed', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 0, { note: 60, inst: 1 });
+    setCell(song, 0, 1, { note: 67, inst: 1 });
+    const alone = (s: Song) => rms(renderSong(s, RATE));
+    const both = alone(song);
+
+    song.tracks[0]!.mute = true;
+    const muted = alone(song);
+    song.tracks[0]!.mute = false;
+    song.tracks[1]!.solo = true;
+    const soloed = alone(song);
+
+    expect(muted).toBeGreaterThan(0);
+    expect(muted).toBeLessThan(both);
+    expect(soloed).toBeCloseTo(muted, 6);
+  });
+
+  it('keeps a muted voice running so unmuting comes back in time', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 0, { note: 60, inst: 1 });
+    const reference = renderSong(song, RATE);
+
+    song.tracks[0]!.mute = true;
+    const engine = new Engine(song, { sampleRate: RATE });
+    const buf = new Float32Array(reference.length);
+    engine.render(buf, 1000);
+    song.tracks[0]!.mute = false;
+    engine.render(buf.subarray(2000), reference.length / 2 - 1000);
+    expect(buf.subarray(2000)).toEqual(reference.subarray(2000));
+  });
+
+  it('never goes past full scale with 4 loud tracks', () => {
+    const song = songWithSquare();
+    for (let t = 0; t < 4; t++) setCell(song, 0, t, { note: 48 + t, inst: 1 });
+    const out = renderSong(song, RATE);
+    expect(peak(out)).toBeLessThan(1);
+    expect(peak(out)).toBeGreaterThan(0.8);
+  });
+
+  it('reports the playing position', () => {
+    const song = songWithSquare();
+    const engine = new Engine(song, { sampleRate: RATE });
+    expect(engine.position).toBeNull();
+    const buf = new Float32Array(2 * rowFrame(song, 5) + 2);
+    engine.render(buf, rowFrame(song, 5) + 1);
+    expect(engine.position).toEqual({ order: 0, row: 5 });
+  });
+
+  it('keeps playing past the end when looping', () => {
+    const song = songWithSquare();
+    setCell(song, 0, 0, { note: 60, inst: 1 });
+    setCell(song, 1, 0, { note: NOTE_OFF });
+    const length = songLengthFrames(song, RATE);
+    const engine = new Engine(song, { sampleRate: RATE, loop: true });
+    const buf = new Float32Array(2 * (length + 1000));
+    expect(engine.render(buf, length + 1000)).toBe(length + 1000);
+    expect(engine.ended).toBe(false);
+    expect(peak(buf, 2 * length, 2 * length + 200)).toBeGreaterThan(0); // row 0 again
+  });
+
+  it('stops and pads with silence when the song ends mid-buffer', () => {
+    const song = songWithSquare();
+    const length = songLengthFrames(song, RATE);
+    const engine = new Engine(song, { sampleRate: RATE });
+    const buf = new Float32Array(2 * (length + 500)).fill(9);
+    expect(engine.render(buf, length + 500)).toBe(length);
+    expect(engine.ended).toBe(true);
+    expect(peak(buf)).toBe(0);
+  });
+});
+
+describe('softClip', () => {
+  it('is linear below the threshold and stays inside ±1 above it', () => {
+    expect(softClip(0.5)).toBe(0.5);
+    expect(softClip(-0.8)).toBe(-0.8);
+    expect(softClip(1)).toBeLessThan(1);
+    expect(softClip(1)).toBeGreaterThan(0.8);
+    expect(softClip(100)).toBeLessThanOrEqual(1);
+    expect(softClip(-100)).toBeGreaterThanOrEqual(-1);
+    expect(softClip(1.2)).toBeGreaterThan(softClip(1.1));
+  });
+});

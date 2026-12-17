@@ -1,0 +1,152 @@
+// The engine: render(out, frames) fills an interleaved stereo buffer and
+// moves the sequencer forward while it does. Timing is counted in samples
+// here, so nothing outside this function can push the groove off. Live
+// playback and WAV export both call it.
+
+import { MAX_VOLUME, NOTE_OFF, type Song } from '../core/song';
+import { Sequencer, songLengthFrames, type TickEvent } from './sequencer';
+import { createVoice, type Voice } from './voices';
+
+export const MASTER_GAIN = 0.5;
+const SOFT_CLIP_THRESHOLD = 0.8;
+const EXPORT_BLOCK_FRAMES = 4096;
+
+export interface EngineOptions {
+  sampleRate: number;
+  /** Loop the song's loop range (or the whole song) instead of stopping at the end. */
+  loop?: boolean;
+}
+
+interface TrackState {
+  voice: Voice | null;
+  inst: number | null; // the last instrument this track played
+  vol: number; // 00–40, the volume of the current note
+}
+
+export class Engine {
+  readonly sampleRate: number;
+  private readonly sequencer: Sequencer;
+  private readonly tracks: TrackState[];
+  private scratch = new Float32Array(0);
+  private frame = 0;
+  private lastEvent: TickEvent | null = null;
+
+  constructor(
+    private readonly song: Song,
+    options: EngineOptions,
+  ) {
+    this.sampleRate = options.sampleRate;
+    this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false);
+    this.tracks = song.tracks.map(() => ({ voice: null, inst: null, vol: MAX_VOLUME }));
+  }
+
+  get ended(): boolean {
+    return this.sequencer.ended;
+  }
+
+  /** The order entry and row last triggered, or null before the first tick. */
+  get position(): { order: number; row: number } | null {
+    return this.lastEvent && { order: this.lastEvent.order, row: this.lastEvent.row };
+  }
+
+  /**
+   * Fills `out` (interleaved stereo, at least frames * 2 long) and returns the
+   * number of frames written. It returns fewer than `frames` only when the
+   * song ends; the rest of the buffer is silence.
+   */
+  render(out: Float32Array, frames: number): number {
+    if (this.scratch.length < frames) this.scratch = new Float32Array(frames);
+    out.fill(0, 0, frames * 2);
+
+    let written = 0;
+    while (written < frames) {
+      if (this.frame === this.sequencer.nextTickFrame) {
+        const event = this.sequencer.advance();
+        if (!event) break;
+        this.lastEvent = event;
+        if (event.tick === 0) this.triggerRow(event);
+      }
+      const n = Math.min(frames - written, this.sequencer.nextTickFrame - this.frame);
+      this.mix(out, written, n);
+      written += n;
+      this.frame += n;
+    }
+
+    for (let i = 0; i < written * 2; i++) out[i] = softClip((out[i] ?? 0) * MASTER_GAIN);
+    return written;
+  }
+
+  private triggerRow(event: TickEvent): void {
+    const row = this.song.patterns[event.pattern]?.rows[event.row];
+    if (!row) return;
+    row.forEach((cell, t) => {
+      const track = this.tracks[t];
+      if (!track) return;
+      if (cell.inst !== null) track.inst = cell.inst;
+      if (cell.note === NOTE_OFF) {
+        track.voice?.noteOff();
+      } else if (cell.note !== null) {
+        // One note per track: a new note cuts the previous one.
+        const inst = track.inst === null ? null : this.song.instruments[track.inst];
+        track.voice = createVoice(inst, this.sampleRate);
+        track.voice?.noteOn(cell.note);
+        track.vol = MAX_VOLUME;
+      }
+      if (cell.vol !== null) track.vol = cell.vol;
+    });
+  }
+
+  private mix(out: Float32Array, offset: number, frames: number): void {
+    const anySolo = this.song.tracks.some((t) => t.solo);
+    this.tracks.forEach((track, t) => {
+      const voice = track.voice;
+      const settings = this.song.tracks[t];
+      if (!voice || !settings) return;
+      // Muted voices still run, so unmuting comes back in time.
+      voice.render(this.scratch, 0, frames);
+      if (!voice.active) track.voice = null;
+      if (settings.mute || (anySolo && !settings.solo)) return;
+
+      const gain = (track.vol / MAX_VOLUME) * (settings.volume / MAX_VOLUME);
+      const [left, right] = panGains(settings.pan);
+      const l = gain * left;
+      const r = gain * right;
+      for (let i = 0; i < frames; i++) {
+        const s = this.scratch[i] ?? 0;
+        const o = (offset + i) * 2;
+        out[o] = (out[o] ?? 0) + s * l;
+        out[o + 1] = (out[o + 1] ?? 0) + s * r;
+      }
+    });
+  }
+}
+
+/** Equal-power pan for -64..63, where 0 is the centre. */
+export function panGains(pan: number): [number, number] {
+  const x = ((pan + 64) / 128) * (Math.PI / 2);
+  return [Math.cos(x), Math.sin(x)];
+}
+
+/** Linear below the threshold, then eases towards ±1 without reaching it. */
+export function softClip(x: number): number {
+  const a = Math.abs(x);
+  if (a <= SOFT_CLIP_THRESHOLD) return x;
+  const headroom = 1 - SOFT_CLIP_THRESHOLD;
+  return Math.sign(x) * (SOFT_CLIP_THRESHOLD + headroom * Math.tanh((a - SOFT_CLIP_THRESHOLD) / headroom));
+}
+
+/** Renders one pass of the song, exactly songLengthFrames long. */
+export function renderSong(song: Song, sampleRate: number): Float32Array {
+  const frames = songLengthFrames(song, sampleRate);
+  const out = new Float32Array(frames * 2);
+  const engine = new Engine(song, { sampleRate });
+  const block = new Float32Array(EXPORT_BLOCK_FRAMES * 2);
+  let done = 0;
+  while (done < frames) {
+    const n = engine.render(block, Math.min(EXPORT_BLOCK_FRAMES, frames - done));
+    out.set(block.subarray(0, n * 2), done * 2);
+    done += n;
+    if (n === 0) break;
+  }
+  return out;
+}

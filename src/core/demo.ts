@@ -1,0 +1,67 @@
+// A short hard-coded song for `trkr render` and the tests. test/songs/demo.json
+// is generated from it (see test/demo.test.ts).
+
+import { parseNote } from './notes';
+import { createEmptyPattern, createEmptySong, NOTE_OFF, type Instrument, type Pattern, type Song } from './song';
+
+const LEAD = 0x01;
+const LEAD_THIN = 0x02;
+const BASS = 0x03;
+const KICK = 0x08;
+
+const instruments: Record<number, Instrument> = {
+  [LEAD]: { kind: 'pulse', name: 'lead', width: 0.5, sweep: 0, env: { attack: 0.005, decay: 0.15, sustain: 0.6, release: 0.08 } },
+  [LEAD_THIN]: { kind: 'pulse', name: 'thin lead', width: 0.125, sweep: 0, env: { attack: 0.002, decay: 0.1, sustain: 0.5, release: 0.05 } },
+  [BASS]: { kind: 'pulse', name: 'sub bass', width: 0.5, sweep: 0, env: { attack: 0.002, decay: 0.2, sustain: 0.7, release: 0.03 } },
+  [KICK]: { kind: 'pulse', name: 'blip kick', width: 0.5, sweep: -180, env: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.01 } },
+};
+
+export function createDemoSong(): Song {
+  const song = createEmptySong();
+  song.name = 'demo';
+  song.bpm = 128;
+  for (const [slot, inst] of Object.entries(instruments)) song.instruments[Number(slot)] = inst;
+  // Four full-volume square waves would drive the soft clipper, so leave headroom.
+  const mix: [volume: number, pan: number][] = [[0x28, -16], [0x28, 16], [0x30, 0], [0x30, 0]];
+  mix.forEach(([volume, pan], t) => Object.assign(song.tracks[t]!, { volume, pan }));
+  song.patterns = [melody(['C-4', 'E-4', 'G-4', 'B-4']), melody(['A-3', 'C-4', 'E-4', 'G-4'])];
+  bass(song.patterns[0]!, 'C-2');
+  bass(song.patterns[1]!, 'A-1');
+  song.patterns.forEach(drums);
+  song.order = [0, 1];
+  return song;
+}
+
+function melody(arp: string[]): Pattern {
+  const p = createEmptyPattern(64);
+  for (let row = 0; row < 64; row += 2) {
+    const cell = p.rows[row]![0]!;
+    cell.note = parseNote(arp[(row / 2) % arp.length]!);
+    cell.inst = row % 16 === 8 ? LEAD_THIN : LEAD;
+  }
+  for (let row = 4; row < 64; row += 8) {
+    const cell = p.rows[row]![1]!;
+    cell.note = parseNote(arp[0]!) + 12;
+    cell.inst = LEAD_THIN;
+    cell.vol = 0x20;
+    p.rows[row + 2]![1]!.note = NOTE_OFF;
+  }
+  return p;
+}
+
+function bass(p: Pattern, root: string): void {
+  for (let row = 0; row < 64; row += 4) {
+    const cell = p.rows[row]![2]!;
+    cell.note = parseNote(root) + (row % 16 === 12 ? 7 : 0);
+    cell.inst = BASS;
+    p.rows[row + 3]![2]!.note = NOTE_OFF;
+  }
+}
+
+function drums(p: Pattern): void {
+  for (let row = 0; row < 64; row += 4) {
+    const cell = p.rows[row]![3]!;
+    cell.note = parseNote('C-3');
+    cell.inst = KICK;
+  }
+}
