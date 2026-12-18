@@ -34,9 +34,12 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
 
 CLI (`USAGE` in `src/main.ts`): `trkr [song.json]`,
 `trkr play song.json [--once] [--seconds N]`, `trkr render song.json
-out.wav`, `trkr devices`, `trkr --version`. The tracker and `play` take
-`--backend auto|webaudio|sox|aplay|none` and `--device <name>`.
-`auto` tries webaudio, then sox, then aplay.
+out.wav`, `trkr examples`, `trkr example <name>`, `trkr docs [name]`,
+`trkr devices`, `trkr --version`. The tracker, `example` and `play`
+take `--backend auto|webaudio|sox|aplay|none` and `--device <name>`.
+`auto` tries webaudio, then sox, then aplay. `play` and `render` take an
+example's name where there is no file of that name. `example` opens a
+copy with no path, since an npm install may not be writable.
 
 ## Directory map
 
@@ -46,13 +49,18 @@ src/main.ts       argument parsing, the render/play/devices commands,
                   startup (splash, song, config, player, App),
                   writeFileSafely()
 src/config.ts     user config (config.json): parse, defaults, save
+src/resources.ts  example songs and guides shipped in the package
+                  (EXAMPLE_SONGS, GUIDES), found from packageRoot()
 src/core/         song model, file format, edits, undo; no I/O devices
 src/engine/       sample-accurate renderer: sequencer, effects, voices, kits
 src/audio/        playback worker, output backends, WAV, export
 src/tui/          App, screens, input parser, drawing, themes, help
 test/             Vitest unit tests, app harness, mockup fixtures
 docs/first-song.md  tutorial, mirrored by test/first-song.test.ts
+docs/examples/    a guide per example song, checked by
+                  test/example-docs.test.ts
 examples/         example songs, built by test/examples.ts
+                  (examples/ and docs/ ship in the npm package)
 ```
 
 ## Startup

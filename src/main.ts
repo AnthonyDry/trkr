@@ -1,4 +1,5 @@
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
@@ -15,6 +16,7 @@ import { App } from './tui/app';
 import { Splash, type SplashState } from './tui/splash';
 import { openSession, processTerminal, type Terminal } from './tui/terminal';
 import { applyTheme, colourModeFor } from './tui/theme';
+import { EXAMPLE_SONGS, examplePath, findExample, findGuide, GUIDES, guidePath, packageRoot } from './resources';
 
 export const DEFAULT_SAMPLE_RATE = 44100;
 
@@ -43,6 +45,10 @@ export interface Deps {
    * Startup is never held back longer than this. Missing means 0.
    */
   splashMs?: number;
+  /** Where the example songs and docs are: the package root. Missing means packageRoot(). */
+  root?: string;
+  /** Shows a guide in a pager; false if there is none, and the text is printed instead. Missing means print. */
+  page?: (text: string) => Promise<boolean>;
 }
 
 const defaultDeps: Deps = {
@@ -51,6 +57,7 @@ const defaultDeps: Deps = {
   openPlayer: (song, options) => Player.open(song, options),
   interrupted: () => new Promise((resolve) => process.once('SIGINT', () => resolve())),
   splashMs: 250,
+  page: pageText,
 };
 
 const USAGE = `Usage:
@@ -63,6 +70,11 @@ const USAGE = `Usage:
       --device <name>     output device name or id ('none' for no sound card)
       --stress            keep the main thread busy, to test for dropouts
   trkr render <song.json> <out.wav>   render a song to a WAV file
+      play and render also take the name of an example song
+  trkr examples                       list the example songs
+  trkr example <name> [--backend <name>] [--device <name>]
+                                      open an example song in the tracker
+  trkr docs [name]                    list the guides, or read one
   trkr devices                        list audio output devices
   trkr --version`;
 
@@ -80,9 +92,15 @@ export async function main(argv: string[], io: Io = consoleIo, deps: Deps = defa
         io.out(USAGE);
         return 0;
       case 'render':
-        return await render(rest, io);
+        return await render(rest, io, deps);
       case 'play':
         return await play(rest, io, deps);
+      case 'examples':
+        return listExamples(rest, io);
+      case 'example':
+        return await example(rest, io, deps);
+      case 'docs':
+        return await docs(rest, io, deps);
       case 'devices':
         return await devices(io);
       default:
@@ -114,10 +132,20 @@ async function readSong(path: string): Promise<Song> {
   }
 }
 
-async function render(args: string[], io: Io): Promise<number> {
+/**
+ * The song file to read for `arg`: the file if there is one, else the
+ * example of that name, else `arg` itself (so the error names it).
+ */
+export async function songPath(arg: string, deps: Deps): Promise<string> {
+  const isFile = await stat(arg).then((s) => s.isFile(), () => false);
+  if (isFile || !findExample(arg)) return arg;
+  return examplePath(deps.root ?? packageRoot(), arg);
+}
+
+async function render(args: string[], io: Io, deps: Deps): Promise<number> {
   const [input, output, ...extra] = args;
   if (!input || !output || extra.length > 0) throw new UsageError('render needs a song and an output file');
-  const song = await readSong(input);
+  const song = await readSong(await songPath(input, deps));
   const { frames } = await exportSong(song, output, { sampleRate: DEFAULT_SAMPLE_RATE, bits: 16, stems: false }, { write: writeFile, pause: async () => {} });
   io.out(`Wrote ${output}: ${frames} frames, ${formatDuration(frames / DEFAULT_SAMPLE_RATE)} at ${DEFAULT_SAMPLE_RATE} Hz`);
   return 0;
@@ -166,7 +194,7 @@ export function parsePlayArgs(args: string[]): PlayOptions {
 
 async function play(args: string[], io: Io, deps: Deps): Promise<number> {
   const options = parsePlayArgs(args);
-  const song = await readSong(options.path);
+  const song = await readSong(await songPath(options.path, deps));
   const config = await deps.loadConfig();
   const audio = {
     ...config.audio,
@@ -224,10 +252,9 @@ function parseBackend(value: string | undefined): Backend | null {
   return value as Backend;
 }
 
-async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
-  let parsed;
+function parseTrackerArgs(argv: string[]) {
   try {
-    parsed = parseArgs({
+    return parseArgs({
       args: argv,
       allowPositionals: true,
       options: { backend: { type: 'string' }, device: { type: 'string' } },
@@ -235,9 +262,84 @@ async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
   } catch (err) {
     throw new UsageError((err as Error).message);
   }
-  const { values, positionals } = parsed;
+}
+
+async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
+  const { values, positionals } = parseTrackerArgs(argv);
   if (positionals.length > 1) throw new UsageError('Give at most one song file.');
-  const backend = parseBackend(values.backend);
+  const path = positionals[0] ?? null;
+  return runTracker({ path, load: () => openSong(path), backend: values.backend, device: values.device }, io, deps);
+}
+
+function exampleNames(): string {
+  return EXAMPLE_SONGS.map((e) => e.name).join(', ');
+}
+
+function listExamples(args: string[], io: Io): number {
+  if (args.length > 0) throw new UsageError('examples takes no arguments; to open one: trkr example <name>');
+  const width = Math.max(...EXAMPLE_SONGS.map((e) => e.name.length));
+  io.out('Example songs:\n');
+  for (const e of EXAMPLE_SONGS) io.out(`  ${e.name.padEnd(width)}  ${e.summary}`);
+  io.out('\nOpen one with `trkr example <name>`, play it with `trkr play <name>`,');
+  io.out('and read how it is made with `trkr docs <name>`.');
+  return 0;
+}
+
+/** Opens an example in the tracker as a new, unsaved song: the package folder may not be writable. */
+async function example(args: string[], io: Io, deps: Deps): Promise<number> {
+  const { values, positionals } = parseTrackerArgs(args);
+  const name = positionals[0];
+  if (positionals.length !== 1 || !name) throw new UsageError(`example needs the name of one example: ${exampleNames()}`);
+  if (!findExample(name)) throw new UsageError(`There is no example called ${name}. The examples are: ${exampleNames()}`);
+  const file = examplePath(deps.root ?? packageRoot(), name);
+  return runTracker({ path: null, load: () => readSong(file), backend: values.backend, device: values.device }, io, deps);
+}
+
+async function docs(args: string[], io: Io, deps: Deps): Promise<number> {
+  if (args.length > 1) throw new UsageError('docs takes at most one guide name');
+  const name = args[0];
+  if (!name) {
+    const width = Math.max(...GUIDES.map((g) => g.name.length));
+    io.out('Guides:\n');
+    for (const g of GUIDES) io.out(`  ${g.name.padEnd(width)}  ${g.title}`);
+    io.out('\nRead one with `trkr docs <name>`. The README has every key and setting.');
+    return 0;
+  }
+  const guide = findGuide(name);
+  if (!guide) throw new UsageError(`There is no guide called ${name}. The guides are: ${GUIDES.map((g) => g.name).join(', ')}`);
+  const text = await readFile(guidePath(deps.root ?? packageRoot(), guide), 'utf8');
+  if (!(await (deps.page?.(text) ?? Promise.resolve(false)))) io.out(text.trimEnd());
+  return 0;
+}
+
+/**
+ * Shows text in the user's pager ($PAGER, or less) when the output is a
+ * terminal. Resolves false when there is no terminal or no pager, so the
+ * caller prints the text instead.
+ */
+function pageText(text: string): Promise<boolean> {
+  const pager = process.env.PAGER || (process.platform === 'win32' ? '' : 'less -FRX');
+  if (!process.stdout.isTTY || !pager) return Promise.resolve(false);
+  return new Promise((resolve) => {
+    const child = spawn(pager, { shell: true, stdio: ['pipe', 'inherit', 'ignore'] });
+    child.on('error', () => resolve(false));
+    // 127: the shell found no such pager.
+    child.on('close', (code) => resolve(code !== 127));
+    child.stdin.on('error', () => {}); // quitting the pager early closes its input
+    child.stdin.end(text);
+  });
+}
+
+interface TrackerSource {
+  /** Where Ctrl+S saves; null asks for a name. */
+  path: string | null;
+  load: () => Promise<Song>;
+  backend: string | undefined;
+  device: string | undefined;
+}
+
+async function runTracker(source: TrackerSource, io: Io, deps: Deps): Promise<number> {
+  const backend = parseBackend(source.backend);
   const term = deps.terminal();
   if (!term) {
     io.err('The tracker needs an interactive terminal. Use trkr play or trkr render for scripts.');
@@ -261,8 +363,8 @@ async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
   let player: Player | null = null;
   let opening: Promise<Player> | null = null;
   try {
-    const path = positionals[0] ?? null;
-    const song = await untilQuit(openSong(path));
+    const path = source.path;
+    const song = await untilQuit(source.load());
     if (song === QUIT) return 0;
 
     step({ step: 'config' });
@@ -271,7 +373,7 @@ async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
     applyTheme(config.display.theme);
     splash.colourMode = colourModeFor(config.display, trueColour);
     // Command-line audio options apply to this run only; they aren't saved.
-    const audio = { ...config.audio, ...(backend && { backend }), ...(values.device && { device: values.device }) };
+    const audio = { ...config.audio, ...(backend && { backend }), ...(source.device && { device: source.device }) };
 
     step({ step: 'audio', audio: audio.device ? `${audio.backend}, ${audio.device}` : audio.backend });
     const open = (settings: AudioConfig) =>

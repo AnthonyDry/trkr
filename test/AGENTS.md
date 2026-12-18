@@ -48,7 +48,12 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   autosave), `navigation` (Tab, ↑↓ and screen switching).
 - Whole flows: `first-song` (follows `docs/first-song.md`),
   `song-done-when` (write, save, reopen and export a full song; export
-  matches live playback), `cli`.
+  matches live playback), `cli` (including `examples`, `example`,
+  `docs`, and example names for `play` and `render`).
+- Shipped files: `example-docs` (every guide exists; each example's
+  guide names its instruments and patterns, and every row it quotes in
+  a `rows <pattern> <track>` block matches the song), `package` (`npm
+  pack --dry-run` includes the examples and guides, and no src/ or test/).
 - `mockups`: screens compared cell by cell with the fixtures.
 - `e2e`: builds bundles with tsup into `node_modules/.cache/trkr-e2e`
   and runs them with real audio paths. Slow; part of `npm run check`.
@@ -79,7 +84,11 @@ only for an intended change, and document it there.
 ## The tutorial test
 
 `first-song.test.ts` follows `docs/first-song.md` step by step. Change
-one, change the other in the same commit.
+one, change the other in the same commit. The same goes for an example
+song and its guide in `docs/examples/`: `example-docs.test.ts` fails when
+a quoted row no longer matches. A new example needs an entry in
+`EXAMPLE_SONGS` (`src/resources.ts`), a builder in `examples.ts` and a
+guide.
 
 ## Demo and golden files
 

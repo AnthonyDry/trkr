@@ -42,8 +42,13 @@ npm install -g trkr
 trkr [song.json]                 # open the tracker
 trkr play song.json [--once]     # play a song without the editor
 trkr render song.json out.wav    # render a song to a WAV file
+trkr examples                    # list the example songs
+trkr example chip-quest          # open one in the tracker
+trkr docs [name]                 # list the guides, or read one
 trkr devices                     # list audio outputs
 ```
+
+`play` and `render` also take an example's name: `trkr play acid-909`.
 
 Sound goes through `node-web-audio-api`. If that can't start, trkr pipes
 audio into `sox` or, on Linux, `aplay`. `--backend webaudio|sox|aplay|none`
@@ -55,18 +60,22 @@ Settings are kept in `~/.config/trkr/config.json`, or under
 
 ### Example songs
 
-`examples/` has four songs to open, play and take apart. Each loops, so
-`trkr play` keeps going until you stop it.
+trkr comes with four songs to open, play and take apart, each with a
+guide that walks through how it is made. `trkr example <name>` opens one
+as a new song (Ctrl+S asks where to keep it), and `trkr docs <name>`
+shows its guide. Each loops, so `trkr play` keeps going until you stop
+it; add `--once` to hear the ending.
 
 | Song | Shows |
 | --- | --- |
-| `chip-quest.json` | Pulse leads and arpeggios, a triangle wave bass, short noise ticks through a high-pass filter and the Chip kit, using every pattern command: arpeggio, slides, slide to note, vibrato, volume slides and snare-roll retriggers. |
-| `808-nights.json` | An FM bass and bell, an organ pad with chorus and reverb that fades in and out with volume slides, a filtered pluck with delay, and the 808 kit with hat rolls and open hats choked by closed ones. |
-| `acid-909.json` | A 303-style line on a driven, resonant low-pass with accents and slides, chord stabs through delay and reverb, a band-pass noise riser, a bitcrushed zap and the 909 kit. |
-| `dusty-tape.json` | A plucked-string sample with bitcrush and decimate, a driven sine bass, FM tines with chorus, delay and vibrato, the Lo-fi Dust kit, and a tape stop at the end. |
+| [`chip-quest`](docs/examples/chip-quest.md) | Pulse leads and arpeggios, a triangle wave bass, short noise ticks through a high-pass filter and the Chip kit, using every pattern command: arpeggio, slides, slide to note, vibrato, volume slides and snare-roll retriggers. |
+| [`808-nights`](docs/examples/808-nights.md) | An FM bass and bell, an organ pad with chorus and reverb that fades in and out with volume slides, a filtered pluck with delay, and the 808 kit with hat rolls and open hats choked by closed ones. |
+| [`acid-909`](docs/examples/acid-909.md) | A 303-style line on a driven, resonant low-pass with accents and slides, chord stabs through delay and reverb, a band-pass noise riser, a bitcrushed zap and the 909 kit. |
+| [`dusty-tape`](docs/examples/dusty-tape.md) | A plucked-string sample with bitcrush and decimate, a driven sine bass, FM tines with chorus, delay and vibrato, the Lo-fi Dust kit, and a tape stop at the end. |
 
 ```sh
-trkr examples/808-nights.json
+trkr example 808-nights
+trkr docs 808-nights
 ```
 
 ## Keys

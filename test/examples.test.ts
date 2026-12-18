@@ -10,6 +10,7 @@ import { parseSong, serializeSong } from '../src/core/serialize';
 import type { Instrument, Song } from '../src/core/song';
 import { Engine } from '../src/engine/engine';
 import { songLengthFrames } from '../src/engine/sequencer';
+import { FM_RATIOS, MAX_SWEEP_STEPS, SWEEP_UNIT } from '../src/tui/screens/instrument-params';
 import { EXAMPLES } from './examples';
 
 const UPDATE = process.env.UPDATE_EXAMPLES === '1';
@@ -72,6 +73,19 @@ describe.each(NAMES)('examples/%s.json', (name) => {
 });
 
 describe('the examples together', () => {
+  it('only use settings the Instruments screen can show and step to', async () => {
+    for (const inst of instruments(await all())) {
+      if (inst.kind === 'pulse') {
+        expect(Number.isInteger(inst.width * 64) && inst.width * 64 >= 1 && inst.width * 64 <= 63, `${inst.name} width`).toBe(true);
+        expect(Number.isInteger(inst.sweep / SWEEP_UNIT) && Math.abs(inst.sweep / SWEEP_UNIT) <= MAX_SWEEP_STEPS, `${inst.name} sweep`).toBe(true);
+      }
+      if (inst.kind === 'fm') {
+        expect(FM_RATIOS, `${inst.name} ratio`).toContain(inst.ratio);
+        expect(Number.isInteger(inst.index * 8), `${inst.name} index`).toBe(true);
+      }
+    }
+  });
+
   const all = () => Promise.all(NAMES.map(load));
   const instruments = (songs: Song[]) => songs.flatMap((s) => s.instruments.filter((i): i is Instrument => i !== null));
 

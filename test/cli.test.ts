@@ -10,6 +10,7 @@ import type { Player, PlayerOptions } from '../src/audio/player';
 import type { EngineStatus } from '../src/audio/protocol';
 import { DEFAULT_CONFIG } from '../src/config';
 import { DEFAULT_SAMPLE_RATE, formatDuration, main, parsePlayArgs, statusLine, type Deps } from '../src/main';
+import { EXAMPLE_SONGS, GUIDES } from '../src/resources';
 import { parseWavHeader } from './helpers';
 
 const DEMO = join(import.meta.dirname, 'songs', 'demo.json');
@@ -95,6 +96,78 @@ describe('trkr CLI', () => {
     expect(await main(['render', DEMO, join(dir, 'out.wav')], capture().io, deps)).toBe(0);
     expect(await main(['play', DEMO, '--seconds', '0.05'], capture().io, deps)).toBe(0);
     expect(asked).toBe(0);
+  });
+
+  describe('example songs and guides', () => {
+    const ROOT = join(import.meta.dirname, '..');
+    const noTerminal = (page?: (text: string) => Promise<boolean>): Deps => ({
+      loadConfig: async () => structuredClone(DEFAULT_CONFIG),
+      terminal: () => null,
+      interrupted: () => new Promise(() => {}),
+      openPlayer: async () => ({ output: 'fake', play: () => {}, close: async () => {}, underruns: { engine: 0, device: null } }) as unknown as Player,
+      root: ROOT,
+      page,
+    });
+
+    it('lists the examples with what each shows and how to open it', async () => {
+      const { io, out } = capture();
+      expect(await main(['examples'], io, noTerminal())).toBe(0);
+      const text = out.join('\n');
+      for (const e of EXAMPLE_SONGS) expect(text).toContain(`  ${e.name}`);
+      expect(text).toContain('trkr example <name>');
+      expect(text).toContain('trkr docs <name>');
+    });
+
+    it('renders and plays an example by name when there is no file of that name', async () => {
+      const outPath = join(dir, 'acid.wav');
+      const { io, out } = capture();
+      expect(await main(['render', 'acid-909', outPath], io, noTerminal())).toBe(0);
+      expect(out[0]).toMatch(/Wrote .*acid\.wav: \d+ frames, 0:45/);
+      const song = parseSong(await readFile(join(ROOT, 'examples', 'acid-909.json'), 'utf8'));
+      expect(parseWavHeader(await readFile(outPath)).frames).toBe(songLengthFrames(song, DEFAULT_SAMPLE_RATE));
+    });
+
+    it('prefers a real file to an example of the same name', async () => {
+      const cwd = process.cwd();
+      process.chdir(dir);
+      try {
+        await writeFile('acid-909', 'not a song');
+        const { io, err } = capture();
+        expect(await main(['render', 'acid-909', 'out.wav'], io, noTerminal())).toBe(1);
+        expect(err[0]).toMatch(/acid-909/);
+      } finally {
+        process.chdir(cwd);
+      }
+    });
+
+    it('tells you the example names when one is wrong', async () => {
+      const { io, err } = capture();
+      expect(await main(['example', 'nope'], io, noTerminal())).toBe(1);
+      expect(err[0]).toBe(`There is no example called nope. The examples are: ${EXAMPLE_SONGS.map((e) => e.name).join(', ')}`);
+      expect(await main(['example'], capture().io, noTerminal())).toBe(1);
+    });
+
+    it('lists the guides, and shows one in the pager or prints it', async () => {
+      const list = capture();
+      expect(await main(['docs'], list.io, noTerminal())).toBe(0);
+      for (const g of GUIDES) expect(list.out.join('\n')).toContain(`  ${g.name}`);
+
+      const paged: string[] = [];
+      const shown = capture();
+      expect(await main(['docs', 'chip-quest'], shown.io, noTerminal(async (text) => (paged.push(text), true)))).toBe(0);
+      expect(paged[0]).toBe(await readFile(join(ROOT, 'docs', 'examples', 'chip-quest.md'), 'utf8'));
+      expect(shown.out).toEqual([]);
+
+      const printed = capture();
+      expect(await main(['docs', 'first-song'], printed.io, noTerminal(async () => false))).toBe(0);
+      expect(printed.out[0]).toMatch(/^# Your first song/);
+    });
+
+    it('rejects a guide that does not exist', async () => {
+      const { io, err } = capture();
+      expect(await main(['docs', 'nope'], io, noTerminal())).toBe(1);
+      expect(err[0]).toMatch(/There is no guide called nope\. The guides are: first-song, chip-quest/);
+    });
   });
 
   it('rejects unknown tracker options and extra files', async () => {

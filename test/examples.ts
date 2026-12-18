@@ -94,7 +94,7 @@ function chipQuest(): Song {
     0x03: { ...createInstrument('wave', 'tri bass'), table: table('triangle'), env: env(0, 0.08, 0.8, 0.02) },
     0x04: kit('chip', 'chip kit'),
     0x05: { ...createInstrument('noise', 'tick'), short: true, volume: 0x24, env: env(0, 0.04, 0, 0), filter: 'highpass', cutoff: 0x30 },
-    0x06: { ...createInstrument('pulse', 'zap'), width: 0.5, sweep: -600, volume: 0x30, env: env(0, 0.15, 0, 0) },
+    0x06: { ...createInstrument('pulse', 'zap'), width: 0.5, sweep: -180, volume: 0x30, env: env(0, 0.15, 0, 0) },
   });
   mix(s, [['lead', 0x30, -8], ['arp', 0x26, 12], ['bass', 0x3c, 0], ['drums', 0x34, 0], ['ticks', 0x24, -16], ['zap', 0x28, 16]]);
 
@@ -120,7 +120,7 @@ function chipQuest(): Song {
   hits(intro, 3, 'x.......x.......', 'C-1', 0x04, 0x20, 32, 56);
   // A snare roll into the verse: Rxy retriggers it every y ticks, faster and louder.
   lines(intro, 3, `
-    38 D-1 04 20 R13
+    38 D-1 04 20 R03
     3A D-1 04 28 R92
     3C D-1 04 30 R91
     3E D-1 04 38 R91`);
@@ -219,7 +219,7 @@ function nights808(): Song {
     0x02: { ...createInstrument('fm', 'fm bass'), ratio: 1, index: 1.5, volume: 0x38, drive: 0x0c, env: env(0, 0.4, 0.5, 0.1), modEnv: env(0, 0.15, 0.2, 0.1) },
     0x03: { ...createInstrument('wave', 'pad'), table: table('organ'), volume: 0x26, env: env(0.6, 0.5, 0.8, 0.8), filter: 'lowpass', cutoff: 0x26, chorus: 0x30, reverb: 0x28 },
     0x04: { ...createInstrument('fm', 'bell'), ratio: 3.5, index: 3, volume: 0x28, env: env(0, 1.2, 0, 0.6), modEnv: env(0, 0.6, 0, 0.3), delay: 0x1c, delayRows: 3, feedback: 0x20, reverb: 0x30 },
-    0x05: { ...createInstrument('pulse', 'pluck'), width: 0.3, volume: 0x2c, env: env(0, 0.25, 0, 0.1), filter: 'lowpass', cutoff: 0x14, resonance: 0x18, filterEnv: 0x24, delay: 0x14, delayRows: 2, feedback: 0x18 },
+    0x05: { ...createInstrument('pulse', 'pluck'), width: 0.3125, volume: 0x2c, env: env(0, 0.25, 0, 0.1), filter: 'lowpass', cutoff: 0x14, resonance: 0x18, filterEnv: 0x24, delay: 0x14, delayRows: 2, feedback: 0x18 },
   });
   mix(s, [['drums', 0x3a, 0], ['bass', 0x38, 0], ['pad lo', 0x30, -20], ['pad hi', 0x30, 20], ['bell', 0x34, 8], ['pluck', 0x2a, -10]]);
 
@@ -230,10 +230,10 @@ function nights808(): Song {
     ['G-1', 'A#3', 'F-4', ['G-3', 'A#3', 'D-4', 'F-4']],
     ['A-1', 'C#4', 'G-4', ['A-3', 'C#4', 'E-4', 'G-4']],
   ];
-  const harmony = (p: Pattern, opts: { bass: boolean; pluck: boolean; padVol?: number; padSlide?: string }) => {
+  const harmony = (p: Pattern, opts: { bass: boolean; pluck: boolean; padVol?: number | number[]; padSlide?: string }) => {
     chords.forEach(([bass, third, seventh, arp], bar) => {
       const at = bar * 16;
-      const vol = opts.padVol ?? 0x40;
+      const vol = Array.isArray(opts.padVol) ? opts.padVol[bar]! : (opts.padVol ?? 0x40);
       Object.assign(p.rows[at]![2]!, { note: parseNote(third), inst: 0x03, vol });
       Object.assign(p.rows[at]![3]!, { note: parseNote(seventh), inst: 0x03, vol });
       if (opts.padSlide) {
@@ -313,7 +313,8 @@ function nights808(): Song {
 
   // Everything fades out; the bell's delay and reverb ring on at the end.
   const outro = pattern('outro');
-  harmony(outro, { bass: false, pluck: true, padSlide: 'A01' });
+  // Each bar starts quieter than the last, then slides down further.
+  harmony(outro, { bass: false, pluck: true, padVol: [0x34, 0x28, 0x1c, 0x10], padSlide: 'A01' });
   hold(outro, 5, 0, 63, 'A01');
   lines(outro, 4, `
     00 D-5 04
@@ -336,7 +337,7 @@ function acid909(): Song {
     0x02: { ...createInstrument('wave', 'acid'), table: table('saw'), volume: 0x34, env: env(0, 0.18, 0.3, 0.03), drive: 0x14, filter: 'lowpass', cutoff: 0x12, resonance: 0x30, filterEnv: 0x26 },
     0x03: { ...createInstrument('wave', 'stab'), table: table('square'), volume: 0x26, env: env(0, 0.2, 0, 0.1), filter: 'lowpass', cutoff: 0x22, filterEnv: 0x10, chorus: 0x20, delay: 0x20, delayRows: 3, feedback: 0x24, reverb: 0x20 },
     0x04: { ...createInstrument('noise', 'riser'), volume: 0x30, env: env(0, 0, 1, 0.2), filter: 'bandpass', cutoff: 0x2c, resonance: 0x14, reverb: 0x20 },
-    0x05: { ...createInstrument('pulse', 'crushed zap'), width: 0.5, sweep: -900, volume: 0x28, env: env(0, 0.08, 0, 0), crush: 0x0b, decimate: 4 },
+    0x05: { ...createInstrument('pulse', 'crushed zap'), width: 0.5, sweep: -180, volume: 0x28, env: env(0, 0.08, 0, 0), crush: 0x0b, decimate: 4 },
     0x06: { ...createInstrument('pulse', 'sub'), width: 0.5, volume: 0x30, env: env(0.002, 0.1, 0.8, 0.03), filter: 'lowpass', cutoff: 0x10 },
   });
   mix(s, [['kick', 0x3c, 0], ['hats', 0x2c, 10], ['acid', 0x36, 0], ['stab', 0x2c, -12], ['clap+riser', 0x30, 0], ['sub+zap', 0x2c, 6]]);
@@ -389,8 +390,10 @@ function acid909(): Song {
   const breakdown = pattern('break');
   hats(breakdown, false);
   acid(breakdown, 'A-1');
+  // A10 on every sixth row: the slowest a volume slide can go is a step a
+  // tick, which would get there in ten rows. This way it takes the whole break.
   lines(breakdown, 4, '00 C-5 04 04 A10');
-  hold(breakdown, 4, 1, 63, 'A10');
+  for (let row = 6; row < 63; row += 6) hold(breakdown, 4, row, row, 'A10');
   lines(breakdown, 0, `
     20 D-1 01 18 R14
     28 D-1 01 20 R93
@@ -448,7 +451,7 @@ function dustyTape(): Song {
     0x01: kit('lofi', 'dust kit'),
     0x02: { ...createInstrument('sample', 'keys'), sample: 0, rootNote: parseNote('C-4'), volume: 0x34, env: env(0, 0, 1, 0.3), crush: 6, decimate: 2, filter: 'lowpass', cutoff: 0x2c, chorus: 0x1c, reverb: 0x1c },
     0x03: { ...createInstrument('wave', 'warm bass'), table: table('sine'), volume: 0x3a, env: env(0.005, 0.3, 0.6, 0.08), drive: 0x18, filter: 'lowpass', cutoff: 0x1c },
-    0x04: { ...createInstrument('fm', 'tines'), ratio: 1, index: 1.2, volume: 0x24, env: env(0, 1.5, 0.2, 0.4), modEnv: env(0, 0.8, 0.1, 0.3), chorus: 0x28, delay: 0x10, delayRows: 6, feedback: 0x10, reverb: 0x24 },
+    0x04: { ...createInstrument('fm', 'tines'), ratio: 1, index: 1.25, volume: 0x24, env: env(0, 1.5, 0.2, 0.4), modEnv: env(0, 0.8, 0.1, 0.3), chorus: 0x28, delay: 0x10, delayRows: 6, feedback: 0x10, reverb: 0x24 },
   }, [pluckSample()]);
   mix(s, [['kick+snare', 0x3a, 0], ['hats', 0x26, 14], ['bass', 0x36, 0], ['keys', 0x34, -10], ['tines lo', 0x30, -24], ['tines hi', 0x30, 24]]);
 
@@ -523,7 +526,11 @@ function dustyTape(): Song {
     20 A-4 02
     28 F-4 02
     30 E-4 02`);
-  for (const track of [2, 3, 4, 5]) hold(stop, track, 0x30, 0x3f, '206');
+  for (const track of [2, 3, 4, 5]) {
+    hold(stop, track, 0x30, 0x3f, '206');
+    // A new note would start back at pitch, so nothing new starts once it slows.
+    for (let row = 0x32; row < 0x3f; row++) Object.assign(stop.rows[row]![track]!, { note: null, inst: null, vol: null });
+  }
   for (let row = 0x30; row < 64; row++) {
     const cell = stop.rows[row]![0]!;
     if (row >= 0x38) Object.assign(cell, { note: null, inst: null, vol: null });

@@ -36,6 +36,11 @@ jobs:
           npx --yes "$tarball" render "$GITHUB_WORKSPACE/test/songs/demo.json" demo.wav
           test -s demo.wav
           npx --yes "$tarball" play "$GITHUB_WORKSPACE/test/songs/demo.json" --backend none --seconds 1
+          # The examples and guides ship in the package and are found from it.
+          npx --yes "$tarball" examples | grep -q chip-quest
+          npx --yes "$tarball" render acid-909 acid.wav
+          test -s acid.wav
+          npx --yes "$tarball" docs dusty-tape | grep -q "Inside dusty-tape"
 
       # The fallback output: with sox installed, trkr can pipe audio into it.
       - name: Run with sox

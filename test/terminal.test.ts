@@ -7,6 +7,7 @@ import { AudioOutputError } from '../src/audio/player';
 import { DEFAULT_CONFIG, type Config } from '../src/config';
 import { createDemoSong, createStarterSong } from '../src/core/demo';
 import { parseSong, serializeSong } from '../src/core/serialize';
+import type { Song } from '../src/core/song';
 import { main, type Deps } from '../src/main';
 import { App } from '../src/tui/app';
 import { Splash } from '../src/tui/splash';
@@ -249,6 +250,28 @@ describe('trkr [song.json]', () => {
     const song = parseSong(await readFile(path, 'utf8'));
     expect(song.patterns[0]!.rows[0]![0]).toMatchObject({ note: 60, inst: 1 });
     expect(song.instruments[1]?.name).toBeTruthy();
+  });
+
+  it('opens an example as a new song, so saving asks where to put it', async () => {
+    const root = join(import.meta.dirname, '..');
+    const term = new FakeTerminal();
+    let opened: Song | null = null;
+    const { deps: d } = deps(term);
+    const run = main(['example', '808-nights'], io().io, {
+      ...d,
+      root,
+      openPlayer: async (song, options) => ((opened = song), d.openPlayer(song, options)),
+    });
+    await waitFor(() => term.output.includes('1 Pattern'));
+    expect(opened).toEqual(parseSong(await readFile(join(root, 'examples', '808-nights.json'), 'utf8')));
+    term.type('\x13'); // Ctrl+S
+    await waitFor(() => term.screen.includes('Save as'));
+    expect(term.screen).toContain('808 nights.json');
+    // Esc on its own: a key right after it would read as Alt+key.
+    term.type('\x1b');
+    await waitFor(() => !term.screen.includes('Save as'));
+    term.type('\x11');
+    expect(await run).toBe(0);
   });
 
   it('opens without audio when there is no output, and says so', async () => {

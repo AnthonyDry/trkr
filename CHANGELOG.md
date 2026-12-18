@@ -57,6 +57,9 @@ The first release.
   Ctrl+C there quits. `trkr play`, `trkr render` and `--version` don't
   show it.
 - `trkr play`, `trkr render` and `trkr devices` on the command line.
-- Four example songs in `examples/` (chip-quest, 808-nights, acid-909 and
-  dusty-tape) that between them use every instrument kind, kit, pattern
-  command and instrument effect.
+- Four example songs (chip-quest, 808-nights, acid-909 and dusty-tape)
+  that between them use every instrument kind, kit, pattern command and
+  instrument effect, each with a guide to how it is made. They ship in
+  the package with the tutorial: `trkr examples` lists them, `trkr
+  example <name>` opens one, `trkr play` and `trkr render` take their
+  names, and `trkr docs [name]` lists or shows the guides.
