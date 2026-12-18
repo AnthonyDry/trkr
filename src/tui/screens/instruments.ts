@@ -447,7 +447,7 @@ export class InstrumentsScreen {
 
     for (const pair of controlsFor(inst)) add(...pair.flatMap((c) => this.controlSegments(c, inst, colour)));
     if (!compact) add();
-    add(['EFFECTS', T.label, T.bg, true], ['   pre: drive, filter   post: bitcrush, decimate', T.dim, T.bg]);
+    add(['EFFECTS', T.label, T.bg, true], ['   per note, then chorus, delay and reverb ring on', T.dim, T.bg]);
     for (const pair of fxControlsFor(inst)) add(...pair.flatMap((c) => this.controlSegments(c, inst, colour)));
     add();
 

@@ -127,9 +127,11 @@ describe('the EFFECTS rows on the Instruments screen', () => {
   it('come after the sliders, before the envelope, in the order ↓ walks them', () => {
     const { app } = editing();
     const fields = app.instruments.fields();
-    expect(fields.slice(fields.indexOf('detune') + 1, fields.indexOf('env.attack'))).toEqual(['drive', 'filter', 'crush', 'cutoff', 'decimate', 'resonance', 'filterEnv']);
+    expect(fields.slice(fields.indexOf('detune') + 1, fields.indexOf('env.attack'))).toEqual([
+      'drive', 'filter', 'crush', 'cutoff', 'decimate', 'resonance', 'chorus', 'filterEnv', 'delay', 'reverb', 'delayRows', 'feedback',
+    ]);
     const text = screenText(app).join('\n');
-    expect(text).toContain('EFFECTS   pre: drive, filter   post: bitcrush, decimate');
+    expect(text).toContain('EFFECTS   per note, then chorus, delay and reverb ring on');
     expect(text).toMatch(/DRIVE {6}00 ─+ {2}FILTER {4}off/);
     expect(text).toMatch(/BITCRUSH {3}00 ─+ {2}CUTOFF {5}30/);
     expect(text).toMatch(/DECIMATE {3}00 ─+ {2}RESONANCE {2}10/);

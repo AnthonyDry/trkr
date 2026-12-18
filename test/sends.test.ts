@@ -1,0 +1,240 @@
+import { describe, expect, it } from 'vitest';
+import { BLOCK_FRAMES, EngineHost } from '../src/audio/host';
+import type { Sink } from '../src/audio/sinks';
+import { createInstrument, instrumentProblem, type SynthInstrument } from '../src/core/instruments';
+import { parseSong, serializeSong } from '../src/core/serialize';
+import { createEmptySong, type Instrument, type Song } from '../src/core/song';
+import { Engine } from '../src/engine/engine';
+import { chorusMix, delayFrames, feedbackGain, hasTails, MAX_DELAY_SECONDS, MAX_FEEDBACK_GAIN, reverbSend } from '../src/engine/sends';
+import { harness, screenText, type } from './app-harness';
+import { channel, peak, rms } from './helpers';
+
+const RATE = 44100;
+const RIGHT = '\x1b[C';
+const SHIFT_RIGHT = '\x1b[1;2C';
+
+/** A short square blip: it is silent again after about 20 ms. */
+const blip = (extra: Partial<SynthInstrument> = {}) =>
+  ({ ...createInstrument('pulse', 'blip'), env: { attack: 0, decay: 0.02, sustain: 0, release: 0 }, ...extra }) as SynthInstrument;
+
+/** A song at 120 BPM (a row is 5512.5 frames) playing `inst` once on row 0 of track 1. */
+function song(inst: Instrument, mute = false): Song {
+  const s = createEmptySong();
+  s.bpm = 120;
+  s.instruments[1] = inst;
+  s.patterns[0]!.rows[0]![0] = { note: 60, inst: 1, vol: null, fx: null };
+  s.tracks[0]!.mute = mute;
+  return s;
+}
+
+function render(s: Song, seconds: number): Float32Array {
+  const engine = new Engine(s, { sampleRate: RATE, limit: false });
+  const out = new Float32Array(Math.round(seconds * RATE) * 2);
+  engine.render(out, out.length / 2);
+  return out;
+}
+
+const left = (out: Float32Array) => channel(out, 0);
+const right = (out: Float32Array) => channel(out, 1);
+const ROW = 5512.5;
+
+describe('tail effect settings', () => {
+  it('maps the on-screen values', () => {
+    expect([chorusMix(0x40), reverbSend(0x20)]).toEqual([1, 0.5]);
+    expect(feedbackGain(0x40)).toBe(MAX_FEEDBACK_GAIN);
+    expect(MAX_FEEDBACK_GAIN).toBeLessThan(1);
+    expect(delayFrames(3, 120, 4, RATE)).toBe(Math.round(3 * ROW));
+    expect(delayFrames(16, 32, 1, RATE)).toBe(MAX_DELAY_SECONDS * RATE - 1);
+  });
+
+  it('only gives a bus to instruments that use one', () => {
+    expect(hasTails(blip())).toBe(false);
+    expect(hasTails(blip({ delay: 0, chorus: 0, reverb: 0, feedback: 0x40 }))).toBe(false);
+    expect(hasTails(blip({ delay: 1 }))).toBe(true);
+    expect(hasTails(blip({ reverb: 1 }))).toBe(true);
+    expect(hasTails(null)).toBe(false);
+  });
+
+  it('are checked when a song is read, and saved', () => {
+    expect(instrumentProblem(blip({ delay: 0x40, delayRows: 0x10, feedback: 0x40, chorus: 0x40, reverb: 0x40 }), 0)).toBeNull();
+    expect(instrumentProblem(blip({ delayRows: 0 }), 0)).toMatch(/delayRows/);
+    expect(instrumentProblem(blip({ delayRows: 17 }), 0)).toMatch(/delayRows/);
+    expect(instrumentProblem(blip({ feedback: 0x41 }), 0)).toMatch(/feedback/);
+    expect(instrumentProblem(blip({ reverb: 1.5 }), 0)).toMatch(/reverb/);
+    const s = song(blip({ delay: 0x20, delayRows: 2, feedback: 0x10, chorus: 8, reverb: 0x18 }));
+    expect(parseSong(serializeSong(s)).instruments[1]).toMatchObject({ delay: 0x20, delayRows: 2, feedback: 0x10, chorus: 8, reverb: 0x18 });
+  });
+});
+
+describe('tail effects in the engine', () => {
+  it('change nothing when off', () => {
+    const plain = render(song(blip()), 1);
+    expect(render(song(blip({ delay: 0, chorus: 0, reverb: 0, delayRows: 5, feedback: 0x40 })), 1)).toEqual(plain);
+  });
+
+  it('echo the note the given rows later, fading by the feedback', () => {
+    const at = Math.round(3 * ROW);
+    const out = left(render(song(blip({ delay: 0x40, feedback: 0x20 })), 2));
+    const dry = peak(out, 0, 1000);
+    expect(peak(out, 2000, at - 10)).toBe(0); // the blip is over, nothing yet
+    const first = peak(out, at, at + 1000);
+    const second = peak(out, 2 * at, 2 * at + 1000);
+    expect(first).toBeCloseTo(dry, 2); // delay 40 echoes at full level
+    expect(second / first).toBeCloseTo(feedbackGain(0x20), 2);
+    // No feedback: one echo only.
+    const once = left(render(song(blip({ delay: 0x40, feedback: 0 })), 2));
+    expect(peak(once, at, at + 1000)).toBeGreaterThan(0);
+    expect(peak(once, 2 * at - 10, 2 * at + 2000)).toBe(0);
+  });
+
+  it('follows the tempo', () => {
+    const s = song(blip({ delay: 0x40, delayRows: 2, feedback: 0 }));
+    s.bpm = 150;
+    const at = delayFrames(2, 150, 4, RATE);
+    const out = left(render(s, 1));
+    expect(peak(out, 2000, at - 10)).toBe(0);
+    expect(peak(out, at, at + 500)).toBeGreaterThan(0.01);
+  });
+
+  it('keeps a reverb tail ringing long after the note, dying away', () => {
+    const out = left(render(song(blip({ reverb: 0x40 })), 3));
+    const window = (s: number) => rms(out.subarray(Math.round(s * RATE), Math.round((s + 0.2) * RATE)));
+    expect(window(0.3)).toBeGreaterThan(0.001);
+    expect(window(2)).toBeLessThan(window(0.3) / 4);
+    expect(window(2)).toBeGreaterThan(0);
+  });
+
+  it('widens the sound with chorus, without making it much louder', () => {
+    const plain = render(song(blip({ env: { attack: 0, decay: 0, sustain: 1, release: 0 } })), 0.5);
+    const wide = render(song(blip({ env: { attack: 0, decay: 0, sustain: 1, release: 0 }, chorus: 0x40 })), 0.5);
+    expect(left(plain)).toEqual(right(plain));
+    expect(left(wide)).not.toEqual(right(wide));
+    expect(peak(wide)).toBeLessThanOrEqual(2 * peak(plain) + 1e-6);
+  });
+
+  it('feed nothing from a muted track, so it stays silent', () => {
+    expect(peak(render(song(blip({ delay: 0x40, reverb: 0x40, chorus: 0x40 }), true), 1))).toBe(0);
+  });
+
+  it('stop echoing when the instrument turns the delay off', () => {
+    const s = song(blip({ delay: 0x40, feedback: 0x40 }));
+    const engine = new Engine(s, { sampleRate: RATE, limit: false });
+    const at = Math.round(3 * ROW);
+    const out = new Float32Array(at * 2 * 2);
+    engine.render(out, at + 1000);
+    expect(peak(out.subarray(at * 2, (at + 1000) * 2))).toBeGreaterThan(0);
+    s.instruments[1] = blip();
+    engine.render(out, at * 2);
+    expect(peak(out)).toBe(0);
+  });
+
+  it('are the same every time', () => {
+    const s = song(blip({ delay: 0x30, chorus: 0x20, reverb: 0x30 }));
+    expect(render(s, 1)).toEqual(render(s, 1));
+  });
+});
+
+/** A sink that takes BLOCK_FRAMES * 8 frames per pump, as if they were heard at once. */
+class Collect implements Sink {
+  total = 0;
+  heard = 0;
+  chunks: Float32Array[] = [];
+  writable(): number {
+    return BLOCK_FRAMES * 8 - (this.total - this.heard);
+  }
+  write(block: Float32Array, frames: number): void {
+    this.chunks.push(block.slice(0, frames * 2));
+    this.total += frames;
+  }
+  playedFrames(): number {
+    return this.heard;
+  }
+  underruns(): number {
+    return 0;
+  }
+  close(): void {}
+  take(): Float32Array {
+    this.heard = this.total;
+    const all = new Float32Array(this.chunks.reduce((n, c) => n + c.length, 0));
+    let o = 0;
+    for (const c of this.chunks) {
+      all.set(c, o);
+      o += c.length;
+    }
+    this.chunks = [];
+    return all;
+  }
+}
+
+describe('previews with tail effects', () => {
+  function previewing(inst: Instrument) {
+    const sink = new Collect();
+    const host = new EngineHost(sink, RATE);
+    host.handle({ type: 'load', song: song(inst) });
+    host.handle({ type: 'preview', slot: 1, note: 60 });
+    const pumpSeconds = (s: number) => {
+      const all: Float32Array[] = [];
+      for (let n = 0; n < Math.ceil((s * RATE) / (BLOCK_FRAMES * 8)); n++) {
+        host.pump();
+        all.push(sink.take());
+      }
+      const out = new Float32Array(all.reduce((k, c) => k + c.length, 0));
+      let o = 0;
+      for (const c of all) {
+        out.set(c, o);
+        o += c.length;
+      }
+      return out;
+    };
+    return { host, pumpSeconds };
+  }
+
+  it('ring on after the previewed note, until stopped', () => {
+    const { host, pumpSeconds } = previewing(blip({ reverb: 0x40 }));
+    pumpSeconds(0.8); // past the note and its preview time
+    expect(rms(pumpSeconds(0.2))).toBeGreaterThan(0.0001);
+    host.handle({ type: 'stop' });
+    expect(peak(pumpSeconds(0.1))).toBe(0);
+  });
+
+  it('leave a plain preview as it was', () => {
+    const { pumpSeconds } = previewing(blip());
+    expect(peak(pumpSeconds(0.1))).toBeGreaterThan(0);
+    pumpSeconds(0.6);
+    expect(peak(pumpSeconds(0.2))).toBe(0);
+  });
+});
+
+describe('tail effects on the Instruments screen', () => {
+  const editing = () => {
+    const h = harness();
+    h.app.screen = 1;
+    h.app.instruments.area = 'edit';
+    return h;
+  };
+  const inst = (app: ReturnType<typeof harness>['app']) => app.song.instruments[app.pattern.instrument] as Instrument & Record<string, unknown>;
+
+  it('shows chorus, delay, its rows and feedback, and reverb, off or at their defaults', () => {
+    const text = screenText(editing().app).join('\n');
+    expect(text).toMatch(/CHORUS +00 ─+ +FILT ENV +00/);
+    expect(text).toMatch(/DELAY +00 ─+ +REVERB +00/);
+    expect(text).toMatch(/DLY ROWS +03 [─━]+ +FEEDBACK +20/);
+  });
+
+  it('sets them with ←→, by 4 or by 1 with Shift, and sends the change to the player', () => {
+    const { app, player } = editing();
+    app.instruments.focus = 'delay';
+    type(app, RIGHT + RIGHT + SHIFT_RIGHT);
+    expect(inst(app).delay).toBe(9);
+    expect(player.edits.at(-1)).toMatchObject({ kind: 'setInstrument', slot: 1, instrument: { delay: 9 } });
+    app.instruments.focus = 'delayRows';
+    type(app, SHIFT_RIGHT);
+    expect(inst(app).delayRows).toBe(4);
+    type(app, RIGHT.repeat(10));
+    expect(inst(app).delayRows).toBe(0x10);
+    app.instruments.focus = 'reverb';
+    type(app, RIGHT);
+    expect(inst(app).reverb).toBe(4);
+    expect(screenText(app).join('\n')).toMatch(/REVERB +04/);
+  });
+});

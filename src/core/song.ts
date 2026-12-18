@@ -81,6 +81,15 @@ export interface SynthSettings {
   filterEnv?: number; // -40..40: how far the volume envelope moves the cutoff, up to 8 octaves; default 0
   crush?: number; // 0–F: fewer bits as it rises, 15 bits at 1 down to 1 bit at F
   decimate?: number; // 0–F: holds each sample longer as it rises, up to 32 samples at F
+  // Effects with tails, which keep sounding after the note ends. They run on
+  // everything the instrument plays, after the track's volume and pan:
+  // chorus, then delay, then a send to the song's one reverb. Off when
+  // missing or 0.
+  chorus?: number; // 00–40: how much of the chorus is mixed in
+  delay?: number; // 00–40: how loud the echoes are
+  delayRows?: number; // 1–10 (hex): rows between echoes, at the song's tempo; default 3
+  feedback?: number; // 00–40: how much of each echo comes back; default 20
+  reverb?: number; // 00–40: how much goes to the reverb
 }
 
 export type FilterType = 'lowpass' | 'highpass' | 'bandpass';

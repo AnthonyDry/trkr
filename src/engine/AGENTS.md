@@ -9,7 +9,8 @@ exports match what you hear.
 
 - `engine.ts`: `Engine.render(out, frames)` fills interleaved stereo and
   advances the sequencer; triggers rows on tick 0, runs effects every tick,
-  mixes tracks with volume and pan, applies `MASTER_GAIN` (0.5) and the
+  mixes tracks with volume and pan (through `Sends` for instruments with
+  chorus, delay or reverb), applies `MASTER_GAIN` (0.5) and the
   master `Limiter` (off with `limit: false`, which the live host uses).
   `takeLevels()` returns per-track peaks. `SongRenderer` and
   `renderSong()` render one pass of a song in blocks.
@@ -36,6 +37,15 @@ exports match what you hear.
   state-variable filter (moved by the volume envelope) before the
   envelope, bitcrush and decimate after it. Also the functions that map
   on-screen values to Hz, Q, gain, bits and hold length.
+- `sends.ts`: the effects with tails, which can't live in a voice
+  because they ring on after the note. `Sends` keeps a stereo `Bus` per
+  instrument slot that has chorus, delay or reverb (`hasTails()`):
+  tracks playing it add into the bus after volume and pan instead of
+  into the output, and `finish()` runs each bus (chorus, then a delay
+  timed in rows by `delayFrames()`) and the one shared `Reverb`
+  (Freeverb) into the output. Instruments without them never get a bus,
+  so their sound is exactly as before. The live host has a second
+  `Sends` for previews.
 - `voices/pulse.ts`, `wave.ts`, `noise.ts`, `fm.ts`, `sample.ts`: one
   voice per instrument kind.
 - `voices/index.ts`: `createVoice()`, the kind -> voice switch.

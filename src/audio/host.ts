@@ -9,6 +9,7 @@ import { KitPlayer } from '../engine/kits/player';
 import { findKit } from '../engine/kits/registry';
 import { Engine, MASTER_GAIN, panGains } from '../engine/engine';
 import { Limiter } from '../engine/limiter';
+import { delayFrames, hasTails, Sends } from '../engine/sends';
 import { createVoice, type Voice } from '../engine/voices';
 import type { SongPosition } from '../engine/sequencer';
 import { SCOPE_FRAMES, SCOPE_POINTS, type EngineStatus, type ToEngine } from './protocol';
@@ -34,6 +35,9 @@ export class EngineHost {
   private readonly previewBlock = new Float32Array(BLOCK_FRAMES);
   private readonly previewStereo = new Float32Array(BLOCK_FRAMES * 2);
   private readonly previewKit = new KitPlayer();
+  /** The previewed instrument's chorus, delay and reverb, which ring on after the note. */
+  private readonly previewSends: Sends;
+  private previewInst: Instrument | null = null;
   /** The master limiter, on everything the speakers get: the song and the previews. */
   private readonly limiter: Limiter;
   // What the output display shows, taken from each block after the limiter.
@@ -51,6 +55,7 @@ export class EngineHost {
     private readonly sampleRate: number,
   ) {
     this.limiter = new Limiter(sampleRate);
+    this.previewSends = new Sends(sampleRate);
   }
 
   handle(message: ToEngine): void {
@@ -72,6 +77,7 @@ export class EngineHost {
         this.engine = null;
         this.preview = null;
         this.previewKit.stop();
+        this.previewSends.reset();
         break;
       case 'preview':
         this.startPreview(message.instrument ?? this.song?.instruments[message.slot] ?? null, message.note);
@@ -195,6 +201,7 @@ export class EngineHost {
       if (kit && rendered) this.previewKit.trigger(inst, kit, rendered, note, MAX_VOLUME);
       return;
     }
+    this.previewInst = inst;
     const voice = this.song && createVoice(inst, this.sampleRate, this.song.samples);
     voice?.noteOn(note);
     this.preview = voice ? { voice, gateFrames: Math.round(PREVIEW_SECONDS * this.sampleRate), released: false } : null;
@@ -208,23 +215,39 @@ export class EngineHost {
       for (let i = 0; i < BLOCK_FRAMES * 2; i++) this.block[i] = this.block[i]! + this.previewStereo[i]!;
     }
     const preview = this.preview;
-    if (!preview) return;
-    // Release the note part-way through the block when its time is up, once.
-    const held = Math.min(BLOCK_FRAMES, preview.gateFrames);
-    if (held > 0) preview.voice.render(this.previewBlock, 0, held);
-    if (held < BLOCK_FRAMES) {
-      if (!preview.released) preview.voice.noteOff();
-      preview.released = true;
-      preview.voice.render(this.previewBlock, held, BLOCK_FRAMES - held);
+    const inst = this.previewInst;
+    const tails = inst?.kind !== 'kit' && hasTails(inst) ? inst : null;
+    this.previewSends.begin(BLOCK_FRAMES);
+    this.previewStereo.fill(0);
+    if (preview) {
+      // Release the note part-way through the block when its time is up, once.
+      const held = Math.min(BLOCK_FRAMES, preview.gateFrames);
+      if (held > 0) preview.voice.render(this.previewBlock, 0, held);
+      if (held < BLOCK_FRAMES) {
+        if (!preview.released) preview.voice.noteOff();
+        preview.released = true;
+        preview.voice.render(this.previewBlock, held, BLOCK_FRAMES - held);
+      }
+      preview.gateFrames -= held;
+      const [left, right] = panGains(0);
+      const bus = tails && this.previewSends.bus(0);
+      for (let i = 0; i < BLOCK_FRAMES; i++) {
+        const v = this.previewBlock[i] ?? 0;
+        if (bus) {
+          bus.left[i] = bus.left[i]! + v * left;
+          bus.right[i] = bus.right[i]! + v * right;
+        } else {
+          this.previewStereo[i * 2] = this.previewStereo[i * 2]! + v * left;
+          this.previewStereo[i * 2 + 1] = this.previewStereo[i * 2 + 1]! + v * right;
+        }
+      }
+      if (!preview.voice.active) this.preview = null;
     }
-    preview.gateFrames -= held;
-    const [left, right] = panGains(0);
-    for (let i = 0; i < BLOCK_FRAMES; i++) {
-      const v = (this.previewBlock[i] ?? 0) * MASTER_GAIN;
-      this.block[i * 2] = (this.block[i * 2] ?? 0) + v * left;
-      this.block[i * 2 + 1] = (this.block[i * 2 + 1] ?? 0) + v * right;
-    }
-    if (!preview.voice.active) this.preview = null;
+    const song = this.song;
+    this.previewSends.finish(this.previewStereo, 0, () => tails, (rows) =>
+      delayFrames(rows, song?.bpm ?? 125, song?.rowsPerBeat ?? 4, this.sampleRate),
+    );
+    for (let i = 0; i < BLOCK_FRAMES * 2; i++) this.block[i] = this.block[i]! + this.previewStereo[i]! * MASTER_GAIN;
   }
 
   private mergeLevels(levels: number[]): void {

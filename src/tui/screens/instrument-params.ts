@@ -3,15 +3,22 @@
 
 import {
   DEFAULT_CUTOFF,
+  DEFAULT_DELAY_ROWS,
+  DEFAULT_FEEDBACK,
   DEFAULT_RESONANCE,
   FILTER_TYPES,
+  MAX_CHORUS,
   MAX_CRUSH,
   MAX_CUTOFF,
   MAX_DECIMATE,
+  MAX_DELAY,
+  MAX_DELAY_ROWS,
   MAX_DETUNE,
   MAX_DRIVE,
+  MAX_FEEDBACK,
   MAX_FILTER_ENV,
   MAX_RESONANCE,
+  MAX_REVERB,
   MAX_TRANSPOSE,
   MAX_VIBRATO,
   WAVE_PRESETS,
@@ -271,10 +278,55 @@ const decimate = slider('decimate', 'DECIMATE', {
   format: hex2,
 });
 
-/** The effects grid, for every kind but kit: drive and the filter run before the envelope, bitcrush and decimate after it. */
+const chorus = slider('chorus', 'CHORUS', {
+  get: (i) => synth(i).chorus ?? 0,
+  set: (i, v) => ({ ...synth(i), chorus: v }),
+  min: 0,
+  max: MAX_CHORUS,
+  coarse: 4,
+  format: hex2,
+});
+const delay = slider('delay', 'DELAY', {
+  get: (i) => synth(i).delay ?? 0,
+  set: (i, v) => ({ ...synth(i), delay: v }),
+  min: 0,
+  max: MAX_DELAY,
+  coarse: 4,
+  format: hex2,
+});
+const delayRows = slider('delayRows', 'DLY ROWS', {
+  get: (i) => synth(i).delayRows ?? DEFAULT_DELAY_ROWS,
+  set: (i, v) => ({ ...synth(i), delayRows: v }),
+  min: 1,
+  max: MAX_DELAY_ROWS,
+  coarse: 4,
+  format: hex2,
+});
+const feedback = slider('feedback', 'FEEDBACK', {
+  get: (i) => synth(i).feedback ?? DEFAULT_FEEDBACK,
+  set: (i, v) => ({ ...synth(i), feedback: v }),
+  min: 0,
+  max: MAX_FEEDBACK,
+  coarse: 4,
+  format: hex2,
+});
+const reverb = slider('reverb', 'REVERB', {
+  get: (i) => synth(i).reverb ?? 0,
+  set: (i, v) => ({ ...synth(i), reverb: v }),
+  min: 0,
+  max: MAX_REVERB,
+  coarse: 4,
+  format: hex2,
+});
+
+/**
+ * The effects grid, for every kind but kit. Per note: drive and the filter
+ * before the envelope, bitcrush and decimate after it. Then, with tails
+ * that ring on after the note: chorus, delay and the reverb send.
+ */
 export function fxControlsFor(inst: Instrument): [Control | null, Control | null][] {
   if (inst.kind === 'kit') return [];
-  return [[drive, filterType], [crush, cutoff], [decimate, resonance], [null, filterEnv]];
+  return [[drive, filterType], [crush, cutoff], [decimate, resonance], [chorus, filterEnv], [delay, reverb], [delayRows, feedback]];
 }
 
 /** The slider grid for an instrument: rows of [left, right]. */

@@ -157,8 +157,21 @@ Instruments screen, under the sliders. They run in this order on each note:
 5. **Decimate** (0–F): holds each sample longer, up to 32 samples at F,
    for a lo-fi, aliased sound.
 
+Then three effects with tails, which keep ringing after the note ends.
+They run on everything the instrument plays, after the track's volume
+and pan:
+
+6. **Chorus** (00–40): mixes in a slowly swept copy of the sound, a
+   little different on each side, for width and shimmer.
+7. **Delay** (00–40) sets how loud the echoes are. **Dly rows** (01–10)
+   is the time between echoes in rows, so it follows the tempo; 03 is a
+   dotted eighth at 4 rows a beat. **Feedback** (00–40) is how much of
+   each echo comes back; even at 40 they die away.
+8. **Reverb** (00–40) sends the sound to a reverb, a big room shared by
+   the whole song.
+
 All of them are off in a new instrument, and in songs saved before they
-existed.
+existed. Kit instruments don't have effects.
 
 ## Song format
 

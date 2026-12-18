@@ -114,7 +114,7 @@ opens. An error (a bad song file) closes the session before it is printed.
 
 First check that it needs to be a screen. Settings that belong to one
 instrument go in the Instruments edit box: the effects (drive, filter,
-bitcrush, decimate, and later delay, chorus and reverb send) are per
+bitcrush, decimate, chorus, delay and the reverb send) are per
 instrument, and there is no FX or Mix screen on purpose.
 
 File always stays first: the `◆ File` badge at the left of the tab bar

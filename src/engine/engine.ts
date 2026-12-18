@@ -12,6 +12,7 @@ import { KitPlayer } from './kits/player';
 import { panGains } from './pan';
 import { findKit } from './kits/registry';
 import { Limiter } from './limiter';
+import { delayFrames, hasTails, Sends } from './sends';
 
 export const MASTER_GAIN = 0.5;
 const EXPORT_BLOCK_FRAMES = 4096;
@@ -40,6 +41,8 @@ interface TrackState {
   /** The last drum hit, for retriggering it. */
   kitNote: number | null;
   inst: number | null; // the last instrument this track played
+  /** The instrument the voice was made from, whose bus it feeds. */
+  voiceInst: number | null;
   vol: number; // 00–40, the volume of the current note
 }
 
@@ -52,6 +55,8 @@ export class Engine {
   private lastEvent: TickEvent | null = null;
   private readonly peaks: number[];
   private readonly limiter: Limiter | null;
+  /** Chorus, delay and reverb, which ring on after their notes. */
+  private readonly sends: Sends;
 
   constructor(
     private readonly song: Song,
@@ -59,7 +64,8 @@ export class Engine {
   ) {
     this.sampleRate = options.sampleRate;
     this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start, options.patternLoop);
-    this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), fx: new TrackEffects(), note: null, kitNote: null, inst: null, vol: MAX_VOLUME }));
+    this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), fx: new TrackEffects(), note: null, kitNote: null, inst: null, voiceInst: null, vol: MAX_VOLUME }));
+    this.sends = new Sends(options.sampleRate);
     this.peaks = song.tracks.map(() => 0);
     this.limiter = options.limit === false ? null : new Limiter(options.sampleRate);
   }
@@ -135,6 +141,7 @@ export class Engine {
         } else {
           // One note per track: a new note cuts the previous one.
           track.voice = createVoice(inst, this.sampleRate, this.song.samples);
+          track.voiceInst = track.inst;
           track.voice?.noteOn(cell.note);
           track.note = cell.note;
           track.kitNote = null;
@@ -163,7 +170,10 @@ export class Engine {
       if (!result.retrigger) continue;
       if (track.note !== null) {
         // The voice may have finished and been dropped; a retrigger starts it again.
-        track.voice ??= createVoice(track.inst === null ? null : this.song.instruments[track.inst], this.sampleRate, this.song.samples);
+        if (!track.voice) {
+          track.voice = createVoice(track.inst === null ? null : this.song.instruments[track.inst], this.sampleRate, this.song.samples);
+          track.voiceInst = track.inst;
+        }
         track.voice?.noteOn(track.note);
         if (track.voice) track.voice.bend = result.bend;
       } else {
@@ -174,6 +184,7 @@ export class Engine {
 
   private mix(out: Float32Array, offset: number, frames: number): void {
     const anySolo = this.song.tracks.some((t) => t.solo);
+    this.sends.begin(frames);
     this.tracks.forEach((track, t) => {
       const settings = this.song.tracks[t];
       if (!settings) return;
@@ -194,15 +205,36 @@ export class Engine {
       const l = gain * left;
       const r = gain * right;
       let peak = this.peaks[t] ?? 0;
-      for (let i = 0; i < frames; i++) {
-        const s = this.scratch[i] ?? 0;
-        const o = (offset + i) * 2;
-        out[o] = (out[o] ?? 0) + s * l;
-        out[o + 1] = (out[o + 1] ?? 0) + s * r;
-        peak = Math.max(peak, Math.abs(s * gain));
+      const inst = track.voiceInst === null ? null : this.song.instruments[track.voiceInst];
+      if (track.voiceInst !== null && inst?.kind !== 'kit' && hasTails(inst)) {
+        // Into the instrument's bus, which adds it to the output with its tails.
+        const bus = this.sends.bus(track.voiceInst);
+        for (let i = 0; i < frames; i++) {
+          const s = this.scratch[i] ?? 0;
+          bus.left[i] = bus.left[i]! + s * l;
+          bus.right[i] = bus.right[i]! + s * r;
+          peak = Math.max(peak, Math.abs(s * gain));
+        }
+      } else {
+        for (let i = 0; i < frames; i++) {
+          const s = this.scratch[i] ?? 0;
+          const o = (offset + i) * 2;
+          out[o] = (out[o] ?? 0) + s * l;
+          out[o + 1] = (out[o + 1] ?? 0) + s * r;
+          peak = Math.max(peak, Math.abs(s * gain));
+        }
       }
       this.peaks[t] = peak;
     });
+    this.sends.finish(
+      out,
+      offset,
+      (slot) => {
+        const inst = this.song.instruments[slot];
+        return inst && inst.kind !== 'kit' ? inst : null;
+      },
+      (rows) => delayFrames(rows, this.song.bpm, this.song.rowsPerBeat, this.sampleRate),
+    );
   }
 }
 

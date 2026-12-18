@@ -17,7 +17,9 @@ The first release.
   before, leaving headroom; samples keep their own level.
 - Instrument effects: drive and a low-, high- or band-pass filter with
   resonance and an envelope amount before the volume envelope, bitcrush
-  and decimate after it.
+  and decimate after it. Then chorus, a delay timed in rows with
+  feedback, and a send to one reverb the song shares; their tails ring
+  on after the note, in previews too.
 - Drum kits: 808, 909, chip and lo-fi, with pitch, volume, pan and choke
   groups for every drum.
 - Song screen: order list, loop range, pattern names and lengths, tempo.
