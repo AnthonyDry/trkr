@@ -1,6 +1,6 @@
 # trkr
 
-A 4-track, keyboard-first music tracker for the terminal. You write notes
+A 6-track, keyboard-first music tracker for the terminal. You write notes
 in patterns, chain the patterns into a song, and play it live while you
 edit. Instruments are built-in synths (pulse, wave, noise, FM), WAV samples
 and drum kits. Songs export to WAV.
@@ -62,7 +62,7 @@ and `→` change what's selected, and `Enter` acts on it.
 | Space | play the song from the current pattern, or stop |
 | Esc | stop |
 | Ctrl+S / Ctrl+O | save / open |
-| Ctrl+E | export WAV (with stems, if set on Config) |
+| Ctrl+E | export WAV (with a stem for each track that plays, if set on Config) |
 | Ctrl+Z / Ctrl+Y | undo / redo |
 | Ctrl+F | follow the playhead |
 | Ctrl+Q | quit (press twice to quit without saving) |
@@ -135,12 +135,12 @@ A song is one JSON file, samples included, so it can be shared as is.
 
 ```jsonc
 {
-  "version": 1,
+  "version": 2,
   "name": "demo",
   "bpm": 125,                // 32–300
   "rowsPerBeat": 4,
   "ticksPerRow": 6,
-  "tracks": [{ "name": "1", "volume": 64, "pan": 0, "mute": false, "solo": false }, …],   // 4 tracks
+  "tracks": [{ "name": "1", "volume": 64, "pan": 0, "mute": false, "solo": false }, …],   // 6 tracks
   "order": [0, 0, 1],        // patterns in playing order
   "loop": [0, 2],            // order entries to loop, or null
   "patterns": [
@@ -158,6 +158,9 @@ A song is one JSON file, samples included, so it can be shared as is.
   "samples": [{ "name": "kick.wav", "rate": 44100, "data": "<base64 16-bit PCM>" }]
 }
 ```
+
+Version 1 songs had 4 tracks. They open with empty tracks 5 and 6 added,
+and are saved as version 2.
 
 In a cell, `note` is a MIDI note (60 is C-4), `-1` for note off, or
 `null`. `inst` of `null` keeps the track's last instrument. `vol` runs

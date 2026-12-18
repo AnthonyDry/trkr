@@ -2,8 +2,10 @@
 // UI edits and the engine reads; nothing in core/ knows about terminals or
 // audio devices.
 
-export const SONG_FORMAT_VERSION = 1;
-export const TRACK_COUNT = 4;
+export const SONG_FORMAT_VERSION = 2;
+export const TRACK_COUNT = 6;
+/** Version 1 songs had 4 tracks; they open with empty tracks added. */
+export const V1_TRACK_COUNT = 4;
 export const INSTRUMENT_SLOTS = 256;
 export const MAX_PATTERN_LENGTH = 256;
 export const DEFAULT_PATTERN_LENGTH = 64;

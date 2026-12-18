@@ -4,7 +4,8 @@
 
 The first release.
 
-- Pattern editor: 4 tracks, FastTracker 2 note entry, instrument, volume
+- Pattern editor: 6 tracks (scrolling sideways on terminals too narrow
+  for all of them), FastTracker 2 note entry, instrument, volume
   and effect columns, edit step, block selection with copy, cut, paste
   and transpose, mute and solo, and undo and redo for every edit.
 - Effects: arpeggio (0), slide up and down (1, 2), slide to note (3),
@@ -20,7 +21,9 @@ The first release.
 - Alt+←→ on the Pattern screen switches to the previous or next pattern
   in the song.
 - Files: songs as single JSON files with samples inside, autosave, and
-  WAV export at 44.1 or 48 kHz, 16 or 24 bit, with stems per track.
+  WAV export at 44.1 or 48 kHz, 16 or 24 bit, with a stem for each track
+  that plays. Songs from before 6 tracks (version 1) open with two empty
+  tracks added.
 - Config screen: audio output, buffer and backend, theme, colours,
   keyboard layout, note preview, edit step, folders and export settings.
 - Themes: Night, Dusk, Paper (light) and 256 colours, with 256 colours

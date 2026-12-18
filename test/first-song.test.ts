@@ -103,7 +103,7 @@ describe('the first-song tutorial', () => {
     // 8. Save; no note-offs slipped in along the way.
     type(app, KEYS.save);
     await flush();
-    expect(files.text('/home/me/my-song.json')).toContain('"version":1');
+    expect(files.text('/home/me/my-song.json')).toContain('"version":2');
     expect(app.song.patterns.flatMap((p) => p.rows.flat()).some((c) => c.note === NOTE_OFF)).toBe(false);
   });
 });

@@ -15,8 +15,11 @@ If the file doesn't exist yet, trkr makes it the first time you save.
 
 ## 1. Get to know the pattern
 
-You start on the **Pattern** screen (F1). The grid has four tracks side
-by side, and time runs downwards, one row at a time. Each track's cell
+You start on the **Pattern** screen (F1). The grid has six tracks side
+by side, and time runs downwards, one row at a time. If your terminal is
+too narrow for all six, the grid shows four and scrolls sideways as the
+cursor moves; a `▸` or `◂` beside its top edge says more tracks are that
+way. This tutorial only needs tracks 1 to 4. Each track's cell
 has four columns:
 
 ```

@@ -138,6 +138,11 @@ function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y:
 }
 
 
+// Tracks 5 and 6 came after the mockups. At their width (92 columns) the
+// grid shows 4 tracks beside the sidebar, with a ▸ right of the top border
+// saying there are more.
+const MORE_TRACKS = (x: number, y: number) => x === 69 && y === 4;
+
 describe('pattern screen against the mockups', () => {
   it('matches the Editing mockup, with a selection', () => {
     const expected = fixture('pattern-edit');
@@ -146,7 +151,8 @@ describe('pattern screen against the mockups', () => {
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
     // The cursor's track number (3) is blue, like a box that has the keys.
-    expect(differences(buf, expected, (x, y) => x === 38 && y === 5)).toEqual([]);
+    expect(differences(buf, expected, (x, y) => (x === 38 && y === 5) || MORE_TRACKS(x, y))).toEqual([]);
+    expect(buf.get(69, 4)).toMatchObject({ ch: '▸', fg: NIGHT.accent });
     expect(buf.get(38, 5)).toMatchObject({ ch: '3', fg: NIGHT.accent });
   });
 
@@ -160,7 +166,7 @@ describe('pattern screen against the mockups', () => {
     app.scope = [...'▂▅▇█▇▅▂   ▃▆█▆▃   ▂▅ '].map((c) => ('▁▂▃▄▅▆▇█'.indexOf(c) + 1) / 8);
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
-    expect(differences(buf, expected)).toEqual([]);
+    expect(differences(buf, expected, MORE_TRACKS)).toEqual([]);
   });
 });
 

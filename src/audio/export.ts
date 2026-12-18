@@ -44,9 +44,15 @@ export function soloTrack(song: Song, track: number): Song {
   return copy;
 }
 
+/** The tracks that play a note somewhere in the song; only these get a stem. */
+export function playingTracks(song: Song): number[] {
+  const used = [...new Set(song.order)].map((p) => song.patterns[p]);
+  return song.tracks.flatMap((_, t) => (used.some((p) => p?.rows.some((row) => (row[t]?.note ?? -1) >= 0)) ? [t] : []));
+}
+
 export async function exportSong(song: Song, path: string, options: ExportOptions, hooks: ExportHooks): Promise<ExportResult> {
   const jobs: { path: string; song: Song }[] = [{ path, song }];
-  if (options.stems) song.tracks.forEach((_, t) => jobs.push({ path: stemPath(path, t), song: soloTrack(song, t) }));
+  if (options.stems) playingTracks(song).forEach((t) => jobs.push({ path: stemPath(path, t), song: soloTrack(song, t) }));
   const pause = hooks.pause ?? yieldToEvents;
   let frames = 0;
   for (const [i, job] of jobs.entries()) {

@@ -22,7 +22,7 @@ import { FileScreen, type FileHost } from './screens/file';
 import { createStarterSong } from '../core/demo';
 import { InstrumentsScreen, type InstrumentsAction } from './screens/instruments';
 import { KitsScreen, type KitsAction } from './screens/kits';
-import { hex2, PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
+import { hex2, MIN_PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
 import { SongScreen, type SongAction } from './screens/song';
 import { applyTheme, theme as T } from './theme';
 import { setKeyLayout } from './keymap';
@@ -33,7 +33,7 @@ export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config', 'File'] as
 const FILE_SCREEN = SCREENS.indexOf('File');
 /** The order Ctrl+N and Ctrl+P go through the screens: as drawn, left to right. */
 const SCREEN_RING = [FILE_SCREEN, ...SCREENS.flatMap((_, i) => (i === FILE_SCREEN ? [] : [i]))];
-export const MIN_WIDTH = PANEL_WIDTH + 1;
+export const MIN_WIDTH = MIN_PANEL_WIDTH + 1;
 export const MIN_HEIGHT = 14;
 const SCOPE_HISTORY = 64;
 const MESSAGE_MS = 3000;
@@ -537,7 +537,8 @@ export class App implements ConfigHost, FileHost {
         },
       );
       const seconds = result.frames / exportRate;
-      const extra = stems ? ` and ${result.files.length - 1} stems` : '';
+      const count = result.files.length - 1;
+      const extra = stems && count > 0 ? ` and ${count} stem${count > 1 ? 's' : ''}` : '';
       this.showMessage(`Exported ${basename(path)}${extra}: ${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`);
     } catch (err) {
       this.showMessage(`Could not export: ${problem(err)}`, true);

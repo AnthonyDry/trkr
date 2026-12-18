@@ -6,7 +6,7 @@ import type { SongPosition } from '../src/engine/sequencer';
 import { renderSong } from '../src/engine/engine';
 import { App, newFrame, type PlaybackControl } from '../src/tui/app';
 import { InputParser, isKey, key, type Key } from '../src/tui/input';
-import { meterSegments, scopeText } from '../src/tui/screens/pattern';
+import { gridLayout, meterSegments, scopeText } from '../src/tui/screens/pattern';
 import { NIGHT } from '../src/tui/theme';
 import { channel, peak } from './helpers';
 
@@ -102,14 +102,14 @@ describe('pattern editing', () => {
     expect(app.pattern.row).toBe(6);
   });
 
-  it('moves through the fields of all four tracks with the arrows, and wraps rows', () => {
+  it('moves through the fields of all six tracks with the arrows, and wraps rows', () => {
     const { app } = setup();
     press(app, 'left');
     expect([app.pattern.track, app.pattern.field]).toEqual([0, 'note']);
     for (let i = 0; i < 5; i++) press(app, 'right');
     expect([app.pattern.track, app.pattern.field]).toEqual([1, 'inst']);
-    for (let i = 0; i < 20; i++) press(app, 'right');
-    expect([app.pattern.track, app.pattern.field]).toEqual([3, 'fx']);
+    for (let i = 0; i < 30; i++) press(app, 'right');
+    expect([app.pattern.track, app.pattern.field]).toEqual([5, 'fx']);
     press(app, 'up');
     expect(app.pattern.row).toBe(63);
     press(app, 'down');
@@ -223,6 +223,52 @@ describe('pattern editing', () => {
     type(app, '\x1b[21~');
     expect(app.song.tracks[1]!.solo).toBe(true);
     expect(app.history.canUndo).toBe(false); // mute and solo are not edits
+  });
+});
+
+describe('six tracks on narrow terminals', () => {
+  it('shows every track with the sidebar when there is room, else every track, else at least 4', () => {
+    expect(gridLayout(124)).toEqual({ tracks: 6, sidebar: true });
+    expect(gridLayout(123)).toEqual({ tracks: 6, sidebar: false });
+    expect(gridLayout(101)).toEqual({ tracks: 6, sidebar: false });
+    expect(gridLayout(100)).toEqual({ tracks: 4, sidebar: true });
+    expect(gridLayout(92)).toEqual({ tracks: 4, sidebar: true });
+    expect(gridLayout(91)).toEqual({ tracks: 5, sidebar: false });
+    expect(gridLayout(80)).toEqual({ tracks: 4, sidebar: false });
+    expect(gridLayout(70)).toEqual({ tracks: 4, sidebar: false });
+  });
+
+  it('scrolls sideways to keep the cursor’s track in view, with arrows toward hidden tracks', () => {
+    const { app } = setup();
+    const header = () => screenText(app).lines()[5]!;
+    const border = () => screenText(app).lines()[4]!;
+    expect(header()).toMatch(/│ 1 .*│ 4 /);
+    expect(border()[1]).toBe(' ');
+    expect(border()[69]).toBe('▸');
+    type(app, '\t\t\t\t');
+    expect(app.pattern.track).toBe(4);
+    expect(header()).toMatch(/│ 2 .*│ 5 /);
+    expect(border()[1]).toBe('◂');
+    expect(border()[69]).toBe('▸');
+    type(app, '\t');
+    expect(header()).toMatch(/│ 3 .*│ 6 /);
+    expect(border()[69]).toBe(' ');
+    type(app, 'z');
+    expect(app.song.patterns[0]!.rows[0]![5]!.note).toBe(60);
+    // Going left scrolls only once the cursor reaches the edge.
+    type(app, '\x1b[Z\x1b[Z\x1b[Z');
+    expect(header()).toMatch(/│ 3 .*│ 6 /);
+    type(app, '\x1b[Z');
+    expect(header()).toMatch(/│ 2 .*│ 5 /);
+  });
+
+  it('shows all six tracks and the sidebar on a wide terminal, without arrows', () => {
+    const { app } = setup();
+    app.pattern.track = 5;
+    const lines = screenText(app, 124, 34).lines();
+    expect(lines[5]).toMatch(/│ 1 .*│ 6 /);
+    expect(lines.join('')).toContain('INSTRUMENTS');
+    expect(lines[4]).not.toMatch(/[◂▸]/);
   });
 });
 
@@ -351,10 +397,10 @@ describe('the app', () => {
     type(app, '\x1b[C'); // the instrument column of track 1
     type(app, '\t');
     expect([app.screen, app.pattern.track, app.pattern.field]).toEqual([0, 1, 'note']);
-    type(app, '\t\t\t');
+    type(app, '\t\t\t\t\t');
     expect(app.pattern.track).toBe(0);
     type(app, '\x1b[Z');
-    expect(app.pattern.track).toBe(3);
+    expect(app.pattern.track).toBe(5);
   });
 
   it('saves with Ctrl+S, clearing the unsaved mark', async () => {
@@ -427,7 +473,7 @@ describe('the app', () => {
   it('fits a narrower terminal by leaving out the sidebar, and says when it is too small', () => {
     const { app } = setup();
     const narrow = screenText(app, 70, 20).lines();
-    expect(narrow[4]).toMatch(/^ {4}╭.*╮ $/);
+    expect(narrow[4]).toMatch(/^ {4}╭.*╮▸$/);
     expect(narrow.join('')).not.toContain('INSTRUMENTS');
     expect(screenText(app, 40, 10).lines()[0]).toContain('needs at least 70×14');
   });
@@ -449,7 +495,7 @@ describe('done when: a 4-track pattern written and played with the keyboard alon
     type(app, `${at(3)}]++zzzz`);
     expect(app.pattern.octave).toBe(4);
 
-    expect(app.song.patterns[0]!.rows.slice(0, 5).map((r) => r.map((c) => c.note))).toEqual([
+    expect(app.song.patterns[0]!.rows.slice(0, 5).map((r) => r.slice(0, 4).map((c) => c.note))).toEqual([
       [60, 72, 36, 60],
       [64, null, null, null],
       [67, null, null, null],

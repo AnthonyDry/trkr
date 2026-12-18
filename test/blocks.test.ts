@@ -81,11 +81,11 @@ describe('block editing', () => {
   it('leaves out what falls past the last row or track when pasting', () => {
     const { app, rows } = withBlock();
     const last = app.song.patterns[0]!.length - 1;
-    type(app, SHIFT.down + SHIFT.right + COPY + KEYS.end + KEYS.right.repeat(10) + PASTE);
-    expect(app.pattern.track).toBe(3);
-    expect(rows[last]![3]).toEqual(rows[0]![1]);
+    type(app, SHIFT.down + SHIFT.right + COPY + KEYS.end + KEYS.right.repeat(30) + PASTE);
+    expect(app.pattern.track).toBe(5);
+    expect(rows[last]![5]).toEqual(rows[0]![1]);
     expect(rows.length).toBe(last + 1);
-    expect(rows[last]!.length).toBe(4);
+    expect(rows[last]!.length).toBe(6);
   });
 
   it('says how to copy when pasting with nothing copied', () => {

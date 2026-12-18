@@ -223,7 +223,7 @@ describe('Engine start position and levels', () => {
     expect(levels[0]).toBe(0);
     expect(levels[1]).toBeGreaterThan(0.45);
     expect(levels[1]).toBeLessThanOrEqual(0.5 + 1e-6);
-    expect(engine.takeLevels()).toEqual([0, 0, 0, 0]);
+    expect(engine.takeLevels()).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('reports no level for muted tracks', () => {

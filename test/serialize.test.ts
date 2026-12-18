@@ -25,6 +25,30 @@ describe('serializeSong and parseSong', () => {
     [0, 0.5, -0.5, 1, -1].forEach((v, i) => expect(data[i]).toBeCloseTo(v, 4));
   });
 
+  it('opens a version 1 song, which has 4 tracks, with empty tracks 5 and 6 added', () => {
+    const v1 = withChange((raw) => {
+      raw.version = 1;
+      raw.tracks = (raw.tracks as { pan: number }[]).slice(0, 4).map((t, i) => ({ ...t, name: `v1 ${i}`, pan: i }));
+      const rows = (raw.patterns as { rows: unknown[][] }[])[0]!.rows;
+      rows.forEach((row, r) => (rows[r] = row.slice(0, 4)));
+      rows[0]![3] = { note: 60, inst: 1, vol: 32, fx: null };
+    });
+    const song = parseSong(v1);
+    expect(song.version).toBe(2);
+    expect(song.tracks.map((t) => t.name)).toEqual(['v1 0', 'v1 1', 'v1 2', 'v1 3', 'Track 5', 'Track 6']);
+    expect(song.tracks[3]!.pan).toBe(3);
+    expect(song.patterns[0]!.rows.every((row) => row.length === 6)).toBe(true);
+    expect(song.patterns[0]!.rows[0]![3]).toEqual({ note: 60, inst: 1, vol: 32, fx: null });
+    expect(song.patterns[0]!.rows[0]![5]).toEqual({ note: null, inst: null, vol: null, fx: null });
+    expect(JSON.parse(serializeSong(song)).version).toBe(2);
+  });
+
+  it('wants 4 tracks in a version 1 song and 6 in a version 2 one', () => {
+    expect(() => parseSong(withChange((raw) => (raw.version = 1)))).toThrow(/tracks must have 4 entries/);
+    const five = withChange((raw) => (raw.tracks = (raw.tracks as unknown[]).slice(1)));
+    expect(() => parseSong(five)).toThrow(/tracks must have 6 entries/);
+  });
+
   it('pads a short instrument list to 256 slots', () => {
     const song = parseSong(withChange((raw) => (raw.instruments = [null, null])));
     expect(song.instruments).toHaveLength(256);
@@ -32,7 +56,7 @@ describe('serializeSong and parseSong', () => {
 
   it.each([
     ['bad JSON', '{', /valid JSON/],
-    ['a newer version', withChange((r) => (r.version = 2)), /version/],
+    ['a newer version', withChange((r) => (r.version = 3)), /version/],
     ['bpm out of range', withChange((r) => (r.bpm = 400)), /bpm/],
     ['a fractional bpm', withChange((r) => (r.bpm = 120.5)), /bpm/],
     ['3 tracks', withChange((r) => (r.tracks = (r.tracks as unknown[]).slice(1))), /tracks/],

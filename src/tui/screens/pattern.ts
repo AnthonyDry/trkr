@@ -1,5 +1,7 @@
-// The pattern screen: the 4-track grid with its cursor, note and hex entry,
+// The pattern screen: the track grid with its cursor, note and hex entry,
 // selection, and the playhead, plus the info line and sidebar around it.
+// Terminals too narrow for every track show at least 4 and scroll sideways
+// to keep the cursor's track in view.
 // Layout and colours follow the Editing and Playing mockups.
 
 import { setCell, setCells, setTrack, type Command } from '../../core/commands';
@@ -17,10 +19,32 @@ import { instrumentColour, theme as T } from '../theme';
 export const FIELDS = ['note', 'inst', 'vol', 'fx'] as const;
 export type Field = (typeof FIELDS)[number];
 
-/** Columns used by the grid: 4 for row numbers, 16 per track, 1 for the last border. */
-export const PANEL_WIDTH = 4 + TRACK_COUNT * 16 + 1;
+const ROW_NUMBERS = 4;
+const TRACK_WIDTH = 16;
 const SIDEBAR_WIDTH = 22;
-export const FULL_WIDTH = PANEL_WIDTH + 1 + SIDEBAR_WIDTH;
+/** The fewest tracks the grid shows; trkr needs room for these. */
+export const MIN_VISIBLE_TRACKS = 4;
+
+/** Columns used by a grid of `tracks` tracks: 4 for row numbers, 16 per track, 1 for the last border. */
+export function panelWidth(tracks: number): number {
+  return ROW_NUMBERS + tracks * TRACK_WIDTH + 1;
+}
+
+export const MIN_PANEL_WIDTH = panelWidth(MIN_VISIBLE_TRACKS);
+
+/**
+ * How many tracks the grid shows at this width, and whether the sidebar
+ * fits beside them: every track with the sidebar, else every track without
+ * it, else at least 4 with the sidebar, else as many as fit.
+ */
+export function gridLayout(width: number): { tracks: number; sidebar: boolean } {
+  const fit = (w: number) => clamp(Math.floor((w - ROW_NUMBERS - 1) / TRACK_WIDTH), 1, TRACK_COUNT);
+  const beside = fit(width - 1 - SIDEBAR_WIDTH);
+  if (beside === TRACK_COUNT) return { tracks: TRACK_COUNT, sidebar: true };
+  if (fit(width) === TRACK_COUNT) return { tracks: TRACK_COUNT, sidebar: false };
+  if (beside >= MIN_VISIBLE_TRACKS) return { tracks: beside, sidebar: true };
+  return { tracks: fit(width), sidebar: false };
+}
 const SCOPE_WIDTH = 21;
 const PAGE_ROWS = 16;
 const MAX_OCTAVE = 8;
@@ -55,6 +79,8 @@ export class PatternScreen {
   anchor: { row: number; track: number } | null = null;
   /** Which of the effect field's three characters the next key types. */
   fxPosition = 0;
+  /** The leftmost track shown when not all of them fit. */
+  firstTrack = 0;
 
   constructor(private readonly song: Song) {}
 
@@ -361,6 +387,13 @@ export class PatternScreen {
     const anySolo = song.tracks.some((t) => t.solo);
     const silent = song.tracks.map((t) => t.mute || (anySolo && !t.solo));
     const levels = view.playing ? view.status?.levels ?? [] : [];
+    const layout = gridLayout(buf.width);
+    // Scroll just enough to show the cursor's track.
+    if (this.track < this.firstTrack) this.firstTrack = this.track;
+    if (this.track >= this.firstTrack + layout.tracks) this.firstTrack = this.track - layout.tracks + 1;
+    this.firstTrack = clamp(this.firstTrack, 0, TRACK_COUNT - layout.tracks);
+    const shown = Array.from({ length: layout.tracks }, (_, i) => this.firstTrack + i);
+    const width = panelWidth(layout.tracks);
 
     const lines: Painter[] = [];
     const line = () => {
@@ -369,11 +402,15 @@ export class PatternScreen {
       return p;
     };
     const border = (l: string, m: string, r: string) =>
-      line().put('    ').put(l + ['', '', '', ''].map(() => '─'.repeat(15)).join(m) + r, T.border);
+      line().put('    ').put(l + shown.map(() => '─'.repeat(TRACK_WIDTH - 1)).join(m) + r, T.border);
 
     border('╭', '┬', '╮');
+    // Arrows beside the top border say there are more tracks that way.
+    const hiddenRight = this.firstTrack + layout.tracks < TRACK_COUNT;
+    if (this.firstTrack > 0) buf.set(1, top, '◂', T.accent, T.bg, true);
+    if (hiddenRight && width < buf.width) buf.set(width, top, '▸', T.accent, T.bg, true);
     const header = line().put(' row', T.label);
-    for (let t = 0; t < TRACK_COUNT; t++) {
+    for (const t of shown) {
       const settings = song.tracks[t]!;
       // The cursor's track number is in the accent colour, like an active box.
       const number = silent[t] ? T.muted : editing && t === this.track ? T.accent : T.bright;
@@ -402,7 +439,7 @@ export class PatternScreen {
       if (isPlay) p.put(`▶ ${hex2(r)}`, T.accent2, T.bg, true);
       else p.put(` ${hex2(r)} `, kind === 'bar' ? T.accent : kind === 'beat' ? T.text : T.label, T.bg, kind !== 'row');
 
-      for (let t = 0; t < TRACK_COUNT; t++) {
+      for (const t of shown) {
         const cell = pattern.rows[r]?.[t] ?? createEmptyCell();
         const inSel = sel !== null && r >= sel.rows[0] && r <= sel.rows[1] && t >= sel.tracks[0] && t <= sel.tracks[1];
         const bg = inSel ? (kind === 'row' ? T.sel : T.selBeat) : rowBg;
@@ -433,11 +470,12 @@ export class PatternScreen {
     }
     border('╰', '┴', '╯');
 
-    if (buf.width >= FULL_WIDTH) this.drawSidebar(buf, top, bottom, view, editing, position);
+    if (layout.sidebar) this.drawSidebar(buf, width + 1, top, bottom, view, editing, position);
   }
 
   private drawSidebar(
     buf: CellBuffer,
+    x: number,
     top: number,
     bottom: number,
     view: PatternView,
@@ -503,7 +541,7 @@ export class PatternScreen {
 
     lines.slice(0, bottom - top).forEach((segments, i) => {
       const p = new Painter(buf, top + i, T.text, T.bg);
-      p.x = PANEL_WIDTH + 1;
+      p.x = x;
       for (const [text, fg, bg, bold] of segments) p.put(text, fg, bg, bold);
     });
   }

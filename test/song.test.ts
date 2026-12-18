@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyPattern, createEmptySong, INSTRUMENT_SLOTS, TRACK_COUNT } from '../src/core/song';
 
 describe('createEmptySong', () => {
-  it('has 4 tracks, 256 empty instrument slots and one empty pattern', () => {
+  it('has 6 tracks, 256 empty instrument slots and one empty pattern', () => {
     const song = createEmptySong();
-    expect(song.version).toBe(1);
+    expect(song.version).toBe(2);
+    expect(TRACK_COUNT).toBe(6);
     expect(song.tracks).toHaveLength(TRACK_COUNT);
     expect(song.instruments).toHaveLength(INSTRUMENT_SLOTS);
     expect(song.instruments.every((i) => i === null)).toBe(true);

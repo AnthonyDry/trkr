@@ -51,7 +51,7 @@ describe('the File screen', () => {
     type(app, KEYS.clearLine + '/songs/other' + KEYS.enter);
     await flush();
     expect(app.path).toBe('/songs/other.json');
-    expect(files.text('/songs/other.json')).toContain('"version":1');
+    expect(files.text('/songs/other.json')).toContain('"version":2');
   });
 
   it('Open and Export WAV ask for a file, as Ctrl+O and Ctrl+E do', () => {
@@ -113,7 +113,7 @@ describe('the File screen', () => {
     app.dirty = true;
     type(app, 'x');
     await flush();
-    expect(files.text('/songs/tune.json')).toContain('"version":1');
+    expect(files.text('/songs/tune.json')).toContain('"version":2');
     expect(app.quit).toBe(true);
   });
 
@@ -123,7 +123,7 @@ describe('the File screen', () => {
     expect(app.quit).toBe(false);
     type(app, KEYS.clearLine + '/songs/first' + KEYS.enter);
     await flush();
-    expect(files.text('/songs/first.json')).toContain('"version":1');
+    expect(files.text('/songs/first.json')).toContain('"version":2');
     expect(app.quit).toBe(true);
   });
 

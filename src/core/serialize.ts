@@ -3,6 +3,8 @@
 
 import { instrumentProblem } from './instruments';
 import {
+  createEmptyCell,
+  createEmptySong,
   INSTRUMENT_SLOTS,
   MAX_BPM,
   MAX_PATTERN_LENGTH,
@@ -11,6 +13,7 @@ import {
   NOTE_OFF,
   SONG_FORMAT_VERSION,
   TRACK_COUNT,
+  V1_TRACK_COUNT,
   type Instrument,
   type Sample,
   type Song,
@@ -36,9 +39,10 @@ export function parseSong(text: string): Song {
     throw new SongFormatError(`Not valid JSON: ${(err as Error).message}`);
   }
   if (!isObject(raw)) throw new SongFormatError('A song file must hold a JSON object');
-  if (raw.version !== SONG_FORMAT_VERSION) {
+  if (raw.version !== SONG_FORMAT_VERSION && raw.version !== 1) {
     throw new SongFormatError(`Unsupported song version: ${String(raw.version)}`);
   }
+  const tracks = raw.version === 1 ? V1_TRACK_COUNT : TRACK_COUNT;
 
   const song = raw as unknown as Song & { samples: { name: string; rate: number; data: unknown }[] };
   check(typeof song.name === 'string', 'name must be a string');
@@ -46,7 +50,7 @@ export function parseSong(text: string): Song {
   checkInt(song.rowsPerBeat, 1, 32, 'rowsPerBeat');
   checkInt(song.ticksPerRow, 1, 32, 'ticksPerRow');
 
-  check(Array.isArray(song.tracks) && song.tracks.length === TRACK_COUNT, `tracks must have ${TRACK_COUNT} entries`);
+  check(Array.isArray(song.tracks) && song.tracks.length === tracks, `tracks must have ${tracks} entries`);
   song.tracks.forEach((t, i) => {
     check(isObject(t), `tracks[${i}] must be an object`);
     checkInt(t.volume, 0, MAX_VOLUME, `tracks[${i}].volume`);
@@ -59,7 +63,7 @@ export function parseSong(text: string): Song {
     checkInt(p.length, 1, MAX_PATTERN_LENGTH, `patterns[${i}].length`);
     check(Array.isArray(p.rows) && p.rows.length === p.length, `patterns[${i}] must have ${p.length} rows`);
     p.rows.forEach((row, r) => {
-      check(Array.isArray(row) && row.length === TRACK_COUNT, `patterns[${i}].rows[${r}] must have ${TRACK_COUNT} cells`);
+      check(Array.isArray(row) && row.length === tracks, `patterns[${i}].rows[${r}] must have ${tracks} cells`);
       row.forEach((cell, t) => {
         const where = `patterns[${i}].rows[${r}][${t}]`;
         check(isObject(cell), `${where} must be an object`);
@@ -96,7 +100,22 @@ export function parseSong(text: string): Song {
     return { name: s.name, rate: s.rate, data: decodePcm16(s.data as string) };
   });
 
-  return { ...song, instruments, samples };
+  return upgrade({ ...song, instruments, samples });
+}
+
+/** Brings an older song up to the current version: version 1 gets empty tracks 5 and 6. */
+function upgrade(song: Song): Song {
+  if (song.tracks.length === TRACK_COUNT) return { ...song, version: SONG_FORMAT_VERSION };
+  const added = createEmptySong().tracks.slice(song.tracks.length);
+  return {
+    ...song,
+    version: SONG_FORMAT_VERSION,
+    tracks: [...song.tracks, ...added],
+    patterns: song.patterns.map((p) => ({
+      ...p,
+      rows: p.rows.map((row) => [...row, ...Array.from({ length: TRACK_COUNT - row.length }, createEmptyCell)]),
+    })),
+  };
 }
 
 export function encodePcm16(data: Float32Array): string {

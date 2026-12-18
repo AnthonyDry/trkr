@@ -111,10 +111,10 @@ describe('EngineHost', () => {
     host.handle({ type: 'play' });
     host.pump();
     const levels = host.status().levels;
-    expect(levels).toHaveLength(4);
+    expect(levels).toHaveLength(6);
     expect(levels[0]).toBeGreaterThan(0.5);
-    expect(levels.slice(1)).toEqual([0, 0, 0]);
-    expect(host.status().levels).toEqual([0, 0, 0, 0]);
+    expect(levels.slice(1)).toEqual([0, 0, 0, 0, 0]);
+    expect(host.status().levels).toEqual([0, 0, 0, 0, 0, 0]);
   });
 
   it('stops by itself at the end of the song when not looping', () => {

@@ -1,7 +1,7 @@
 {
   "name": "trkr",
   "version": "0.0.0",
-  "description": "A 4-track, keyboard-first music tracker for the terminal",
+  "description": "A 6-track, keyboard-first music tracker for the terminal",
   "type": "module",
   "bin": {
     "trkr": "dist/cli.js"

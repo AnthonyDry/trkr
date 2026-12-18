@@ -24,7 +24,7 @@ describe('applyEdit', () => {
     const cell = { note: 60, inst: 1, vol: null, fx: null };
     applyEdit(song, { kind: 'setCell', pattern: 5, row: 0, track: 0, cell });
     applyEdit(song, { kind: 'setCell', pattern: 0, row: 999, track: 0, cell });
-    applyEdit(song, { kind: 'setCell', pattern: 0, row: 0, track: 4, cell });
+    applyEdit(song, { kind: 'setCell', pattern: 0, row: 0, track: 6, cell });
     expect(song).toEqual(before);
   });
 

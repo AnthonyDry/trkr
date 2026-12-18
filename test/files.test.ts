@@ -150,14 +150,16 @@ describe('exporting', () => {
 
   it('uses the export format from the config, and writes stems when they are on', async () => {
     const { app, files } = harness();
+    // Stems only for tracks that play: 1, 2 and 5 here.
+    for (const t of [0, 1, 4]) app.song.patterns[0]!.rows[0]![t] = { note: 60, inst: 1, vol: null, fx: null };
     Object.assign(app.config.files, { exportRate: 48000, exportBits: 24, stems: true });
     type(app, KEYS.export + KEYS.clearLine + '/out/mix' + KEYS.enter);
     await flush();
-    expect([...files.files.keys()].sort()).toEqual(['/out/mix-1.wav', '/out/mix-2.wav', '/out/mix-3.wav', '/out/mix-4.wav', '/out/mix.wav']);
+    expect([...files.files.keys()].sort()).toEqual(['/out/mix-1.wav', '/out/mix-2.wav', '/out/mix-5.wav', '/out/mix.wav']);
     const header = files.files.get('/out/mix.wav')!;
     expect(header.readUInt32LE(24)).toBe(48000);
     expect(header.readUInt16LE(34)).toBe(24);
-    expect(statusBar(app)).toContain('Exported mix.wav and 4 stems');
+    expect(statusBar(app)).toContain('Exported mix.wav and 3 stems');
   });
 
   it('shows progress while exporting, and refuses a second export meanwhile', async () => {

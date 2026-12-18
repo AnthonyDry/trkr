@@ -61,7 +61,7 @@ describe('song commands', () => {
     history.execute(song, setPatternInfo(song, 0, { name: 'intro', length: 20 }));
     expect(song.patterns[0]!.name).toBe('intro');
     expect(song.patterns[0]!.rows).toHaveLength(20);
-    expect(song.patterns[0]!.rows[19]).toHaveLength(4);
+    expect(song.patterns[0]!.rows[19]).toHaveLength(6);
     history.execute(song, setPatternInfo(song, 0, { length: 300 }));
     expect(song.patterns[0]!.length).toBe(256);
     history.execute(song, setPatternInfo(song, 0, { length: 4 }));

@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { exportSong, soloTrack, stemPath } from '../src/audio/export';
+import { exportSong, playingTracks, soloTrack, stemPath } from '../src/audio/export';
 import { decodeWav, encodeWav } from '../src/audio/wav';
 import { createDemoSong } from '../src/core/demo';
 import { renderSong, SongRenderer } from '../src/engine/engine';
@@ -70,8 +70,22 @@ describe('exportSong', () => {
     const song = createDemoSong();
     song.tracks[2]!.solo = true;
     const solo = soloTrack(song, 1);
-    expect(solo.tracks.map((t) => [t.mute, t.solo])).toEqual([[true, false], [false, false], [true, false], [true, false]]);
+    expect(solo.tracks.map((t) => [t.mute, t.solo])).toEqual([[true, false], [false, false], [true, false], [true, false], [true, false], [true, false]]);
     expect(song.tracks[2]!.solo).toBe(true);
+  });
+});
+
+describe('playingTracks', () => {
+  it('lists the tracks with a note in a pattern the song plays', () => {
+    const song = createDemoSong();
+    expect(playingTracks(song)).toEqual([0, 1, 2, 3]);
+    song.patterns.push(structuredClone(song.patterns[0]!));
+    song.patterns[2]!.rows[0]![5] = { note: 60, inst: 1, vol: null, fx: null };
+    expect(playingTracks(song)).toEqual([0, 1, 2, 3]); // pattern 02 is not in the order
+    song.order.push(2);
+    expect(playingTracks(song)).toEqual([0, 1, 2, 3, 5]);
+    song.patterns[2]!.rows[0]![5] = { note: -1, inst: null, vol: null, fx: null };
+    expect(playingTracks(song)).toEqual([0, 1, 2, 3]); // a note-off plays nothing
   });
 });
 
