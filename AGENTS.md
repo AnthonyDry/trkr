@@ -160,9 +160,21 @@ what you hear.
 
 - Commit only when the user asks. Commits go straight to `main`; there is
   no remote.
-- Commit messages: subject at most 50 characters, capitalized, imperative,
-  no trailing period; a blank line; a body wrapped at 72 that says what
-  changed and why. See `git log` for the house style.
+- Commit messages follow Conventional Commits, so tools such as
+  release-please can pick versions and write release notes from them:
+  `type(scope): description`, for example `feat(fx): add chorus, delay
+  and reverb`. See `git log` for the house style.
+  - Types: `feat` (something new a user can do or hear), `fix` (it
+    behaved wrongly), `docs`, `test`, `refactor`, `perf`, `ci`, `build`,
+    `chore`. Only `feat` and `fix` show up in release notes.
+  - Scope is optional: the area, such as `engine`, `audio`, `tui`,
+    `pattern`, `song`, `instruments`, `fx`, `kits`, `output`, `examples`.
+  - The description is lowercase, imperative, with no trailing period,
+    and the whole subject is at most 50 characters.
+  - Then a blank line and a body wrapped at 72 that says what changed
+    and why.
+  - A change that breaks old song files or the CLI gets `!` after the
+    type (`feat(core)!: ...`) and a `BREAKING CHANGE:` footer.
 - No AI attribution or `Co-Authored-By` trailers in commits or docs.
 - Never run `npm publish` or claim the package name. The user publishes by hand.
 - Never read or write the real user config (`~/.config/trkr`). When you run
