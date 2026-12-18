@@ -8,6 +8,11 @@ import { EnvelopeGenerator } from '../envelope';
 import { InstrumentFx } from './fx';
 import type { Voice } from './voice';
 
+/**
+ * Synth waveforms run at full scale, which is loud next to drums and
+ * samples, so they play 6 dB down. Sample voices keep their recorded level.
+ */
+export const SYNTH_LEVEL = 0.5;
 export const VIBRATO_HZ = 6;
 /** Vibrato depth per step, in semitones. */
 export const VIBRATO_STEP = 1 / 8;
@@ -30,7 +35,7 @@ export abstract class SynthVoice implements Voice {
     protected readonly sampleRate: number,
   ) {
     this.env = new EnvelopeGenerator(settings.env, sampleRate);
-    this.gain = (settings.volume ?? MAX_VOLUME) / MAX_VOLUME;
+    this.gain = ((settings.volume ?? MAX_VOLUME) / MAX_VOLUME) * this.level();
     this.pitchOffset = (settings.transpose ?? 0) + (settings.detune ?? 0) / 100;
     this.vibratoDepth = (settings.vibrato ?? 0) * VIBRATO_STEP;
     this.vibratoStep = VIBRATO_HZ / sampleRate;
@@ -69,6 +74,11 @@ export abstract class SynthVoice implements Voice {
       v *= level * this.gain;
       out[offset + i] = post ? this.fx.after(v) : v;
     }
+  }
+
+  /** How loud this kind plays at full volume; called from the constructor. */
+  protected level(): number {
+    return SYNTH_LEVEL;
   }
 
   /** Called on each note before the first sample; `pitch` is in semitones and may be fractional. */

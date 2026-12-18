@@ -7,7 +7,8 @@ import { MAX_VOLUME, type Instrument, type Song } from '../core/song';
 import { renderedKit, storeRenderedKit } from '../engine/kits/bank';
 import { KitPlayer } from '../engine/kits/player';
 import { findKit } from '../engine/kits/registry';
-import { Engine, MASTER_GAIN, panGains, softClip } from '../engine/engine';
+import { Engine, MASTER_GAIN, panGains } from '../engine/engine';
+import { Limiter } from '../engine/limiter';
 import { createVoice, type Voice } from '../engine/voices';
 import type { SongPosition } from '../engine/sequencer';
 import type { EngineStatus, ToEngine } from './protocol';
@@ -33,11 +34,15 @@ export class EngineHost {
   private readonly previewBlock = new Float32Array(BLOCK_FRAMES);
   private readonly previewStereo = new Float32Array(BLOCK_FRAMES * 2);
   private readonly previewKit = new KitPlayer();
+  /** The master limiter, on everything the speakers get: the song and the previews. */
+  private readonly limiter: Limiter;
 
   constructor(
     private readonly sink: Sink,
     private readonly sampleRate: number,
-  ) {}
+  ) {
+    this.limiter = new Limiter(sampleRate);
+  }
 
   handle(message: ToEngine): void {
     switch (message.type) {
@@ -88,6 +93,7 @@ export class EngineHost {
         this.block.fill(0);
       }
       this.mixPreview();
+      this.limiter.process(this.block, BLOCK_FRAMES);
       this.history.push({ frame: this.written, position: engine?.position ?? null, playing: engine !== null });
       this.sink.write(this.block, BLOCK_FRAMES);
       this.written += BLOCK_FRAMES;
@@ -122,6 +128,8 @@ export class EngineHost {
       loop: this.loop,
       start: from,
       patternLoop: this.patternLoop,
+      // Limited in pump(), after the previews are mixed in.
+      limit: false,
     });
   }
 
@@ -144,7 +152,7 @@ export class EngineHost {
       this.previewBlock.fill(0);
       this.previewStereo.fill(0);
       this.previewKit.render(this.previewStereo, 0, BLOCK_FRAMES, MASTER_GAIN, 0);
-      for (let i = 0; i < BLOCK_FRAMES * 2; i++) this.block[i] = softClip(this.block[i]! + this.previewStereo[i]!);
+      for (let i = 0; i < BLOCK_FRAMES * 2; i++) this.block[i] = this.block[i]! + this.previewStereo[i]!;
     }
     const preview = this.preview;
     if (!preview) return;
@@ -160,8 +168,8 @@ export class EngineHost {
     const [left, right] = panGains(0);
     for (let i = 0; i < BLOCK_FRAMES; i++) {
       const v = (this.previewBlock[i] ?? 0) * MASTER_GAIN;
-      this.block[i * 2] = softClip((this.block[i * 2] ?? 0) + v * left);
-      this.block[i * 2 + 1] = softClip((this.block[i * 2 + 1] ?? 0) + v * right);
+      this.block[i * 2] = (this.block[i * 2] ?? 0) + v * left;
+      this.block[i * 2 + 1] = (this.block[i * 2 + 1] ?? 0) + v * right;
     }
     if (!preview.voice.active) this.preview = null;
   }

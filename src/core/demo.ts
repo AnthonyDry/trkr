@@ -27,7 +27,7 @@ export function createDemoSong(): Song {
   const song = createStarterSong();
   song.name = 'demo';
   song.bpm = 128;
-  // Four full-volume square waves would drive the soft clipper, so leave headroom.
+  // Four full-volume square waves would push into the master limiter, so leave headroom.
   const mix: [volume: number, pan: number][] = [[0x28, -16], [0x28, 16], [0x30, 0], [0x30, 0]];
   mix.forEach(([volume, pan], t) => Object.assign(song.tracks[t]!, { volume, pan }));
   song.patterns = [melody(['C-4', 'E-4', 'G-4', 'B-4']), melody(['A-3', 'C-4', 'E-4', 'G-4'])];

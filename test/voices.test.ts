@@ -3,7 +3,7 @@ import { createInstrument, WAVE_PRESETS } from '../src/core/instruments';
 import type { FmInstrument, Instrument, NoiseInstrument, Sample, SampleInstrument, WaveInstrument } from '../src/core/song';
 import { createVoice } from '../src/engine/voices';
 import { NoiseVoice } from '../src/engine/voices/noise';
-import { VIBRATO_HZ } from '../src/engine/voices/synth';
+import { SYNTH_LEVEL, VIBRATO_HZ } from '../src/engine/voices/synth';
 import { peak, rms, SQUARE } from './helpers';
 
 const RATE = 44100;
@@ -38,7 +38,7 @@ describe('wave voice', () => {
     expect(risingCrossings(out)).toBeGreaterThanOrEqual(439);
     expect(risingCrossings(out)).toBeLessThanOrEqual(441);
     expect(Math.abs(mean(out))).toBeLessThan(0.01);
-    expect(peak(out)).toBeGreaterThan(0.9);
+    expect(peak(out)).toBeGreaterThan(0.9 * SYNTH_LEVEL);
   });
 
   it('removes the DC offset of a lopsided table', () => {
@@ -62,7 +62,7 @@ describe('noise voice', () => {
 
   it('makes full-scale noise with no DC offset', () => {
     const out = render(noise(false), 72);
-    expect(rms(out)).toBeGreaterThan(0.9);
+    expect(rms(out)).toBeGreaterThan(0.9 * SYNTH_LEVEL);
     expect(Math.abs(mean(out))).toBeLessThan(0.05);
   });
 
@@ -96,7 +96,7 @@ describe('FM voice', () => {
     const out = render(fm(0), 69);
     expect(risingCrossings(out)).toBeGreaterThanOrEqual(439);
     expect(risingCrossings(out)).toBeLessThanOrEqual(441);
-    expect(rms(out)).toBeCloseTo(Math.SQRT1_2, 2);
+    expect(rms(out)).toBeCloseTo(Math.SQRT1_2 * SYNTH_LEVEL, 2);
   });
 
   it('adds overtones as the index rises', () => {
@@ -125,6 +125,12 @@ describe('FM voice', () => {
 describe('sample voice', () => {
   const sample: Sample = { name: 'tone', rate: 22050, data: sine(441, 22050, 0.5) };
   const inst = (o: Partial<SampleInstrument> = {}): SampleInstrument => ({ kind: 'sample', name: 's', env: HOLD, sample: 0, rootNote: 60, ...o });
+
+  it('plays at the level it was recorded at, while synths play 6 dB down', () => {
+    expect(SYNTH_LEVEL).toBe(0.5);
+    expect(peak(render(inst(), 60, RATE / 4, [sample]))).toBeGreaterThan(0.99);
+    expect(peak(render(SQUARE, 60))).toBeCloseTo(SYNTH_LEVEL, 5);
+  });
 
   it('plays the root note at the sample’s own speed, whatever the output rate', () => {
     const out = render(inst(), 60, RATE / 4, [sample]);

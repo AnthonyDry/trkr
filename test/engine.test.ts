@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoSong } from '../src/core/demo';
 import { createEmptyPattern, createEmptySong, NOTE_OFF, type Cell, type Song } from '../src/core/song';
-import { Engine, panGains, renderSong, softClip } from '../src/engine/engine';
+import { Engine, panGains, renderSong } from '../src/engine/engine';
+import { LIMIT_CEILING, Limiter } from '../src/engine/limiter';
+import { SYNTH_LEVEL } from '../src/engine/voices/synth';
 import { songLengthFrames, tickBoundary } from '../src/engine/sequencer';
 import { channel, peak, rms, songWithSquare } from './helpers';
 
@@ -151,12 +153,20 @@ describe('Engine', () => {
     expect(buf.subarray(2000)).toEqual(reference.subarray(2000));
   });
 
-  it('never goes past full scale with 4 loud tracks', () => {
+  it('never goes past the limiter’s ceiling with 6 loud tracks', () => {
     const song = songWithSquare();
-    for (let t = 0; t < 4; t++) setCell(song, 0, t, { note: 48 + t, inst: 1 });
+    for (let t = 0; t < 6; t++) setCell(song, 0, t, { note: 48 + t, inst: 1 });
     const out = renderSong(song, RATE);
-    expect(peak(out)).toBeLessThan(1);
+    expect(peak(out)).toBeLessThanOrEqual(LIMIT_CEILING + 1e-6);
     expect(peak(out)).toBeGreaterThan(0.8);
+  });
+
+  it('can leave the limiting to the caller', () => {
+    const song = songWithSquare();
+    for (let t = 0; t < 6; t++) setCell(song, 0, t, { note: 48 + t, inst: 1 });
+    const buf = new Float32Array(4096);
+    new Engine(song, { sampleRate: RATE, limit: false }).render(buf, 2048);
+    expect(peak(buf)).toBeGreaterThan(1);
   });
 
   it('reports the playing position', () => {
@@ -191,15 +201,47 @@ describe('Engine', () => {
   });
 });
 
-describe('softClip', () => {
-  it('is linear below the threshold and stays inside ±1 above it', () => {
-    expect(softClip(0.5)).toBe(0.5);
-    expect(softClip(-0.8)).toBe(-0.8);
-    expect(softClip(1)).toBeLessThan(1);
-    expect(softClip(1)).toBeGreaterThan(0.8);
-    expect(softClip(100)).toBeLessThanOrEqual(1);
-    expect(softClip(-100)).toBeGreaterThanOrEqual(-1);
-    expect(softClip(1.2)).toBeGreaterThan(softClip(1.1));
+describe('Limiter', () => {
+  const stereo = (frames: number, fn: (f: number) => [number, number]) => {
+    const buf = new Float32Array(frames * 2);
+    for (let f = 0; f < frames; f++) [buf[f * 2], buf[f * 2 + 1]] = fn(f);
+    return buf;
+  };
+
+  it('leaves anything under -1 dBFS alone', () => {
+    const buf = stereo(1000, (f) => [0.8 * Math.sin(f / 10), -0.5]);
+    const before = buf.slice();
+    new Limiter(RATE).process(buf, 1000);
+    expect(LIMIT_CEILING).toBeCloseTo(0.891, 3);
+    expect(buf).toEqual(before);
+  });
+
+  it('holds every sample under the ceiling, from the first one, on both channels together', () => {
+    const buf = stereo(2000, (f) => [4 * Math.sin(f / 5), 0.5 * Math.sin(f / 5)]);
+    const limiter = new Limiter(RATE);
+    limiter.process(buf, 2000);
+    expect(peak(buf)).toBeLessThanOrEqual(LIMIT_CEILING + 1e-6);
+    expect(Math.abs(buf[2]!)).toBeGreaterThan(0); // the quiet channel is turned down by the same amount, not cut
+    expect(buf[3]! / buf[2]!).toBeCloseTo(0.125, 5);
+    expect(limiter.gain).toBeLessThan(0.3);
+  });
+
+  it('recovers smoothly after a peak, over about 150 ms', () => {
+    const frames = RATE;
+    const buf = stereo(frames, (f) => (f === 0 ? [2, 2] : [0.5, 0.5]));
+    const limiter = new Limiter(RATE);
+    limiter.process(buf, frames);
+    expect(buf[0]).toBeCloseTo(LIMIT_CEILING, 5);
+    expect(buf[2]!).toBeLessThan(0.3); // still held down just after
+    const at = (s: number) => buf[Math.round(s * RATE) * 2]!;
+    expect(at(0.15)).toBeGreaterThan(at(0.05));
+    expect(at(0.9)).toBeCloseTo(0.5, 2);
+  });
+
+  it('turns samples that are not numbers into silence', () => {
+    const buf = stereo(3, (f) => (f === 1 ? [NaN, Infinity] : [0.1, 0.1]));
+    new Limiter(RATE).process(buf, 3);
+    expect([...buf]).toEqual([0.1, 0.1, 0, 0, 0.1, 0.1].map((v) => Math.fround(v)));
   });
 });
 
@@ -221,8 +263,8 @@ describe('Engine start position and levels', () => {
     engine.render(new Float32Array(2048), 1024);
     const levels = engine.takeLevels();
     expect(levels[0]).toBe(0);
-    expect(levels[1]).toBeGreaterThan(0.45);
-    expect(levels[1]).toBeLessThanOrEqual(0.5 + 1e-6);
+    expect(levels[1]).toBeGreaterThan(0.45 * SYNTH_LEVEL);
+    expect(levels[1]).toBeLessThanOrEqual(0.5 * SYNTH_LEVEL + 1e-6);
     expect(engine.takeLevels()).toEqual([0, 0, 0, 0, 0, 0]);
   });
 

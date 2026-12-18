@@ -9,9 +9,14 @@ exports match what you hear.
 
 - `engine.ts`: `Engine.render(out, frames)` fills interleaved stereo and
   advances the sequencer; triggers rows on tick 0, runs effects every tick,
-  mixes tracks with volume and pan, applies `MASTER_GAIN` (0.5) and
-  `softClip()`. `takeLevels()` returns per-track peaks. `SongRenderer` and
+  mixes tracks with volume and pan, applies `MASTER_GAIN` (0.5) and the
+  master `Limiter` (off with `limit: false`, which the live host uses).
+  `takeLevels()` returns per-track peaks. `SongRenderer` and
   `renderSong()` render one pass of a song in blocks.
+- `limiter.ts`: `Limiter`, the master brickwall limiter at -1 dBFS
+  (`LIMIT_CEILING`): stereo-linked, instant attack, 150 ms release, no
+  delay, and NaN or infinite samples become silence. Every sample that
+  reaches the speakers or a WAV goes through one.
 - `sequencer.ts`: the clock. Tick boundaries come from whole tick counts,
   so nothing drifts. `Sequencer`, `songLengthTicks/Frames()`,
   `SongPosition { order, row }`, loop and pattern-loop handling.
@@ -24,7 +29,9 @@ exports match what you hear.
   `render`, `bend`, `active`).
 - `voices/synth.ts`: `SynthVoice`, the base for synth kinds: envelope,
   volume, transpose, detune, vibrato and the instrument's effects.
-  Subclasses implement `start()` and `oscillate()`.
+  Synths play at `SYNTH_LEVEL` (0.5, 6 dB down); `SampleVoice` overrides
+  `level()` to keep a sample's recorded level. Subclasses implement
+  `start()` and `oscillate()`.
 - `voices/fx.ts`: `InstrumentFx`, the per-note effects chain: drive and a
   state-variable filter (moved by the volume envelope) before the
   envelope, bitcrush and decimate after it. Also the functions that map

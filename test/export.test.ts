@@ -53,7 +53,7 @@ describe('exportSong', () => {
     const mix = decodeWav(Buffer.from(written.get('/x/demo.wav')!)).data;
     const stems = [1, 2, 3, 4].map((t) => decodeWav(Buffer.from(written.get(`/x/demo-${t}.wav`)!)).data);
     expect(stems.filter((s) => peak(s) > 0).length).toBeGreaterThan(1);
-    // Soft clipping can bend loud peaks, so compare where the mix is quiet.
+    // The limiter can turn loud peaks down, so compare where the mix is quiet.
     let checked = 0;
     for (let i = 0; i < mix.length; i += 97) {
       if (Math.abs(mix[i]!) > 0.3) continue;

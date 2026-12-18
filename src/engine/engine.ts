@@ -11,9 +11,9 @@ import { renderedKit } from './kits/bank';
 import { KitPlayer } from './kits/player';
 import { panGains } from './pan';
 import { findKit } from './kits/registry';
+import { Limiter } from './limiter';
 
 export const MASTER_GAIN = 0.5;
-const SOFT_CLIP_THRESHOLD = 0.8;
 const EXPORT_BLOCK_FRAMES = 4096;
 
 export interface EngineOptions {
@@ -24,6 +24,11 @@ export interface EngineOptions {
   start?: SongPosition;
   /** Repeat the starting order entry's pattern instead of playing the song. */
   patternLoop?: boolean;
+  /**
+   * Run the master limiter on the output (the default). Live playback turns
+   * it off here and limits after mixing in previews instead.
+   */
+  limit?: boolean;
 }
 
 interface TrackState {
@@ -46,6 +51,7 @@ export class Engine {
   private frame = 0;
   private lastEvent: TickEvent | null = null;
   private readonly peaks: number[];
+  private readonly limiter: Limiter | null;
 
   constructor(
     private readonly song: Song,
@@ -55,6 +61,7 @@ export class Engine {
     this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start, options.patternLoop);
     this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), fx: new TrackEffects(), note: null, kitNote: null, inst: null, vol: MAX_VOLUME }));
     this.peaks = song.tracks.map(() => 0);
+    this.limiter = options.limit === false ? null : new Limiter(options.sampleRate);
   }
 
   get ended(): boolean {
@@ -97,7 +104,8 @@ export class Engine {
       this.frame += n;
     }
 
-    for (let i = 0; i < written * 2; i++) out[i] = softClip((out[i] ?? 0) * MASTER_GAIN);
+    for (let i = 0; i < written * 2; i++) out[i] = (out[i] ?? 0) * MASTER_GAIN;
+    this.limiter?.process(out, written);
     return written;
   }
 
@@ -199,14 +207,6 @@ export class Engine {
 }
 
 export { panGains };
-
-/** Linear below the threshold, then eases towards ±1 without reaching it. */
-export function softClip(x: number): number {
-  const a = Math.abs(x);
-  if (a <= SOFT_CLIP_THRESHOLD) return x;
-  const headroom = 1 - SOFT_CLIP_THRESHOLD;
-  return Math.sign(x) * (SOFT_CLIP_THRESHOLD + headroom * Math.tanh((a - SOFT_CLIP_THRESHOLD) / headroom));
-}
 
 /**
  * Renders one pass of a song a piece at a time, so a caller can show

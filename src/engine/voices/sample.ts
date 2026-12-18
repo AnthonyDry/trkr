@@ -7,6 +7,11 @@ import type { Sample, SampleInstrument } from '../../core/song';
 import { SynthVoice } from './synth';
 
 export class SampleVoice extends SynthVoice {
+  /** A sample plays at the level it was recorded at. */
+  protected override level(): number {
+    return 1;
+  }
+
   private readonly data: Float32Array;
   private readonly loop: [number, number] | null;
   private readonly rootFreq: number;

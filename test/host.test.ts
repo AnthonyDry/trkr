@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { BLOCK_FRAMES, EngineHost, PREVIEW_SECONDS } from '../src/audio/host';
 import { createKitInstrument } from '../src/core/instruments';
 import { MASTER_GAIN } from '../src/engine/engine';
+import { LIMIT_CEILING } from '../src/engine/limiter';
 import { clearKitCache } from '../src/engine/kits/bank';
 import type { Sink } from '../src/audio/sinks';
 import { NOTE_OFF, type Song } from '../src/core/song';
@@ -56,6 +57,20 @@ function setup(capacity = BLOCK_FRAMES * 64) {
 }
 
 const rowFrame = (song: Song, row: number) => tickBoundary(row * song.ticksPerRow, song, RATE);
+
+describe('the master limiter, live', () => {
+  it('holds the song and a preview on top of it under the ceiling', () => {
+    const { song, sink, host } = setup();
+    for (let t = 0; t < 6; t++) song.patterns[0]!.rows[0]![t] = { note: 48 + t, inst: 1, vol: null, fx: null };
+    host.handle({ type: 'load', song });
+    host.handle({ type: 'play' });
+    host.handle({ type: 'preview', slot: 1, note: 36 });
+    host.pump();
+    const out = sink.take();
+    expect(peak(out)).toBeGreaterThan(0.8);
+    expect(peak(out)).toBeLessThanOrEqual(LIMIT_CEILING + 1e-6);
+  });
+});
 
 describe('EngineHost', () => {
   it('keeps the sink full of silence while stopped', () => {
@@ -112,7 +127,7 @@ describe('EngineHost', () => {
     host.pump();
     const levels = host.status().levels;
     expect(levels).toHaveLength(6);
-    expect(levels[0]).toBeGreaterThan(0.5);
+    expect(levels[0]).toBeGreaterThan(0.45);
     expect(levels.slice(1)).toEqual([0, 0, 0, 0, 0]);
     expect(host.status().levels).toEqual([0, 0, 0, 0, 0, 0]);
   });
@@ -208,8 +223,8 @@ describe('EngineHost preview notes', () => {
     }
     const all = Float32Array.from(out.flatMap((c) => Array.from(c)));
     const at = (s: number) => Math.round(s * RATE) * 2;
-    expect(peak(all, 0, at(0.1))).toBeGreaterThan(0.2);
-    expect(peak(all, at(PREVIEW_SECONDS - 0.05), at(PREVIEW_SECONDS))).toBeGreaterThan(0.2);
+    expect(peak(all, 0, at(0.1))).toBeGreaterThan(0.1);
+    expect(peak(all, at(PREVIEW_SECONDS - 0.05), at(PREVIEW_SECONDS))).toBeGreaterThan(0.1);
     expect(peak(all, at(PREVIEW_SECONDS + 0.06), at(PREVIEW_SECONDS + 0.2))).toBe(0);
     expect(host.status().playing).toBe(false);
   });

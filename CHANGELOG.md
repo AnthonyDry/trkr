@@ -12,6 +12,9 @@ The first release.
   vibrato (4), volume slide (A) and retrigger (R).
 - Instruments: pulse, wave, noise and FM synths, WAV samples, envelopes
   and modulation, auditioned as you edit.
+- A master limiter at -1 dBFS on everything played and exported, so a
+  loud mix can't go past full scale. Synths play 6 dB quieter than
+  before, leaving headroom; samples keep their own level.
 - Instrument effects: drive and a low-, high- or band-pass filter with
   resonance and an envelope amount before the volume envelope, bitcrush
   and decimate after it.
