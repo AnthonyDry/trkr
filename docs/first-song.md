@@ -41,7 +41,8 @@ so on up to `M` for B. The row above, from `Q`, is the next octave up.
 
 Type `Z`, `C` and `B`. Each key writes a note, plays it, and moves the
 cursor down a row. Press `Backspace` to take a note back out and pull the
-rest of the track up, or `Delete` to clear a cell.
+rest of the track up, or `Delete` to clear a cell. In the other columns
+both keys clear just that column, so the note stays.
 
 `+` and `−` change the octave. `[` and `]` change the instrument.
 

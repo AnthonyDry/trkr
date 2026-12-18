@@ -9,6 +9,7 @@ import { parseNote } from '../src/core/notes';
 import { createEmptyPattern, createEmptySong, NOTE_OFF, type Instrument, type KitInstrument, type Song } from '../src/core/song';
 import { STANDARD_MIX } from '../src/engine/kits/registry';
 import { DEFAULT_CONFIG } from '../src/config';
+import { NIGHT } from '../src/tui/theme';
 import { App, newFrame, type PlaybackControl } from '../src/tui/app';
 import { key } from '../src/tui/input';
 import type { CellBuffer } from '../src/tui/screen';
@@ -106,11 +107,19 @@ function mockupApp(): App {
  */
 const HINT_COLUMNS = 76;
 
+/**
+ * Night's beat, bar and cursor-row shades, made easier to see than the
+ * mockups' (old → new). The mockups are compared as if drawn with the new ones.
+ */
+const RESHADED: Record<string, string> = { '#171b26': NIGHT.beat, '#1e2333': NIGHT.bar, '#1a2030': NIGHT.edit };
+const reshade = (colour: string) => RESHADED[colour] ?? colour;
+
 /** Cells that differ, as readable strings, skipping the hints and cells `allowed` says may differ. */
 function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y: number) => boolean = () => false): string[] {
   const out: string[] = [];
   expected.rows.forEach((row, y) =>
-    row.forEach(([ch, fg, bg, bold], x) => {
+    row.forEach(([ch, oldFg, oldBg, bold], x) => {
+      const [fg, bg] = [reshade(oldFg), reshade(oldBg)];
       if (allowed(x, y) || (y === expected.rows.length - 1 && x < HINT_COLUMNS)) return;
       const got = buf.get(x, y);
       // A space shows only its background, so its foreground and weight don't matter.

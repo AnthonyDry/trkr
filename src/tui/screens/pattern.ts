@@ -141,12 +141,13 @@ export class PatternScreen {
       act({ type: 'command', command: setTrack(this.song, this.track, change) });
       return true;
     }
-    if (key.name === 'delete') {
-      this.write(act, createEmptyCell());
-      return true;
-    }
-    if (key.name === 'backspace') {
-      act({ type: 'command', command: pullUp(this.song, this.patternIndex, this.row, this.track) });
+    if (key.name === 'delete' || key.name === 'backspace') {
+      // In the instrument, volume and effect columns both keys clear just
+      // that column. On the note, Delete clears the cell and Backspace also
+      // pulls the rest of the track up.
+      if (this.field !== 'note') this.write(act, { ...this.cell, [this.field]: null });
+      else if (key.name === 'delete') this.write(act, createEmptyCell());
+      else act({ type: 'command', command: pullUp(this.song, this.patternIndex, this.row, this.track) });
       return true;
     }
     if (key.ctrl || key.alt || key.text === undefined) return false;

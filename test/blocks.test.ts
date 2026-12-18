@@ -142,3 +142,35 @@ describe('effect names', () => {
     expect(screenText(app).join('\n')).toContain('Q01 not an effect');
   });
 });
+
+describe('clearing with Delete and Backspace', () => {
+  const full = () => cell(60, { inst: 1, vol: 0x20, fx: { cmd: '4', arg: 0x44 } });
+
+  it.each([
+    ['inst', 1, { inst: null }],
+    ['vol', 2, { vol: null }],
+    ['fx', 3, { fx: null }],
+  ] as const)('clears only the %s column, with either key', (_, rights, cleared) => {
+    for (const key of [KEYS.delete, KEYS.backspace]) {
+      const { app, rows } = withBlock();
+      type(app, KEYS.right.repeat(rights) + key);
+      expect(rows[0]![1]).toEqual({ ...full(), ...cleared });
+      expect(rows[1]![1]!.note).toBe(NOTE_OFF); // nothing pulled up
+      type(app, KEYS.undo);
+      expect(rows[0]![1]).toEqual(full());
+    }
+  });
+
+  it('clears the whole cell with Delete on the note', () => {
+    const { app, rows } = withBlock();
+    type(app, KEYS.delete);
+    expect(rows[0]![1]).toEqual(createEmptyCell());
+    expect(rows[1]![1]!.note).toBe(NOTE_OFF);
+  });
+
+  it('removes the cell and pulls the track up with Backspace on the note', () => {
+    const { app, rows } = withBlock();
+    type(app, KEYS.backspace);
+    expect(rows[0]![1]!.note).toBe(NOTE_OFF);
+  });
+});

@@ -46,6 +46,18 @@ describe('palettes', () => {
     expect(contrast(p.bg, p.accent)).toBeGreaterThan(3); // the active tab: dark text on the accent
   });
 
+  it.each([
+    ['night', NIGHT],
+    ['dusk', DUSK],
+    ['paper', PAPER],
+  ])('%s makes the first row of each beat, each bar and the cursor row easy to tell apart', (_, p) => {
+    const step = (a: string, b: string) => contrast(a, b);
+    expect(step(p.beat, p.row)).toBeGreaterThan(1.12);
+    expect(step(p.bar, p.beat)).toBeGreaterThan(1.12);
+    expect(step(p.edit, p.row)).toBeGreaterThan(1.12);
+    expect(p.edit).not.toBe(p.beat);
+  });
+
   it('are all different, and 256 is Night', () => {
     expect(new Set([NIGHT.bg, DUSK.bg, PAPER.bg]).size).toBe(3);
     expect(PALETTES['256']).toBe(NIGHT);
