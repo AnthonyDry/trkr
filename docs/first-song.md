@@ -53,17 +53,20 @@ select the notes, then `Ctrl+X`.
 
 ## 3. Make a drum kit
 
-Drums are kit instruments. Pick an empty slot to hold the kit:
+Drums are kit instruments.
 
-1. Press **F2** for the Instruments screen. It shows the current
-   instrument, `01 lead`.
-2. Press `]` three times to get to slot `04`, which is empty.
-3. Press **F3** for the Kits screen. `PgUp` and `PgDn` pick a kit: try
-   the 808. The bottom-row keys play its drums, so you can listen first.
-4. Press `Enter`. Slot `04` now plays the 808 kit.
+1. Press **F2** (or `Ctrl+N`) for the Instruments screen. The list on
+   the left has the keys, with `01 lead` selected.
+2. Press `↓` three times to get to slot `04`, which is empty.
+3. Press `Tab` to move to the edit box on the right, where `TYPE` is
+   selected. Press `←`: the type wraps round to `kit`, and slot `04`
+   becomes an 808 kit.
+4. The bottom-row keys play its drums, so listen to it. To try another
+   kit, press `↓` twice to get to `KIT` and use `←` and `→`.
 
-The Kits screen also lets you change each drum's pitch, volume, pan and
-choke group with the arrow keys.
+Every screen works like this: `Tab` moves between its areas, `↑` and `↓`
+move inside the area, and `←` and `→` change things. To tune, mix and
+choke each drum, use the Kits screen (F3).
 
 ## 4. Write a beat
 
@@ -78,8 +81,8 @@ drum: `Z` kick, `X` snare, `G` closed hat, `J` open hat, `M` cymbal.
 Drums on one track ring over each other, so you could add hats on the
 same track. To keep things tidy, put the snare on its own track instead:
 
-3. Press `→` four times to move through the note, instrument, volume and
-   effect columns to track 2. Then press `↑` or `↓` to get to row `04`.
+3. Press `Tab` to move to track 2. Then press `↑` or `↓` to get to row
+   `04`.
 4. Set the step to 8 (`Ctrl+↑` four more times) and type `X` 8 times: a
    snare on beats 2 and 4.
 
@@ -87,7 +90,8 @@ Press `Enter` on row `00` to hear it loop.
 
 ## 5. Add a bass line
 
-1. Move to track 3, row `00`, and set the step back to 4.
+1. Press `Tab` to move to track 3, go to row `00`, and set the step
+   back to 4 (`Ctrl+↓` four times).
 2. Press `[` until `INST` says `03 sub bass`.
 3. Press `−` to drop an octave, then type a line, one note a beat. For
    example `Z Z V V B B N N` (C, F, G, A) or whatever sounds good to you.
@@ -97,7 +101,7 @@ note) and type two hex digits: `20` is half volume.
 
 ## 6. Add a melody with an effect
 
-1. Move to track 4 and choose `01 lead` with `[` or `]`. Press `+` to
+1. Press `Tab` to move to track 4 and choose `01 lead` with `[` or `]`. Press `+` to
    go back to octave 4.
 2. Set the step to 2 and type a short tune on the top row, an octave
    above the bass: start with `Q W E R`.
@@ -122,7 +126,8 @@ all.
 A song plays patterns in the order you list them on the **Song** screen
 (F4).
 
-1. Press `Ins` to add a second entry. It plays the same pattern, `00`.
+1. Press `I` (or `Ins`) to add a second entry. It plays the same
+   pattern, `00`.
 2. Press `+` on the new entry to change it to pattern `01`. trkr makes a
    new, empty pattern.
 3. Press **F1**. You're editing pattern `01` now. Copy your drums and
@@ -133,10 +138,6 @@ A song plays patterns in the order you list them on the **Song** screen
 
 On the Song screen, press `L` on an entry to start the loop there, and
 `T` to change the tempo. Press `Space` to play the whole song.
-
-Mac keyboards without an `Ins` key: the order list needs `Ins` for now,
-so plug in a full keyboard, or use a terminal that can send Insert
-(often `fn+Return`).
 
 ## 8. Save and export
 
@@ -154,9 +155,9 @@ the start of the session.
 ## Next
 
 - Shape your own sounds on the **Instruments** screen: `N` makes a new
-  instrument, and `←` and `→` on its type choose pulse, wave, noise, FM or
-  a WAV sample. `Z`, `X` and `C` play it low, middle and high while you
-  change it.
+  instrument, and `←` and `→` on its type choose pulse, wave, noise, FM, a
+  WAV sample or a kit. `Z`, `X` and `C` play it low, middle and high while
+  you change it.
 - Choose a theme or your keyboard layout on the **Config** screen.
 - Render a song without opening the editor: `trkr render my-song.json
   out.wav`.

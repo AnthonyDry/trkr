@@ -1,12 +1,13 @@
 // The Instruments screen: the slot list on the left; on the right the
-// instrument's type, name, sliders and envelope graph. Layout and colours
-// follow the Instruments mockup.
+// instrument's type, name, sliders and envelope graph. Tab moves between the
+// two. Layout and colours follow the Instruments mockup.
 
 import { loadSample, setInstrument, type Command } from '../../core/commands';
-import { createInstrument, firstFreeSlot, patternsUsing, SYNTH_KINDS, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
+import { createInstrument, createKitInstrument, firstFreeSlot, patternsUsing, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
+import { builtInKits, DRUM_COUNT, FIRST_DRUM_NOTE, PAD_LABELS, type KitDefinition } from '../../engine/kits/registry';
 import type { Instrument, Sample, Song } from '../../core/song';
 import { drawBox, type BoxRow } from '../box';
-import { instrumentKey, pianoOffset } from '../keymap';
+import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
@@ -38,10 +39,20 @@ const SLIDER_STEPS = 12;
 const MAX_NAME = 16;
 const PAGE = 16;
 
+export type InstrumentsArea = 'list' | 'edit';
+
+/** True for a name trkr gave the instrument itself, which follows its type or kit. */
+function isDefaultName(name: string, kits: readonly KitDefinition[]): boolean {
+  return (INSTRUMENT_KINDS as readonly string[]).includes(name) || kits.some((k) => name === `${k.name} kit`);
+}
+
 
 export class InstrumentsScreen {
-  /** The focused field: 'type', 'name', a control id, or 'env.<stage>' / 'mod.<stage>'. */
+  /** Where the keys go: the slot list or the edit box. */
+  area: InstrumentsArea = 'list';
+  /** The focused field in the edit box: 'type', 'name', 'kit', a control id, or 'env.<stage>' / 'mod.<stage>'. */
   focus = 'type';
+  private readonly kits = builtInKits();
   /** The step being edited when the wave table is focused. */
   tableStep = 0;
   /** The WAV path being typed, while asking for one. */
@@ -63,14 +74,14 @@ export class InstrumentsScreen {
 
   /** True while typed characters, Space and Escape belong to a text field. */
   get capturesText(): boolean {
-    return this.prompt !== null || this.focus === 'name';
+    return this.prompt !== null || (this.area === 'edit' && this.focus === 'name');
   }
 
   /** The fields ↑ and ↓ move through, top to bottom. */
   fields(): string[] {
     const inst = this.instrument;
     if (!inst) return ['type'];
-    if (inst.kind === 'kit') return ['type', 'name'];
+    if (inst.kind === 'kit') return ['type', 'name', 'kit'];
     const controls = controlsFor(inst).flat().filter((c): c is Control => c !== null).map((c) => c.id);
     const env = ENV_STAGES.map((s) => `env.${s}`);
     const mod = inst.kind === 'fm' ? ENV_STAGES.map((s) => `mod.${s}`) : [];
@@ -81,8 +92,9 @@ export class InstrumentsScreen {
     if (this.prompt !== null) return this.handlePrompt(key, act);
     const inst = this.instrument;
     const plain = !key.ctrl && !key.alt;
+    const editing = this.area === 'edit';
 
-    if (this.focus === 'name' && inst && plain) {
+    if (editing && this.focus === 'name' && inst && plain) {
       if (key.name === 'backspace' || key.name === 'delete') {
         this.rename(inst, inst.name.slice(0, -1), act);
         return true;
@@ -93,22 +105,33 @@ export class InstrumentsScreen {
       }
     }
 
+    if (key.name === 'tab' && plain) {
+      this.area = editing ? 'list' : 'edit';
+      act({ type: 'seal' });
+      return true;
+    }
     const slotStep = plain && key.text !== undefined ? instrumentKey(key.text) : null;
     if (slotStep) return this.selectSlot(this.slot + slotStep, act);
     if (plain && (key.name === 'pageup' || key.name === 'pagedown')) return this.selectSlot(this.slot + (key.name === 'pagedown' ? PAGE : -PAGE), act);
     if (plain && (key.name === 'up' || key.name === 'down') && !key.shift) {
+      const dir = key.name === 'down' ? 1 : -1;
+      if (!editing) return this.selectSlot(this.slot + dir, act);
       const fields = this.fields();
       const at = Math.max(0, fields.indexOf(this.focus));
-      const next = fields[Math.max(0, Math.min(fields.length - 1, at + (key.name === 'down' ? 1 : -1)))]!;
+      const next = fields[Math.max(0, Math.min(fields.length - 1, at + dir))]!;
       if (next !== this.focus) act({ type: 'seal' });
       this.focus = next;
       return true;
     }
     if (plain && (key.name === 'left' || key.name === 'right')) {
-      this.adjust(key.name === 'right' ? 1 : -1, key.shift, act);
+      if (editing) this.adjust(key.name === 'right' ? 1 : -1, key.shift, act);
       return true;
     }
     if (key.name === 'enter' && plain) {
+      if (!editing) {
+        this.area = 'edit';
+        return true;
+      }
       if (this.focus === 'sample' && inst?.kind === 'sample') {
         this.prompt = '';
         return true;
@@ -127,15 +150,20 @@ export class InstrumentsScreen {
     }
     if (!plain || key.text === undefined) return false;
 
-    if (this.focus === 'table' && inst?.kind === 'wave' && /^[0-9a-f]$/i.test(key.text)) {
+    if (editing && this.focus === 'table' && inst?.kind === 'wave' && /^[0-9a-f]$/i.test(key.text)) {
       const table = [...inst.table];
       table[this.tableStep] = parseInt(key.text, 16);
       act({ type: 'command', command: setInstrument(this.song, this.slot, { ...inst, table }, `${this.slot}:table`) });
       this.tableStep = (this.tableStep + 1) % WAVE_STEPS;
       return true;
     }
+    const offset = pianoOffset(key.text);
+    // On a kit, the bottom piano row plays its drums, as on the Kits screen.
+    if (inst?.kind === 'kit' && offset !== null && offset < DRUM_COUNT) {
+      act({ type: 'preview', slot: this.slot, note: FIRST_DRUM_NOTE + offset });
+      return true;
+    }
     // The first, third and fifth keys of the bottom piano row: Z X C on QWERTY.
-    const offset = key.text === undefined ? null : pianoOffset(key.text);
     const octaveShift = offset === null ? undefined : ({ 0: -1, 2: 0, 4: 1 } as Record<number, number>)[offset];
     if (octaveShift !== undefined) {
       this.preview(octaveShift, act);
@@ -180,12 +208,24 @@ export class InstrumentsScreen {
   private adjust(dir: -1 | 1, fine: boolean, act: (action: InstrumentsAction) => void): void {
     const inst = this.instrument;
     if (this.focus === 'type') {
-      // Kits are made on the Kits screen, so the picker steps through the synth kinds.
-      const kinds = SYNTH_KINDS as readonly string[];
+      const kinds = INSTRUMENT_KINDS as readonly string[];
       const at = inst ? kinds.indexOf(inst.kind) : -1;
-      const next = SYNTH_KINDS[at < 0 ? (dir > 0 ? 0 : kinds.length - 1) : (at + dir + kinds.length) % kinds.length]!;
-      const name = inst && !(INSTRUMENT_KINDS as readonly string[]).includes(inst.name) ? inst.name : next;
-      this.write(act, createInstrument(next, name, inst), `${this.slot}:type`);
+      const next = INSTRUMENT_KINDS[at < 0 ? (dir > 0 ? 0 : kinds.length - 1) : (at + dir + kinds.length) % kinds.length]!;
+      const keepName = inst && !isDefaultName(inst.name, this.kits) ? inst.name : null;
+      if (next === 'kit') {
+        // A new kit starts as the first built-in kit; KIT below picks another.
+        const kit = this.kits[0]!;
+        this.write(act, createKitInstrument(kit, keepName ?? `${kit.name} kit`), `${this.slot}:type`);
+      } else {
+        this.write(act, createInstrument(next, keepName ?? next, inst), `${this.slot}:type`);
+      }
+      return;
+    }
+    if (this.focus === 'kit' && inst?.kind === 'kit') {
+      const at = Math.max(0, this.kits.findIndex((k) => k.id === inst.kit.id));
+      const kit = this.kits[(at + dir + this.kits.length) % this.kits.length]!;
+      const name = isDefaultName(inst.name, this.kits) ? `${kit.name} kit` : inst.name;
+      this.write(act, createKitInstrument(kit, name), `${this.slot}:kit`);
       return;
     }
     if (!inst || inst.kind === 'kit') return;
@@ -272,7 +312,19 @@ export class InstrumentsScreen {
 
   hints(): [string, string][] {
     if (this.prompt !== null) return [['Enter', 'load'], ['Esc', 'cancel']];
-    return [['Tab', 'screens'], ['↑↓', 'select'], ['←→', 'adjust'], ['Shift+←→', 'fine'], ['Enter', 'audition']];
+    if (this.area === 'list') {
+      return [['Tab', 'edit'], ['↑↓', 'slot'], ['N', 'new'], ['Enter', 'edit'], [this.previewKeys(), 'audition']];
+    }
+    return [['Tab', 'list'], ['↑↓', 'setting'], ['←→', 'adjust'], ['Shift+←→', 'fine'], ['Enter', 'audition']];
+  }
+
+  private previewKeys(): string {
+    return this.instrument?.kind === 'kit' ? `${pianoKeyLabel(0)}–${pianoKeyLabel(11)}` : `${pianoKeyLabel(0)} ${pianoKeyLabel(2)} ${pianoKeyLabel(4)}`;
+  }
+
+  /** The focused field as drawn: nothing is lit while the list has the keys. */
+  private get lit(): string {
+    return this.area === 'edit' ? this.focus : '';
   }
 
   statusChip(): Segment {
@@ -298,7 +350,7 @@ export class InstrumentsScreen {
     const editWidth = Math.max(40, buf.width - LIST_WIDTH - 1);
     const title = inst ? `EDIT · ${hex2(this.slot)} ${inst.name}` : `EDIT · ${hex2(this.slot)}`;
     const list = this.listRows();
-    drawBox(buf, 0, top + 2, LIST_WIDTH, 'INSTRUMENTS', T.label, list);
+    drawBox(buf, 0, top + 2, LIST_WIDTH, 'INSTRUMENTS', this.area === 'list' ? T.accent : T.label, list);
     const edit = this.editRows(editWidth - 4, colour);
     while (edit.length < list.length) edit.push({ segs: [] });
     drawBox(buf, LIST_WIDTH + 1, top + 2, editWidth, title, T.bright, edit);
@@ -311,7 +363,7 @@ export class InstrumentsScreen {
     for (let slot = start; slot < start + LIST_ROWS; slot++) {
       const inst = song.instruments[slot];
       const on = slot === this.slot;
-      const bg = on ? T.chip : T.bg;
+      const bg = on ? (this.area === 'list' ? T.sel : T.chip) : T.bg;
       if (inst) {
         rows.push({
           bg,
@@ -329,7 +381,7 @@ export class InstrumentsScreen {
     rows.push({ segs: [] });
     rows.push({
       segs: [
-        ['[ ]', T.bright, T.bg, true],
+        ['↑↓', T.bright, T.bg, true],
         [' slot  ', T.label, T.bg],
         ['N', T.bright, T.bg, true],
         [' new  ', T.label, T.bg],
@@ -346,7 +398,7 @@ export class InstrumentsScreen {
     const add = (...segs: Segment[]) => rows.push({ segs });
     const label = (text: string, focused: boolean): Segment => [text, focused ? T.bright : T.label, T.bg, focused];
 
-    const typeRow: Segment[] = [label('TYPE   ', this.focus === 'type')];
+    const typeRow: Segment[] = [label('TYPE   ', this.lit === 'type')];
     INSTRUMENT_KINDS.forEach((kind, i) => {
       if (i) typeRow.push([' ', T.text, T.bg]);
       typeRow.push(inst?.kind === kind ? [` ${kind} `, T.bg, colour, true] : [` ${kind} `, T.label, T.chip]);
@@ -356,15 +408,32 @@ export class InstrumentsScreen {
 
     if (!inst) {
       add(['Empty slot.', T.bright, T.bg, true]);
-      add(['Pick a type with ←→, or press N for a pulse instrument.', T.label, T.bg]);
+      add([this.area === 'list' ? 'Press N for a pulse instrument, or Tab and pick a type with ←→.' : 'Pick a type with ←→, or press N for a pulse instrument.', T.label, T.bg]);
       return rows;
     }
 
-    const naming = this.focus === 'name';
+    const naming = this.lit === 'name';
     add(label('NAME   ', naming), [inst.name, T.bright, T.bg, true], ...(naming ? [[' ', T.bg, T.bright] as Segment] : []));
     add();
     if (inst.kind === 'kit') {
-      add(['Kit instruments are edited on the Kits screen, which arrives in phase 5.', T.label, T.bg]);
+      const kitRow: Segment[] = [label('KIT    ', this.lit === 'kit')];
+      this.kits.forEach((kit, i) => {
+        if (i) kitRow.push([' ', T.text, T.bg]);
+        const on = kit.id === inst.kit.id;
+        kitRow.push(on ? [` ${kit.name} `, T.bg, colour, true] : [` ${kit.name} `, T.label, T.chip]);
+      });
+      add(...kitRow);
+      add();
+      const drums = this.kits.find((k) => k.id === inst.kit.id)?.drums ?? [];
+      // The drums used most: kick, snare, closed and open hat.
+      const pads = [0, 2, 6, 10].flatMap((i): Segment[] => [
+        [` ${pianoKeyLabel(i)} `, T.bright, T.chip, true],
+        [` ${PAD_LABELS[i]!.padEnd(8)}`, drums[i] ? T.text : T.dim, T.bg],
+      ]);
+      add(['PADS     ', T.label, T.bg], ...pads);
+      add();
+      add([`${pianoKeyLabel(0)}–${pianoKeyLabel(11)} play all 12 drums, in any octave.`, T.label, T.bg]);
+      add(['Tune, mix and choke each drum on the Kits screen: F3.', T.label, T.bg]);
       return rows;
     }
 
@@ -405,7 +474,7 @@ export class InstrumentsScreen {
 
   private controlSegments(control: Control | null, inst: Instrument, colour: string): Segment[] {
     if (!control) return [[' '.repeat(28), T.text, T.bg]];
-    const focused = this.focus === control.id;
+    const focused = this.lit === control.id;
     const head: Segment = [control.label.padEnd(10), focused ? T.bright : T.label, T.bg, focused];
     if (control.id === 'sample') {
       const sample = inst.kind === 'sample' ? this.song.samples[inst.sample] : undefined;
@@ -431,7 +500,7 @@ export class InstrumentsScreen {
   private envelopeHeader(inst: Exclude<Instrument, { kind: 'kit' }>): Segment[] {
     const stages = (prefix: 'env' | 'mod', env: typeof inst.env, gap: string): Segment[] =>
       ENV_STAGES.flatMap((stage, i): Segment[] => {
-        const focused = this.focus === `${prefix}.${stage}`;
+        const focused = this.lit === `${prefix}.${stage}`;
         const value = hex2(envValue(env, stage));
         return [
           [`${i ? gap : ''}${stage[0]!.toUpperCase()} `, T.label, T.bg],

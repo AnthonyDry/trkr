@@ -1,9 +1,10 @@
 // The Kits screen: the built-in kits on the left; on the right each drum of
 // the kit with its key, note, sound shape, pitch, volume, pan and choke
-// group, and a pad grid. Layout and colours follow the Kits mockup.
+// group, and a pad grid. Tab moves between the two. Layout and colours
+// follow the Kits mockup.
 
 import { setInstrument, type Command } from '../../core/commands';
-import { createKitInstrument, MAX_CHOKE_GROUP, MAX_DRUM_PITCH } from '../../core/instruments';
+import { createKitInstrument, firstFreeSlot, MAX_CHOKE_GROUP, MAX_DRUM_PITCH } from '../../core/instruments';
 import { noteName } from '../../core/notes';
 import type { DrumTweak, Instrument, KitInstrument, Song } from '../../core/song';
 import { anyRenderedKit } from '../../engine/kits/bank';
@@ -39,7 +40,11 @@ const LIST_WIDTH = 30;
 /** The rate drum shapes are measured at when no rendering exists yet; the shape doesn't depend on it. */
 const SHAPE_RATE = 44100;
 
+export type KitsArea = 'kits' | 'drums';
+
 export class KitsScreen {
+  /** Where ↑ and ↓ go: the kit list or the drums. */
+  area: KitsArea = 'kits';
   /** The kit highlighted in the list, an index into builtInKits(). */
   kitCursor = 0;
   /** The drum row selected, 0–11. */
@@ -87,14 +92,22 @@ export class KitsScreen {
     this.sync();
     if (key.ctrl || key.alt) return false;
     switch (key.name) {
-      case 'up':
-      case 'down':
-        if (key.shift) return false;
-        this.drum = Math.max(0, Math.min(DRUM_COUNT - 1, this.drum + (key.name === 'down' ? 1 : -1)));
+      case 'tab':
+        this.area = this.area === 'kits' ? 'drums' : 'kits';
         act({ type: 'seal' });
         return true;
+      case 'up':
+      case 'down': {
+        if (key.shift) return false;
+        const dir = key.name === 'down' ? 1 : -1;
+        if (this.area === 'kits') this.moveKit(dir);
+        else this.drum = Math.max(0, Math.min(DRUM_COUNT - 1, this.drum + dir));
+        act({ type: 'seal' });
+        return true;
+      }
       case 'left':
       case 'right': {
+        if (this.area === 'kits') return true;
         const dir = key.name === 'right' ? 1 : -1;
         if (key.shift) {
           const at = KIT_COLUMNS.indexOf(this.column);
@@ -107,7 +120,7 @@ export class KitsScreen {
       }
       case 'pageup':
       case 'pagedown':
-        this.kitCursor = Math.max(0, Math.min(this.kits.length - 1, this.kitCursor + (key.name === 'pagedown' ? 1 : -1)));
+        this.moveKit(key.name === 'pagedown' ? 1 : -1);
         return true;
       case 'enter':
         this.useKit(act);
@@ -129,18 +142,43 @@ export class KitsScreen {
     return true;
   }
 
+  private moveKit(dir: number): void {
+    this.kitCursor = Math.max(0, Math.min(this.kits.length - 1, this.kitCursor + dir));
+  }
+
+  /**
+   * Enter: the highlighted kit for the current instrument if it is empty or
+   * a kit, otherwise in the next free slot, so a synth is never replaced.
+   * Then the drums get the keys.
+   */
   private useKit(act: (action: KitsAction) => void): void {
     const kit = this.kit;
     const inst = this.instrument;
     if (this.editing) {
-      act({ type: 'message', text: `Instrument ${hex2(this.slot)} already uses ${kit.name}` });
+      this.area = 'drums';
       return;
+    }
+    let slot = this.slot;
+    if (inst && inst.kind !== 'kit') {
+      const free = firstFreeSlot(this.song, this.slot + 1);
+      if (free === null) {
+        act({ type: 'message', text: 'All 256 instrument slots are in use', error: true });
+        return;
+      }
+      slot = free;
     }
     // A name the user chose survives; a kit's default name follows the kit.
     const defaultName = inst?.kind !== 'kit' || this.kits.some((k) => inst.name === `${k.name} kit`);
     const name = defaultName ? `${kit.name} kit` : inst.name;
-    act({ type: 'command', command: setInstrument(this.song, this.slot, createKitInstrument(kit, name)) });
-    act({ type: 'message', text: `Instrument ${hex2(this.slot)} now plays the ${kit.name} kit` });
+    act({ type: 'command', command: setInstrument(this.song, slot, createKitInstrument(kit, name)) });
+    if (slot !== this.slot) {
+      act({ type: 'message', text: `${kit.name} kit added as instrument ${hex2(slot)}; ${hex2(this.slot)} ${inst!.name} is kept` });
+      this.pattern.instrument = slot;
+      this.syncedSlot = slot;
+    } else {
+      act({ type: 'message', text: `Instrument ${hex2(slot)} now plays the ${kit.name} kit` });
+    }
+    this.area = 'drums';
   }
 
   private nextKitInstrument(dir: 1 | -1, act: (action: KitsAction) => void): void {
@@ -181,7 +219,9 @@ export class KitsScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [string, string][] {
-    return [['Tab', 'screens'], ['↑↓', 'slot'], ['←→', 'adjust'], [`${pianoKeyLabel(0)}–${pianoKeyLabel(11)}`, 'audition'], ['Enter', 'use kit']];
+    const pads = `${pianoKeyLabel(0)}–${pianoKeyLabel(11)}`;
+    if (this.area === 'kits') return [['Tab', 'drums'], ['↑↓', 'kit'], ['Enter', 'use kit'], [pads, 'audition'], ['?', 'help']];
+    return [['Tab', 'kits'], ['↑↓', 'drum'], ['←→', 'adjust'], [pads, 'audition'], ['Enter', 'use kit']];
   }
 
   statusChip(): Segment {
@@ -199,20 +239,20 @@ export class KitsScreen {
       info.put(` ${inst.name}`, T.bright, T.bg, true).put('  ·  kit  ·  uses ', T.label).put(uses?.name ?? `${inst.kit.id} v${inst.kit.version}`, T.bright, T.bg, true);
       if (!this.editing) info.put(`  ·  Enter switches to ${kit.name}`, T.label);
     } else if (inst) {
-      info.put(` ${inst.name}`, T.bright, T.bg, true).put(`  ·  ${inst.kind}  ·  Enter makes it a kit`, T.label);
+      info.put(` ${inst.name}`, T.bright, T.bg, true).put(`  ·  ${inst.kind}  ·  Enter adds ${kit.name} as a new instrument`, T.label);
     } else {
       info.put(' empty  ·  Enter puts a kit here', T.label);
     }
     info.right([[' BUILT-IN ', T.label, T.chip, true]]);
 
-    drawBox(buf, 0, top + 2, LIST_WIDTH, 'BUILT-IN KITS', T.label, this.listRows());
+    drawBox(buf, 0, top + 2, LIST_WIDTH, 'BUILT-IN KITS', this.area === 'kits' ? T.accent : T.label, this.listRows());
     drawBox(buf, LIST_WIDTH + 1, top + 2, Math.max(40, buf.width - LIST_WIDTH - 1), `KIT · ${kit.name}`, T.bright, this.drumRows());
   }
 
   private listRows(): BoxRow[] {
     const rows: BoxRow[] = this.kits.map((kit, i) => {
       const on = i === this.kitCursor;
-      const bg = on ? T.chip : T.bg;
+      const bg = on ? (this.area === 'kits' ? T.sel : T.chip) : T.bg;
       const count = kit.drums.filter(Boolean).length;
       return {
         bg,
@@ -251,7 +291,7 @@ export class KitsScreen {
       const colour = T.drums[ROLE_CATEGORY[i]!];
       segs.push([DRUM_ROLES[i]!.padEnd(13), on ? T.bright : T.text, bg], [shapeText(rendered?.kit.drums[i] ?? null, rendered?.rate ?? SHAPE_RATE).padEnd(11), colour, bg], ['  ', T.text, bg]);
       const cell = (column: KitColumn, text: string, width: number, fg: string, bold = false) => {
-        const focused = on && this.column === column;
+        const focused = on && this.area === 'drums' && this.column === column;
         if (text.length < width) segs.push([' '.repeat(width - text.length), T.text, bg]);
         segs.push(focused ? [text, T.bg, T.bright, true] : [text, fg, bg, bold]);
       };

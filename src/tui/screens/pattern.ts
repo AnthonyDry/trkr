@@ -93,6 +93,13 @@ export class PatternScreen {
       if (key.name === 'right') this.track = Math.min(TRACK_COUNT - 1, this.track + 1);
       return true;
     }
+    if (key.name === 'tab' && !key.ctrl && !key.alt) {
+      // Track to track, wrapping, as in FastTracker 2.
+      this.track = (this.track + (key.shift ? TRACK_COUNT - 1 : 1)) % TRACK_COUNT;
+      this.field = 'note';
+      this.anchor = null;
+      return true;
+    }
     if (key.alt && !key.ctrl && (key.name === 'up' || key.name === 'down')) {
       this.transpose(key.name === 'up' ? 1 : -1, act);
       return true;
@@ -293,7 +300,7 @@ export class PatternScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [key: string, label: string][] {
-    return [['Space', 'play'], ['Enter', 'play here'], ['Tab', 'screens'], ['Ctrl+S', 'save'], ['?', 'help']];
+    return [['Space', 'play'], ['Enter', 'play here'], ['Tab', 'track'], ['Ctrl+N', 'screen'], ['?', 'help']];
   }
 
   /** The chip at the right of the status bar. */

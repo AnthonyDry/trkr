@@ -38,6 +38,7 @@ describe('help overlay', () => {
     const { app } = harness();
     app.screen = 1;
     app.pattern.instrument = 1; // the Instruments screen shows the current instrument
+    app.instruments.area = 'edit';
     app.instruments.focus = 'name';
     const name = app.song.instruments[1]!.name;
     type(app, '?');

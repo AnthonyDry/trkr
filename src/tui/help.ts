@@ -14,7 +14,9 @@ type Section = { title: string; keys: [string, string][] };
 const GLOBAL: Section = {
   title: 'EVERYWHERE',
   keys: [
-    ['F1–F5 Tab', 'switch screen'],
+    ['F1–F5', 'go to a screen'],
+    ['Ctrl+N / P', 'next / previous screen'],
+    ['Tab', 'next area or track'],
     ['Space', 'play / stop'],
     ['Esc', 'stop'],
     ['Ctrl+S', 'save'],
@@ -46,6 +48,7 @@ function screenSection(screen: HelpScreen): Section {
         title: 'PATTERN',
         keys: [
           [piano, 'notes'],
+          ['Tab Shift+Tab', 'next / prev track'],
           [noteOffLabel(), 'note off'],
           ['+ − or * /', 'octave'],
           ['[ ] or < >', 'instrument'],
@@ -62,11 +65,12 @@ function screenSection(screen: HelpScreen): Section {
       return {
         title: 'INSTRUMENTS',
         keys: [
-          ['↑↓', 'setting'],
+          ['Tab', 'list / edit box'],
+          ['↑↓', 'slot, or setting'],
           ['←→ Shift', 'adjust, fine'],
-          ['PgUp PgDn [ ]', 'slot'],
+          ['PgUp PgDn', '16 slots'],
           [`${pianoKeyLabel(0)} ${pianoKeyLabel(2)} ${pianoKeyLabel(4)}`, 'audition low, mid, high'],
-          ['Enter', 'audition or load'],
+          ['Enter', 'edit, audition'],
           ['N', 'new instrument'],
           ['Ctrl+D', 'duplicate'],
           ['Del', 'delete'],
@@ -76,12 +80,13 @@ function screenSection(screen: HelpScreen): Section {
       return {
         title: 'KITS',
         keys: [
-          ['↑↓', 'drum'],
-          ['←→', 'adjust'],
-          ['PgUp PgDn', 'kit'],
+          ['Tab', 'kits / drums'],
+          ['↑↓', 'kit, or drum'],
+          ['←→ Shift', 'adjust, column'],
           ['[ ] or < >', 'kit instrument'],
           [`${pianoKeyLabel(0)}–${pianoKeyLabel(11)}`, 'audition'],
           ['Enter', 'use kit'],
+          ['', 'a synth is kept'],
         ],
       };
     case 'Song':
@@ -90,7 +95,7 @@ function screenSection(screen: HelpScreen): Section {
         keys: [
           ['↑↓ PgUp PgDn', 'order'],
           ['+ −', 'pattern'],
-          ['Ins / Del', 'add / remove'],
+          ['I Ins / Del', 'add / remove'],
           ['L', 'loop here'],
           ['Enter', 'play from here'],
           ['N R', 'pattern name, rows'],
@@ -102,6 +107,7 @@ function screenSection(screen: HelpScreen): Section {
       return {
         title: 'CONFIG',
         keys: [
+          ['Tab', 'next box'],
           ['↑↓', 'setting'],
           ['←→', 'change'],
           ['Enter', 'apply or edit'],

@@ -10,7 +10,7 @@ const SHIFT_RIGHT = '\x1b[1;2C';
 const CUT = '\x18';
 const COPY = '\x03';
 const PASTE = '\x16';
-const toTrack = (n: number) => KEYS.right.repeat(4 * n);
+const TAB = '\t';
 
 describe('the first-song tutorial', () => {
   it('works as written', async () => {
@@ -28,15 +28,14 @@ describe('the first-song tutorial', () => {
     type(app, KEYS.up.repeat(3) + SHIFT_DOWN.repeat(2) + CUT);
     expect(notes(0, 0).slice(0, 3)).toEqual([null, null, null]);
 
-    // 3. Make an 808 kit in slot 04.
-    type(app, F[2] + ']]]');
+    // 3. Make an 808 kit in slot 04, on the Instruments screen.
+    type(app, F[2] + KEYS.down.repeat(3));
     expect(app.pattern.instrument).toBe(4);
     expect(app.song.instruments[4]).toBeNull();
-    type(app, F[3]);
-    for (let i = 0; i < 10 && app.kits.kit.name !== '808'; i++) type(app, KEYS.pageDown);
-    expect(app.kits.kit.name).toBe('808');
-    type(app, KEYS.enter);
-    expect(app.song.instruments[4]!.kind).toBe('kit');
+    type(app, TAB + KEYS.left);
+    expect(app.song.instruments[4]).toMatchObject({ kind: 'kit', kit: { id: '808' } });
+    type(app, KEYS.down.repeat(2));
+    expect(app.instruments.focus).toBe('kit');
 
     // 4. A kick on every beat, a snare on 2 and 4.
     type(app, F[1]);
@@ -47,7 +46,7 @@ describe('the first-song tutorial', () => {
     type(app, 'z'.repeat(16));
     expect(notes(0, 0).flatMap((n, r) => (n === null ? [] : [r]))).toEqual(Array.from({ length: 16 }, (_, i) => i * 4));
     expect(pat(0)[0]![0]!.inst).toBe(4);
-    type(app, toTrack(1));
+    type(app, TAB);
     app.pattern.row = 4;
     type(app, CTRL_UP.repeat(4));
     expect(app.pattern.step).toBe(8);
@@ -55,7 +54,7 @@ describe('the first-song tutorial', () => {
     expect(notes(0, 1).flatMap((n, r) => (n === null ? [] : [r]))).toEqual([4, 12, 20, 28, 36, 44, 52, 60]);
 
     // 5. Bass on track 3, one note quieter.
-    type(app, toTrack(1));
+    type(app, TAB);
     app.pattern.row = 0;
     type(app, '\x1b[1;5B'.repeat(4));
     expect(app.pattern.step).toBe(4);
@@ -68,9 +67,9 @@ describe('the first-song tutorial', () => {
     expect(pat(0)[4]![2]!.vol).toBe(0x20);
 
     // 6. A melody with an arpeggio on track 4.
-    app.pattern.track = 2;
     app.pattern.field = 'note';
-    type(app, toTrack(1));
+    type(app, TAB);
+    expect(app.pattern.track).toBe(3);
     app.pattern.row = 0;
     for (let i = 0; i < 10 && app.pattern.instrument !== 1; i++) type(app, ']');
     type(app, '+' + '\x1b[1;5B'.repeat(2) + 'qwer');
@@ -82,7 +81,7 @@ describe('the first-song tutorial', () => {
     expect(screenText(app).join('\n')).toContain('047 arpeggio');
 
     // 7. A second pattern in the order list, with the drums and bass copied over.
-    type(app, F[4] + KEYS.insert + '+');
+    type(app, F[4] + 'i+');
     expect(app.song.order).toEqual([0, 1]);
     type(app, KEYS.up + F[1]);
     expect(app.pattern.order).toBe(0);

@@ -26,7 +26,7 @@ function envelopeFromValues(a: number, d: number, s: number, r: number) {
 // - The mockup's envelope graph is a hand-drawn curve; ours is drawn from the
 //   envelope's real values (rows 14–20, the graph and its A/D/S/R axis).
 // - The mockup gives C two jobs (copy, and a preview note); copying moved to
-//   Ctrl+D, and the list footer shows how to change slot instead (row 22).
+//   Ctrl+D, and the list footer shows ↑↓ to change slot instead (row 22).
 const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 14 && y <= 20 && x >= 33 && x < 90) || (y === 22 && x < 30);
 
 interface Fixture {
@@ -99,12 +99,19 @@ function mockupApp(): App {
   return app;
 }
 
-/** Cells that differ, as readable strings, skipping cells `allowed` says may differ. */
+/**
+ * The key hints at the left of the bottom row. The mockups' hints predate
+ * the key scheme (Tab moves between areas, Ctrl+N/P and F1–F5 switch
+ * screens, ? opens help), so they are checked on their own, below.
+ */
+const HINT_COLUMNS = 76;
+
+/** Cells that differ, as readable strings, skipping the hints and cells `allowed` says may differ. */
 function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y: number) => boolean = () => false): string[] {
   const out: string[] = [];
   expected.rows.forEach((row, y) =>
     row.forEach(([ch, fg, bg, bold], x) => {
-      if (allowed(x, y)) return;
+      if (allowed(x, y) || (y === expected.rows.length - 1 && x < HINT_COLUMNS)) return;
       const got = buf.get(x, y);
       // A space shows only its background, so its foreground and weight don't matter.
       const blank = ch === ' ' && got.ch === ' ';
@@ -116,9 +123,6 @@ function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y:
   return out;
 }
 
-// The mockups' hint bar shows "F1 help", but the design's key map uses F1–F5
-// to switch screens, so help is on ? and the hint says "? help".
-const HINT_SWAP = (x: number, y: number) => y === 33 && x >= 63 && x < 78;
 
 describe('pattern screen against the mockups', () => {
   it('matches the Editing mockup, with a selection', () => {
@@ -127,8 +131,7 @@ describe('pattern screen against the mockups', () => {
     app.pattern.anchor = { row: 0x08, track: 1 };
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
-    expect(differences(buf, expected, HINT_SWAP)).toEqual([]);
-    expect(buf.lines()[33]!.slice(63, 78)).toBe(' ?  help       ');
+    expect(differences(buf, expected)).toEqual([]);
   });
 
   it('matches the Playing mockup, following the playhead with track 2 muted', () => {
@@ -141,7 +144,7 @@ describe('pattern screen against the mockups', () => {
     app.scope = [...'▂▅▇█▇▅▂   ▃▆█▆▃   ▂▅ '].map((c) => ('▁▂▃▄▅▆▇█'.indexOf(c) + 1) / 8);
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
-    expect(differences(buf, expected, HINT_SWAP)).toEqual([]);
+    expect(differences(buf, expected)).toEqual([]);
   });
 });
 
@@ -156,6 +159,7 @@ describe('instruments screen against the mockup', () => {
     app.song.patterns[1] = structuredClone(app.song.patterns[5]!);
     app.song.patterns[2] = structuredClone(app.song.patterns[5]!);
     app.screen = 1;
+    app.instruments.area = 'edit';
     app.instruments.focus = 'sweep';
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
@@ -175,6 +179,7 @@ describe('kits screen against the mockup', () => {
     kit.tweaks[5] = tweak(5, 4);
     app.pattern.instrument = 8;
     app.screen = 2;
+    app.kits.area = 'drums';
     app.kits.drum = 2;
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
@@ -256,7 +261,10 @@ describe('song screen against the mockup', () => {
 //   the mockup's 3:12.
 // - The tab bar counts 0C order entries; the mockup copies "12" from the
 //   other mockups, whose songs are longer.
-const SONG_DIFFERENCES = (x: number, y: number) => (y === 2 && x >= 47 && x <= 50) || (y === 0 && x >= 81 && x <= 90);
+// - I adds an entry, as well as Ins, which most Mac keyboards lack, so the
+//   hint under the order list says "I add" (row 19).
+const SONG_DIFFERENCES = (x: number, y: number) =>
+  (y === 2 && x >= 47 && x <= 50) || (y === 0 && x >= 81 && x <= 90) || (y === 19 && x >= 2 && x < 12);
 
 describe('config screen against the mockup', () => {
   it('matches the Config mockup, with the theme setting focused', () => {
@@ -280,3 +288,34 @@ describe('config screen against the mockup', () => {
 
 // The Config screen matches its mockup exactly.
 const CONFIG_DIFFERENCES = () => false;
+
+describe('hint bars', () => {
+  // Every screen starts with the key that moves between its areas, then its
+  // own keys; the mockups' "Tab screens" and "F1 help" are gone.
+  it.each([
+    [0, ' Space  play   Enter  play here   Tab  track   Ctrl+N  screen   ?  help '],
+    [1, ' Tab  edit   ↑↓  slot   N  new   Enter  edit   Z X C  audition '],
+    [2, ' Tab  drums   ↑↓  kit   Enter  use kit   Z–M  audition   ?  help '],
+    [3, ' ↑↓  order   +/−  pattern   I  add   Space  play   ?  help '],
+    [4, ' Tab  box   ↑↓  setting   ←→  change   Enter  apply   Esc  back '],
+  ])('screen %i', (screen, hints) => {
+    const app = mockupApp();
+    app.screen = screen;
+    const buf = newFrame(92, 34);
+    app.draw(buf);
+    expect(buf.lines()[33]!.startsWith(hints)).toBe(true);
+  });
+
+  it('follow the area that has the keys', () => {
+    const app = mockupApp();
+    app.screen = 1;
+    app.instruments.area = 'edit';
+    const buf = newFrame(92, 34);
+    app.draw(buf);
+    expect(buf.lines()[33]!.startsWith(' Tab  list   ↑↓  setting   ←→  adjust   Shift+←→  fine ')).toBe(true);
+    app.screen = 2;
+    app.kits.area = 'drums';
+    app.draw(buf);
+    expect(buf.lines()[33]!.startsWith(' Tab  kits   ↑↓  drum   ←→  adjust ')).toBe(true);
+  });
+});

@@ -39,6 +39,7 @@ function setup(files: Record<string, Buffer> = {}) {
     home: '/home/me',
   });
   app.screen = 1;
+  app.instruments.area = 'edit'; // most tests here are about the edit box; the list has its own tests
   return { app, player };
 }
 
@@ -108,8 +109,12 @@ describe('making instruments', () => {
     expect(inst(app)?.kind).toBe('pulse');
     type(app, RIGHT);
     expect(inst(app)).toMatchObject({ kind: 'wave', name: 'wave' }); // a default name follows the kind
-    type(app, LEFT + LEFT);
-    expect(inst(app)?.kind).toBe('sample'); // wraps, and skips kit
+    type(app, LEFT);
+    expect(inst(app)?.kind).toBe('pulse');
+    type(app, LEFT);
+    expect(inst(app)).toMatchObject({ kind: 'kit', name: '808 kit', kit: { id: '808' } }); // wraps to kit
+    type(app, LEFT);
+    expect(inst(app)).toMatchObject({ kind: 'sample', name: 'sample' }); // a kit's default name follows too
 
     app.pattern.instrument = 3; // "sub bass" keeps its name
     type(app, RIGHT);
@@ -262,7 +267,7 @@ describe('sample instruments', () => {
 
   it('loads a WAV typed at the SAMPLE field, names the instrument after it, and plays it', async () => {
     const { app, player } = setup({ '/home/me/drums/kick 1.wav': wav });
-    type(app, LEFT); // lead becomes a sample instrument
+    type(app, LEFT + LEFT); // pulse → kit → sample
     app.song.instruments[1]!.name = 'sample';
     type(app, 'x');
     expect(lines(app).lines()[25]).toContain('No sample yet');
@@ -284,7 +289,7 @@ describe('sample instruments', () => {
 
   it('turns the loop on over the whole sample, and off again', async () => {
     const { app } = setup({ '/k.wav': wav });
-    type(app, LEFT);
+    type(app, LEFT + LEFT); // pulse → kit → sample
     focusOn(app, 'loop');
     type(app, RIGHT);
     expect(lines(app).lines()[25]).toContain('Load a sample first');
@@ -300,7 +305,7 @@ describe('sample instruments', () => {
 
   it('cancels the prompt with Escape, and says why a file would not load', async () => {
     const { app } = setup({ '/bad.wav': Buffer.from('not audio at all') });
-    type(app, LEFT);
+    type(app, LEFT + LEFT); // pulse → kit → sample
     focusOn(app, 'sample');
     type(app, '\rabc\x1b');
     expect(app.instruments.prompt).toBeNull();
@@ -331,12 +336,12 @@ describe('screen details', () => {
     expect(text[25]).toContain(' 01 lead ');
   });
 
-  it('says a kit is edited elsewhere, and an empty slot how to fill it', () => {
+  it('points a kit to the Kits screen for its drums, and an empty slot how to fill it', () => {
     const { app } = setup();
     app.song.instruments[7] = { kind: 'kit', name: '808', kit: { id: '808', version: 1 }, tweaks: new Array(12).fill(null) };
     app.pattern.instrument = 7;
-    expect(lines(app).lines().join('\n')).toContain('edited on the Kits screen');
-    expect(app.instruments.fields()).toEqual(['type', 'name']);
+    expect(lines(app).lines().join('\n')).toContain('each drum on the Kits screen: F3');
+    expect(app.instruments.fields()).toEqual(['type', 'name', 'kit']);
     app.pattern.instrument = 9;
     expect(lines(app).lines().join('\n')).toContain('press N for a pulse');
   });

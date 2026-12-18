@@ -47,11 +47,17 @@ Settings are kept in `~/.config/trkr/config.json`, or under
 Press `?` on any screen to see its keys. The
 [tutorial](docs/first-song.md) shows them in use.
 
+Every screen works the same way: `Tab` moves between its areas (on the
+Pattern screen, between tracks), `↑` and `↓` move inside the area, `←`
+and `→` change what's selected, and `Enter` acts on it.
+
 ### Everywhere
 
 | Key | Does |
 | --- | --- |
-| F1–F5, Tab, Shift+Tab | switch screen: Pattern, Instr, Kits, Song, Config |
+| F1–F5 | go to a screen: Pattern, Instr, Kits, Song, Config |
+| Ctrl+N / Ctrl+P | next / previous screen (handy where F-keys need fn) |
+| Tab / Shift+Tab | next / previous area of the screen |
 | Space | play the song from the current pattern, or stop |
 | Esc | stop |
 | Ctrl+S / Ctrl+O | save / open |
@@ -78,6 +84,7 @@ pick yours on the Config screen.
 | [ ] (or < >) | previous / next instrument |
 | Ctrl+↑ / Ctrl+↓ | edit step: rows to move after each note |
 | arrows, PgUp, PgDn, Home, End | move |
+| Tab / Shift+Tab | next / previous track |
 | Shift+arrows | select a block |
 | Ctrl+C / Ctrl+X / Ctrl+V | copy / cut / paste the block (or the cell) |
 | Alt+↑ / Alt+↓ | transpose the block a semitone |
@@ -90,10 +97,10 @@ pick yours on the Config screen.
 
 | Screen | Keys |
 | --- | --- |
-| Instr | ↑↓ setting, ←→ adjust (Shift for fine), PgUp/PgDn or [ ] slot, Z X C audition low/mid/high, N new, Ctrl+D duplicate, Del delete |
-| Kits | ↑↓ drum, ←→ adjust pitch, volume, pan and choke, PgUp/PgDn kit, Z–M audition, Enter use kit |
-| Song | ↑↓ order, + − pattern, Ins/Del add/remove, L loop, Enter play here, N name, R rows, T tempo, B rows a beat, S song name |
-| Config | ↑↓ setting, ←→ change, Enter apply or edit, Esc back |
+| Instr | Tab: slot list or edit box. In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In the edit box ↑↓ setting, ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
+| Kits | Tab: kit list or drums. In the list ↑↓ kit; in the drums ↑↓ drum, ←→ adjust, Shift+←→ pitch, volume, pan or choke. Z–M audition, Enter use kit (a synth in the slot is kept: the kit goes in the next free slot) |
+| Song | ↑↓ order, + − pattern, I or Ins add, Del remove, L loop, Enter play here, N name, R rows, T tempo, B rows a beat, S song name |
+| Config | Tab next box, ↑↓ setting, ←→ change, Enter apply or edit, Esc back |
 
 ## Effects
 

@@ -46,7 +46,8 @@ describe('done when: a full song can be written, saved, reopened and exported, a
     const { app, files } = harness({ path: null });
     type(app, '\x1b[13~'); // F3: Kits
     app.pattern.instrument = 8;
-    type(app, KEYS.enter); // slot 08 plays the 808
+    type(app, KEYS.enter); // 08 is a synth, so the 808 goes into the first free slot after it
+    expect(app.pattern.instrument).toBe(9);
     type(app, '\x1b[14~'); // F4: Song
     type(app, 't' + KEYS.clearLine + '140' + KEYS.enter);
     type(app, 'r' + KEYS.clearLine + '16' + KEYS.enter);
@@ -56,7 +57,7 @@ describe('done when: a full song can be written, saved, reopened and exported, a
     type(app, '\x1bOP'); // F1: Pattern, on track 1
     type(app, 'zcbn'); // C E G A on the lead, one row apart
     type(app, '\x1b[C'.repeat(5)); // to track 2's note column
-    app.pattern.instrument = 8;
+    app.pattern.instrument = 9;
     for (const drum of 'zgxgzgxg') type(app, drum); // kick, hat, snare, hat …
 
     type(app, '\x1b[14~'); // Song: a second entry with a new pattern
@@ -73,7 +74,8 @@ describe('done when: a full song can be written, saved, reopened and exported, a
     const written = structuredClone(app.song);
     expect(written).toMatchObject({ name: 'first song', bpm: 140, order: [0, 1], loop: [0, 1] });
     expect(written.patterns.map((p) => [p.name, p.length])).toEqual([['verse', 16], ['chorus', 16]]);
-    expect(written.instruments[8]).toMatchObject({ kind: 'kit', kit: { id: '808' } });
+    expect(written.instruments[9]).toMatchObject({ kind: 'kit', kit: { id: '808' } });
+    expect(written.instruments[8]).toMatchObject({ kind: 'pulse', name: 'blip kick' });
 
     // --- Save under a new name.
     type(app, KEYS.save);

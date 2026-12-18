@@ -28,7 +28,7 @@ const NAME_LENGTH = 16;
 const BLOCKS = '▁▂▃▄▅▆▇█';
 /** Key hints under the order list; short terminals get the first 2 lines only. */
 const HINTS: [string, string, string, string][] = [
-  ['Ins', ' add   ', 'Del', ' remove'],
+  ['I', ' add     ', 'Del', ' remove'],
   ['L', ' loop   ', '+/−', ' pattern'],
   ['N', ' name   ', 'R', ' rows'],
   ['T', ' tempo  ', 'B', ' rows/beat'],
@@ -71,6 +71,7 @@ export class SongScreen {
         this.moveTo(key.name === 'end' ? this.song.order.length - 1 : 0);
         return true;
       case 'insert':
+      case 'i': // for keyboards without Insert, like most Mac ones
         this.insert(act);
         return true;
       case 'delete':
@@ -211,7 +212,7 @@ export class SongScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [string, string][] {
-    return [['Tab', 'screens'], ['↑↓', 'order'], ['+/−', 'pattern'], ['Ins', 'add'], ['Space', 'play']];
+    return [['↑↓', 'order'], ['+/−', 'pattern'], ['I', 'add'], ['Space', 'play'], ['?', 'help']];
   }
 
   statusChip(): Segment {

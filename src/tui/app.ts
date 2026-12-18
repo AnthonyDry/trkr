@@ -184,8 +184,9 @@ export class App implements ConfigHost {
       this.screen = Number(fn[1]) - 1;
       return;
     }
-    if (key.name === 'tab' && !key.ctrl && !key.alt) {
-      this.screen = (this.screen + (key.shift ? SCREENS.length - 1 : 1)) % SCREENS.length;
+    // Ctrl+N and Ctrl+P switch screens; Tab moves between the areas of a screen.
+    if (key.ctrl && !key.alt && (key.name === 'n' || key.name === 'p')) {
+      this.screen = (this.screen + (key.name === 'p' ? SCREENS.length - 1 : 1)) % SCREENS.length;
       return;
     }
     if (key.name === 'space' && !key.ctrl && !key.alt) {

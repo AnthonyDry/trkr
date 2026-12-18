@@ -272,6 +272,13 @@ export class ConfigScreen {
     const at = Math.max(0, all.findIndex((s) => s.id === this.focus));
     const setting = all[at]!;
     switch (key.name) {
+      case 'tab': {
+        // Box to box: the first setting of the next (or previous) box.
+        const box = this.boxes.findIndex((b) => b.settings.includes(setting));
+        const next = this.boxes[(box + (key.shift ? this.boxes.length - 1 : 1)) % this.boxes.length]!;
+        this.focus = next.settings[0]!.id;
+        return true;
+      }
       case 'up':
       case 'down':
         this.focus = all[Math.max(0, Math.min(all.length - 1, at + (key.name === 'down' ? 1 : -1)))]!.id;
@@ -290,7 +297,7 @@ export class ConfigScreen {
   }
 
   hints(): [string, string][] {
-    return [['Tab', 'screens'], ['↑↓', 'setting'], ['←→', 'change'], ['Enter', 'apply'], ['Esc', 'back']];
+    return [['Tab', 'box'], ['↑↓', 'setting'], ['←→', 'change'], ['Enter', 'apply'], ['Esc', 'back']];
   }
 
   statusChip(): Segment | null {

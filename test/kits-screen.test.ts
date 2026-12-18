@@ -29,6 +29,7 @@ function setup() {
   const player = new FakePlayer();
   const app = new App({ song: createStarterSong(), path: '/songs/s.json', player, writeFile: async () => {} });
   app.screen = 2;
+  app.kits.area = 'drums'; // most tests here are about the drums; the kit list has its own tests
   return { app, player };
 }
 
@@ -60,19 +61,34 @@ describe('using a kit', () => {
     expect(kitAt(app)).toEqual(createKitInstrument({ id: '808', version: 1 }, '808 kit'));
     expect(player.edits.at(-1)).toMatchObject({ kind: 'setInstrument', slot: 9 });
     expect(screenText(app)).toContain('Instrument 09 now plays the 808 kit');
-    type(app, '\r');
-    expect(screenText(app)).toContain('Instrument 09 already uses 808');
+    app.kits.area = 'kits';
+    type(app, '\r'); // the kit it already uses: Enter moves to the drums
+    expect(app.kits.area).toBe('drums');
+    expect(app.song.instruments[9]).toEqual(createKitInstrument({ id: '808', version: 1 }, '808 kit'));
   });
 
-  it('turns a synth into a kit, and is undone in one step', () => {
-    const { app } = setup();
+  it('never replaces a synth: the kit goes into the next free slot, and is undone in one step', () => {
+    const { app, player } = setup();
     app.pattern.instrument = 1;
-    const before = app.song.instruments[1];
-    expect(screenText(app)).toContain('pulse  ·  Enter makes it a kit');
+    const before = structuredClone(app.song.instruments);
+    expect(screenText(app)).toContain('pulse  ·  Enter adds 808 as a new instrument');
     type(app, PGDN.repeat(3) + '\r');
+    expect(app.song.instruments[1]).toEqual(before[1]);
+    expect(app.pattern.instrument).toBe(4); // 02 and 03 are taken
     expect(kitAt(app)).toMatchObject({ kind: 'kit', name: 'Chip kit', kit: { id: 'chip', version: 1 } });
+    expect(player.edits.at(-1)).toMatchObject({ kind: 'setInstrument', slot: 4 });
+    expect(screenText(app)).toContain('Chip kit added as instrument 04; 01 lead is kept');
     type(app, UNDO);
-    expect(app.song.instruments[1]).toEqual(before);
+    expect(app.song.instruments).toEqual(before);
+  });
+
+  it('says so when every slot is taken', () => {
+    const { app } = setup();
+    for (let i = 0; i < app.song.instruments.length; i++) app.song.instruments[i] ??= structuredClone(app.song.instruments[1]!);
+    app.pattern.instrument = 1;
+    type(app, '\r');
+    expect(screenText(app)).toContain('All 256 instrument slots are in use');
+    expect(app.song.instruments[1]!.kind).toBe('pulse');
   });
 
   it('keeps a name the user chose when switching kits, and resets the tweaks', () => {

@@ -21,5 +21,10 @@ The first release.
 - Themes: Night, Dusk, Paper (light) and 256 colours, with 256 colours
   picked by itself on terminals without truecolor.
 - Keyboard layouts: US QWERTY, Swedish QWERTY, AZERTY and Dvorak.
+- One way of moving on every screen: Tab between areas (tracks on the
+  Pattern screen), ↑↓ inside them, ←→ to change. Ctrl+N and Ctrl+P
+  switch screens, as well as F1–F5.
+- Kits can be made on the Instruments screen; the Kits screen never
+  replaces a synth with a kit.
 - Help on every screen with `?`.
 - `trkr play`, `trkr render` and `trkr devices` on the command line.

@@ -272,25 +272,36 @@ describe('the app', () => {
     expect(scopeText([1, 0.5, 0]).endsWith('█▄ ')).toBe(true);
   });
 
-  it('switches screens with Tab, Shift+Tab and F1–F5', () => {
+  it('switches screens with Ctrl+N, Ctrl+P and F1–F5', () => {
     const { app } = setup();
-    type(app, '\t');
+    type(app, '\x0e');
     expect(app.screen).toBe(1);
     expect(screenText(app).lines()[4]).toContain('INSTRUMENTS');
-    type(app, '\t');
+    type(app, '\x0e');
     expect(screenText(app).lines()[4]).toContain('BUILT-IN KITS');
-    type(app, '\t');
+    type(app, '\x0e');
     expect(screenText(app).lines()[2]).toContain(' SONG ');
-    type(app, '\t');
+    type(app, '\x0e');
     expect(screenText(app).lines()[2]).toContain(' CONFIG ');
-    type(app, '\x1b[Z\x1b[Z');
-    type(app, '\x1b[Z');
-    type(app, '\x1b[Z\x1b[Z');
+    type(app, '\x0e');
+    expect(app.screen).toBe(0); // wraps
+    type(app, '\x10');
     expect(app.screen).toBe(4);
     type(app, '\x1bOP');
     expect(app.screen).toBe(0);
     type(app, '\x1b[15~');
     expect(app.screen).toBe(4);
+  });
+
+  it('moves track to track with Tab and Shift+Tab, wrapping, on the note column', () => {
+    const { app } = setup();
+    type(app, '\x1b[C'); // the instrument column of track 1
+    type(app, '\t');
+    expect([app.screen, app.pattern.track, app.pattern.field]).toEqual([0, 1, 'note']);
+    type(app, '\t\t\t');
+    expect(app.pattern.track).toBe(0);
+    type(app, '\x1b[Z');
+    expect(app.pattern.track).toBe(3);
   });
 
   it('saves with Ctrl+S, clearing the unsaved mark', async () => {
