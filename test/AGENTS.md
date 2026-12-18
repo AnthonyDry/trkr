@@ -31,8 +31,10 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   output picture, peaks and limiter gain), `player` (status fields pass
   through), `sinks`, `ring`, `outputs` (pipe commands), `wav`,
   `wav-decode`, `export`.
-- UI units: `input`, `layouts`, `screen`, `terminal`, `themes`, `help`,
-  `output-view` (braille scope, meters, limiter readout, peak hold).
+- UI units: `input`, `layouts`, `screen`, `terminal` (also the session,
+  splash handover and startup order through `main()`), `splash` (logo
+  and splash drawing), `themes`, `help`, `output-view` (braille scope,
+  meters, limiter readout, peak hold).
 - Instrument effects end to end (engine, validation, screen rows):
   `instrument-fx`.
 - UI through the harness: `pattern`, `instruments-screen`, `kits-screen`,

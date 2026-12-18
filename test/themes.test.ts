@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG, parseConfig } from '../src/config';
 import { createStarterSong } from '../src/core/demo';
 import { App, newFrame } from '../src/tui/app';
 import { CellBuffer, renderDiff, xterm256 } from '../src/tui/screen';
-import { applyTheme, DUSK, instrumentColour, NIGHT, PALETTES, PAPER, theme } from '../src/tui/theme';
+import { applyTheme, colourModeFor, DUSK, instrumentColour, NIGHT, PALETTES, PAPER, theme } from '../src/tui/theme';
 import { harness, KEYS, screenText, type } from './app-harness';
 
 afterEach(() => applyTheme('night'));
@@ -144,5 +144,15 @@ describe('theme and colour settings', () => {
     const base = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
     expect(parseConfig(JSON.stringify({ ...base, display: { ...base.display, colours: '256', theme: 'paper' } })).display).toMatchObject({ colours: '256', theme: 'paper' });
     expect(() => parseConfig(JSON.stringify({ ...base, display: { ...base.display, colours: '16' } }))).toThrow(/display.colours/);
+  });
+});
+
+describe('colourModeFor', () => {
+  it('sends 256 colours for the 256 theme, else follows the setting or the terminal', () => {
+    expect(colourModeFor({ theme: '256', colours: 'truecolor' }, true)).toBe('256');
+    expect(colourModeFor({ theme: 'night', colours: 'auto' }, true)).toBe('truecolor');
+    expect(colourModeFor({ theme: 'night', colours: 'auto' }, false)).toBe('256');
+    expect(colourModeFor({ theme: 'paper', colours: '256' }, true)).toBe('256');
+    expect(colourModeFor({ theme: 'dusk', colours: 'truecolor' }, false)).toBe('truecolor');
   });
 });

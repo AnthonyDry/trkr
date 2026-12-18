@@ -1,21 +1,25 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { Player, PlayerOptions } from '../src/audio/player';
 import { AudioOutputError } from '../src/audio/player';
-import { DEFAULT_CONFIG } from '../src/config';
+import { DEFAULT_CONFIG, type Config } from '../src/config';
 import { createDemoSong, createStarterSong } from '../src/core/demo';
 import { parseSong, serializeSong } from '../src/core/serialize';
 import { main, type Deps } from '../src/main';
 import { App } from '../src/tui/app';
-import { ESCAPE_MS, FRAME_MS, runApp, type Terminal } from '../src/tui/terminal';
+import { Splash } from '../src/tui/splash';
+import { ESCAPE_MS, FRAME_MS, openSession, runApp, type Terminal } from '../src/tui/terminal';
+import { applyTheme } from '../src/tui/theme';
 
 /** A terminal and a clock under the test's control. */
 class FakeTerminal implements Terminal {
   columns = 92;
   rows = 34;
   output = '';
+  /** Every write, in order, to replay the screen as it was after each. */
+  writes: string[] = [];
   raw = false;
   private data: ((d: string) => void) | null = null;
   private resize: (() => void) | null = null;
@@ -24,6 +28,31 @@ class FakeTerminal implements Terminal {
 
   write(data: string) {
     this.output += data;
+    this.writes.push(data);
+  }
+  /** The text on screen after each write, as a terminal would show it. */
+  screens(): string[] {
+    const grid = Array.from({ length: this.rows }, () => new Array<string>(this.columns).fill(' '));
+    let x = 0;
+    let y = 0;
+    return this.writes.map((data) => {
+      // eslint-disable-next-line no-control-regex -- matching terminal escape codes
+      for (const m of data.matchAll(/\x1b\[(\d+);(\d+)H|\x1b\[2J|\x1b\[[0-9;?<>]*[a-zA-Z]|([\s\S])/gu)) {
+        if (m[1]) {
+          y = Number(m[1]) - 1;
+          x = Number(m[2]) - 1;
+        } else if (m[0] === '\x1b[2J') {
+          grid.forEach((row) => row.fill(' '));
+        } else if (m[3] !== undefined && grid[y]) {
+          grid[y]![x++] = m[3];
+        }
+      }
+      return grid.map((row) => row.join('')).join('\n');
+    });
+  }
+  /** The text on screen now. */
+  get screen(): string {
+    return this.screens().at(-1) ?? '';
   }
   onData(listener: (data: string) => void) {
     this.data = listener;
@@ -242,6 +271,217 @@ describe('trkr [song.json]', () => {
     const { io: o, err } = io();
     expect(await main([path], o, deps(term).deps)).toBe(1);
     expect(err[0]).toContain('bad.json');
-    expect(term.output).toBe('');
+    // The splash was up while the song was read; the terminal is given back before the error.
+    expect(term.raw).toBe(false);
+    expect(term.output.endsWith(LEAVE)).toBe(true);
+  });
+});
+
+const ENTER = '\x1b[?1049h';
+const LEAVE = '\x1b[0m\x1b[?25h\x1b[?1049l';
+
+/** A promise to settle from the test. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (err: unknown) => void;
+  const promise = new Promise<T>((res, rej) => ((resolve = res), (reject = rej)));
+  return { promise, resolve, reject };
+}
+
+describe('openSession', () => {
+  it('draws the splash, then hands over to the app on the same alternate screen', async () => {
+    const term = new FakeTerminal();
+    const splash = new Splash('9.9.9', 'truecolor');
+    const session = openSession(term, splash, { setTimer: term.setTimer });
+    expect(term.raw).toBe(true);
+    expect(term.screen).toContain('reading song…');
+    splash.update({ step: 'ready' });
+    session.redraw();
+    expect(term.screen).toContain('ready');
+    const before = term.writes.length;
+
+    const app = new App({ song: createStarterSong(), path: null, player: null, writeFile: async () => {} });
+    session.show(app);
+    const handover = term.writes.slice(before).join('');
+    expect(term.screen).toContain('1 Pattern');
+    expect(term.screen).not.toContain('6-track keyboard tracker');
+    // No clear and no second trip to the alternate screen: only changed cells are drawn.
+    expect(handover).not.toContain('\x1b[2J');
+    expect(handover).not.toContain('\x1b[?1049');
+
+    term.type('\x11');
+    await session.quit;
+    session.close();
+    session.close(); // twice is harmless
+    expect(term.output.split(ENTER)).toHaveLength(2);
+    expect(term.output.split(LEAVE)).toHaveLength(2);
+    expect(term.output.endsWith(LEAVE)).toBe(true);
+    expect(term.raw).toBe(false);
+    expect(term.timers).toEqual([]);
+  });
+
+  it('keeps the kitty keyboard protocol it found during the splash for the app', async () => {
+    const term = new FakeTerminal();
+    const session = openSession(term, new Splash('1', 'truecolor'), { setTimer: term.setTimer });
+    term.type('\x1b[?0u\x1b[?62c');
+    expect(term.output).toContain('\x1b[>1u');
+    const app = new App({ song: createStarterSong(), path: null, player: null, writeFile: async () => {} });
+    session.show(app);
+    expect(app.kitty).toBe(true);
+    term.type('\x1b[113;5u');
+    await session.quit;
+    session.close();
+    expect(term.output).toContain('\x1b[<u\x1b[0m');
+  });
+
+  it('resolves quit when the splash is left with q or Ctrl+C', async () => {
+    for (const keys of ['q', '\x03']) {
+      const term = new FakeTerminal();
+      const session = openSession(term, new Splash('1', 'truecolor'), { setTimer: term.setTimer });
+      term.type(keys);
+      await session.quit;
+      session.close();
+      expect(term.raw).toBe(false);
+    }
+  });
+
+  it('draws everything again when the splash changes colour mode', () => {
+    const term = new FakeTerminal();
+    const splash = new Splash('1', 'truecolor');
+    const session = openSession(term, splash, { setTimer: term.setTimer });
+    term.output = '';
+    splash.colourMode = '256';
+    session.redraw();
+    expect(term.output).toContain('38;5;');
+    expect(term.output).toContain('6-track keyboard tracker');
+    session.close();
+  });
+});
+
+describe('trkr startup', () => {
+  afterEach(() => applyTheme('night'));
+
+  /** Deps whose config and audio wait for the test. */
+  function startup(term: FakeTerminal, splashMs?: number) {
+    const config = deferred<Config>();
+    const audio = deferred<Player>();
+    const calls: string[] = [];
+    const player = { output: 'fake', close: async () => void calls.push('close'), stop: () => {} } as unknown as Player;
+    const deps: Deps = {
+      loadConfig: () => {
+        calls.push('config');
+        return config.promise;
+      },
+      terminal: () => term,
+      interrupted: () => new Promise(() => {}),
+      openPlayer: async (_song, options) => {
+        calls.push(`open ${options.audio.backend}`);
+        return audio.promise;
+      },
+      splashMs,
+    };
+    return { deps, config, audio, player, calls };
+  }
+  const silent = { out: () => {}, err: () => {} };
+  const paperBg = '48;2;246;244;238';
+  const nightBg = '48;2;15;17;23';
+
+  it('shows each step in order, in the configured theme once known, then the app takes over', async () => {
+    const term = new FakeTerminal();
+    const s = startup(term);
+    const run = main(['--backend', 'none'], silent, s.deps);
+    expect(term.screen).toContain('reading song…'); // up before anything is read
+    expect(term.output).toContain(nightBg);
+    await waitFor(() => term.screen.includes('loading config…'));
+    expect(term.output).not.toContain(paperBg);
+
+    s.config.resolve({ ...structuredClone(DEFAULT_CONFIG), display: { ...DEFAULT_CONFIG.display, theme: 'paper' } });
+    await waitFor(() => term.screen.includes('starting audio (none)…'));
+    const audioFrame = term.writes.findIndex((w) => w.includes(paperBg));
+    const firstAudioScreen = term.screens().findIndex((t) => t.includes('starting audio'));
+    expect(audioFrame).toBeGreaterThanOrEqual(0);
+    expect(audioFrame).toBeLessThanOrEqual(firstAudioScreen); // never the wrong colours with the new step
+
+    s.audio.resolve(s.player);
+    await waitFor(() => term.screen.includes('1 Pattern'));
+    const screens = term.screens();
+    const first = (text: string) => screens.findIndex((t) => t.includes(text));
+    const order = ['reading song…', 'loading config…', 'starting audio (none)…', 'ready', '1 Pattern'].map(first);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order.every((i) => i >= 0)).toBe(true);
+    expect(term.output.split(ENTER)).toHaveLength(2);
+
+    term.type('\x11');
+    expect(await run).toBe(0);
+    expect(s.calls).toEqual(['config', 'open none', 'close']);
+    expect(term.raw).toBe(false);
+    expect(term.output.endsWith(LEAVE)).toBe(true);
+  });
+
+  it('starts the app without audio when audio fails, after saying so on the splash', async () => {
+    const term = new FakeTerminal();
+    const s = startup(term);
+    const run = main([], silent, s.deps);
+    s.config.resolve(structuredClone(DEFAULT_CONFIG));
+    await waitFor(() => term.screen.includes('starting audio (auto)…'));
+    s.audio.reject(new AudioOutputError('Could not open an audio output.\n  sox: not found'));
+    await waitFor(() => term.screen.includes('1 Pattern'));
+    expect(term.screens().some((t) => t.includes('no audio: Could not open an audio output.'))).toBe(true);
+    expect(term.screen).toContain('No audio: Could not open an audio output.');
+    term.type('\x11');
+    expect(await run).toBe(0);
+  });
+
+  it('gives the terminal back at once when q is pressed while audio starts, and closes the audio once it opens', async () => {
+    const term = new FakeTerminal();
+    const s = startup(term);
+    const run = main([], silent, s.deps);
+    s.config.resolve(structuredClone(DEFAULT_CONFIG));
+    await waitFor(() => term.screen.includes('starting audio'));
+    term.type('q');
+    await waitFor(() => !term.raw);
+    expect(term.output.endsWith(LEAVE)).toBe(true);
+    expect(term.output).not.toContain('1 Pattern');
+    s.audio.resolve(s.player);
+    expect(await run).toBe(0);
+    expect(s.calls).toEqual(['config', 'open auto', 'close']);
+  });
+
+  it('exits on Ctrl+C before the config has loaded, without opening audio', async () => {
+    const term = new FakeTerminal();
+    const s = startup(term);
+    const run = main([], silent, s.deps);
+    await waitFor(() => term.screen.includes('loading config…'));
+    term.type('\x03');
+    expect(await run).toBe(0);
+    expect(term.raw).toBe(false);
+    expect(term.output.endsWith(LEAVE)).toBe(true);
+    expect(s.calls).toEqual(['config']);
+  });
+
+  it('keeps the splash up for the minimum time, no longer, and q still works then', async () => {
+    const term = new FakeTerminal();
+    const s = startup(term, 150);
+    s.config.resolve(structuredClone(DEFAULT_CONFIG));
+    s.audio.resolve(s.player);
+    const started = performance.now();
+    const run = main([], silent, s.deps);
+    await waitFor(() => term.screen.includes('ready'));
+    expect(term.screen).not.toContain('1 Pattern');
+    await waitFor(() => term.screen.includes('1 Pattern'));
+    expect(performance.now() - started).toBeGreaterThanOrEqual(140);
+    term.type('\x11');
+    expect(await run).toBe(0);
+
+    const term2 = new FakeTerminal();
+    const s2 = startup(term2, 10_000);
+    s2.config.resolve(structuredClone(DEFAULT_CONFIG));
+    s2.audio.resolve(s2.player);
+    const run2 = main([], silent, s2.deps);
+    await waitFor(() => term2.screen.includes('ready'));
+    term2.type('q');
+    expect(await run2).toBe(0);
+    expect(term2.output).not.toContain('1 Pattern');
+    expect(s2.calls).toEqual(['config', 'open auto', 'close']);
   });
 });

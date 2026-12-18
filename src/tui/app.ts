@@ -25,7 +25,7 @@ import { KitsScreen, type KitsAction } from './screens/kits';
 import { PeakHold, type OutputView } from './output-view';
 import { hex2, MIN_PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
 import { SongScreen, type SongAction } from './screens/song';
-import { applyTheme, theme as T } from './theme';
+import { applyTheme, colourModeFor, theme as T } from './theme';
 import { setKeyLayout } from './keymap';
 import { drawHelp } from './help';
 
@@ -567,10 +567,7 @@ export class App implements ConfigHost, FileHost {
 
   /** How colours are sent to the terminal. */
   get colourMode(): ColourMode {
-    const { theme, colours } = this.config.display;
-    if (theme === '256') return '256';
-    if (colours === 'auto') return this.trueColour ? 'truecolor' : '256';
-    return colours;
+    return colourModeFor(this.config.display, this.trueColour);
   }
 
   get editStep(): number {

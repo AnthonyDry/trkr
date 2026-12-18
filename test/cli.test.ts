@@ -80,6 +80,23 @@ describe('trkr CLI', () => {
     expect(err[0]).toMatch(/needs an interactive terminal/);
   });
 
+  it('never takes over the terminal for --version, render or play', async () => {
+    let asked = 0;
+    const deps: Deps = {
+      loadConfig: async () => structuredClone(DEFAULT_CONFIG),
+      terminal: () => {
+        asked++;
+        return null;
+      },
+      interrupted: () => new Promise(() => {}),
+      openPlayer: async () => ({ output: 'fake', play: () => {}, close: async () => {}, underruns: { engine: 0, device: null } }) as unknown as Player,
+    };
+    expect(await main(['--version'], capture().io, deps)).toBe(0);
+    expect(await main(['render', DEMO, join(dir, 'out.wav')], capture().io, deps)).toBe(0);
+    expect(await main(['play', DEMO, '--seconds', '0.05'], capture().io, deps)).toBe(0);
+    expect(asked).toBe(0);
+  });
+
   it('rejects unknown tracker options and extra files', async () => {
     const { io, err } = capture();
     expect(await main(['--bogus'], io)).toBe(1);

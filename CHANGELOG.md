@@ -48,4 +48,10 @@ The first release.
   -36 dB to full scale with a peak hold, and how many dB the master
   limiter is taking off while it works.
 - Help on every screen with `?`.
+- A loading screen while the tracker starts: the trkr logo, the version
+  and each startup step (reading the song, loading the config, starting
+  audio), in your theme as soon as the config is read. It stays up only
+  as long as startup takes, at least a quarter of a second, and q or
+  Ctrl+C there quits. `trkr play`, `trkr render` and `--version` don't
+  show it.
 - `trkr play`, `trkr render` and `trkr devices` on the command line.

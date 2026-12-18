@@ -4,6 +4,9 @@
 // place. The 256-colour theme is Night drawn with the nearest of the 256
 // standard terminal colours: see renderDiff.
 
+import type { DisplayConfig } from '../config';
+import type { ColourMode } from './screen';
+
 export interface Palette {
   bg: string; // background
   panel: string; // graph areas
@@ -149,6 +152,13 @@ export const theme: Palette = { ...NIGHT };
 
 export function applyTheme(name: ThemeName): void {
   Object.assign(theme, PALETTES[name]);
+}
+
+/** How colours are sent to the terminal, from the display settings and whether it shows 24-bit colour. */
+export function colourModeFor(display: Pick<DisplayConfig, 'theme' | 'colours'>, trueColour: boolean): ColourMode {
+  if (display.theme === '256') return '256';
+  if (display.colours === 'auto') return trueColour ? 'truecolor' : '256';
+  return display.colours;
 }
 
 export function instrumentColour(slot: number): string {

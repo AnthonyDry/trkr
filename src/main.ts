@@ -6,13 +6,15 @@ import pkg from '../package.json';
 import { AudioOutputError, Player } from './audio/player';
 import { listOutputDevices, loadWebAudio } from './audio/out-webaudio';
 import { exportSong } from './audio/export';
-import { BACKENDS, ConfigError, configPath, loadConfig, saveConfig, type AudioConfig, type Backend, type Config } from './config';
+import { BACKENDS, ConfigError, DEFAULT_CONFIG, configPath, loadConfig, saveConfig, type AudioConfig, type Backend, type Config } from './config';
 import { parseSong, SongFormatError } from './core/serialize';
 import type { Song } from './core/song';
 import type { EngineStatus } from './audio/protocol';
 import { createStarterSong } from './core/demo';
 import { App } from './tui/app';
-import { processTerminal, runApp, type Terminal } from './tui/terminal';
+import { Splash, type SplashState } from './tui/splash';
+import { openSession, processTerminal, type Terminal } from './tui/terminal';
+import { applyTheme, colourModeFor } from './tui/theme';
 
 export const DEFAULT_SAMPLE_RATE = 44100;
 
@@ -36,6 +38,11 @@ export interface Deps {
   openPlayer: typeof Player.open;
   /** Resolves when the user asks to stop (Ctrl+C). */
   interrupted: () => Promise<void>;
+  /**
+   * The shortest time the splash stays up, in ms, so it doesn't just flash.
+   * Startup is never held back longer than this. Missing means 0.
+   */
+  splashMs?: number;
 }
 
 const defaultDeps: Deps = {
@@ -43,6 +50,7 @@ const defaultDeps: Deps = {
   terminal: () => (process.stdin.isTTY && process.stdout.isTTY ? processTerminal() : null),
   openPlayer: (song, options) => Player.open(song, options),
   interrupted: () => new Promise((resolve) => process.once('SIGINT', () => resolve())),
+  splashMs: 250,
 };
 
 const USAGE = `Usage:
@@ -236,62 +244,107 @@ async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
     return 1;
   }
 
-  const path = positionals[0] ?? null;
-  let song: Song;
-  try {
-    song = path ? await readSong(path) : createStarterSong();
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-    song = createStarterSong(); // a new song, saved to `path` on Ctrl+S
-  }
-
-  const config = await deps.loadConfig();
-  // Command-line audio options apply to this run only; they aren't saved.
-  const audio = { ...config.audio, ...(backend && { backend }), ...(values.device && { device: values.device }) };
+  const trueColour = /truecolor|24bit/i.test(process.env.COLORTERM ?? '');
+  // The splash goes up at once, in the default theme until the config is read.
+  applyTheme(DEFAULT_CONFIG.display.theme);
+  const splash = new Splash(pkg.version, colourModeFor(DEFAULT_CONFIG.display, trueColour));
   let app: App | null = null;
-  let player: Player | null = null;
-  let audioError: string | undefined;
-  const open = (settings: AudioConfig) =>
-    deps.openPlayer(app?.song ?? song, {
-      audio: settings,
-      onStatus: (s) => app?.onStatus(s),
-      onError: (message) => app?.showMessage(`Audio stopped: ${message}`, true),
-    });
-  try {
-    player = await open(audio);
-  } catch (err) {
-    if (!(err instanceof AudioOutputError)) throw err;
-    audioError = err.message;
-  }
+  const session = openSession(term, splash, { tick: () => app?.tick() });
+  const shownAt = performance.now();
+  const step = (change: Partial<SplashState>) => {
+    splash.update(change);
+    session.redraw();
+  };
+  // Waits for `work`, or gives QUIT if the user leaves the splash first.
+  const untilQuit = <T>(work: Promise<T>) => Promise.race([work, session.quit.then((): typeof QUIT => QUIT)]);
 
-  app = new App({
-    song,
-    path,
-    player,
-    audioError,
-    writeFile: writeFileSafely,
-    readFile: (p) => readFile(p),
-    removeFile: (p) => rm(p, { force: true }),
-    home: homedir(),
-    config,
-    configPath: configPath(),
-    saveConfig: (c) => saveConfig(c),
-    listDevices: async () => (await listOutputDevices(await loadWebAudio())).map((d) => d.label),
-    reopenAudio: async (settings) => {
-      await player?.close();
-      player = null;
-      player = await open(settings);
-      return player;
-    },
-    trueColour: /truecolor|24bit/i.test(process.env.COLORTERM ?? ''),
-  });
-  if (audioError) app.showMessage(`No audio: ${audioError}`, true);
+  let player: Player | null = null;
+  let opening: Promise<Player> | null = null;
   try {
-    await runApp(app, term, { tick: () => app?.tick() });
+    const path = positionals[0] ?? null;
+    const song = await untilQuit(openSong(path));
+    if (song === QUIT) return 0;
+
+    step({ step: 'config' });
+    const config = await untilQuit(deps.loadConfig());
+    if (config === QUIT) return 0;
+    applyTheme(config.display.theme);
+    splash.colourMode = colourModeFor(config.display, trueColour);
+    // Command-line audio options apply to this run only; they aren't saved.
+    const audio = { ...config.audio, ...(backend && { backend }), ...(values.device && { device: values.device }) };
+
+    step({ step: 'audio', audio: audio.device ? `${audio.backend}, ${audio.device}` : audio.backend });
+    const open = (settings: AudioConfig) =>
+      deps.openPlayer(app?.song ?? song, {
+        audio: settings,
+        onStatus: (s) => app?.onStatus(s),
+        onError: (message) => app?.showMessage(`Audio stopped: ${message}`, true),
+      });
+    opening = open(audio);
+    const opened = await untilQuit(
+      opening.then(
+        (p) => ({ player: p, error: undefined }),
+        (err: unknown) => {
+          if (!(err instanceof AudioOutputError)) throw err;
+          return { player: null, error: err.message };
+        },
+      ),
+    );
+    if (opened === QUIT) return 0;
+    player = opened.player;
+    const audioError = opened.error;
+
+    step({ step: 'ready', audioError: audioError?.split('\n')[0] });
+    const wait = (deps.splashMs ?? 0) - (performance.now() - shownAt);
+    if (wait > 0 && (await untilQuit(sleep(wait))) === QUIT) return 0;
+
+    app = new App({
+      song,
+      path,
+      player,
+      audioError,
+      writeFile: writeFileSafely,
+      readFile: (p) => readFile(p),
+      removeFile: (p) => rm(p, { force: true }),
+      home: homedir(),
+      config,
+      configPath: configPath(),
+      saveConfig: (c) => saveConfig(c),
+      listDevices: async () => (await listOutputDevices(await loadWebAudio())).map((d) => d.label),
+      reopenAudio: async (settings) => {
+        await player?.close();
+        player = null;
+        player = await open(settings);
+        return player;
+      },
+      trueColour,
+    });
+    if (audioError) app.showMessage(`No audio: ${audioError}`, true);
+    session.show(app);
+    await session.quit;
   } finally {
+    session.close();
+    // Left during the splash while audio was still opening: close it once it opens.
+    if (!player && !app && opening) player = await opening.catch(() => null);
     await player?.close();
   }
   return 0;
+}
+
+const QUIT: unique symbol = Symbol('quit');
+
+// unref: a wait cut short by quitting must not keep the process alive.
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref());
+
+/** The song at `path`, or a new starter song when there is no path or no file there yet. */
+async function openSong(path: string | null): Promise<Song> {
+  if (!path) return createStarterSong();
+  try {
+    return await readSong(path);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+    return createStarterSong(); // a new song, saved to `path` on Ctrl+S
+  }
 }
 
 /**

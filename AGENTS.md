@@ -43,7 +43,8 @@ out.wav`, `trkr devices`, `trkr --version`. The tracker and `play` take
 ```
 src/cli.ts        entry for the bin: calls main(process.argv)
 src/main.ts       argument parsing, the render/play/devices commands,
-                  wiring App + Player + config, writeFileSafely()
+                  startup (splash, song, config, player, App),
+                  writeFileSafely()
 src/config.ts     user config (config.json): parse, defaults, save
 src/core/         song model, file format, edits, undo; no I/O devices
 src/engine/       sample-accurate renderer: sequencer, effects, voices, kits
@@ -52,6 +53,14 @@ src/tui/          App, screens, input parser, drawing, themes, help
 test/             Vitest unit tests, app harness, mockup fixtures
 docs/first-song.md  tutorial, mirrored by test/first-song.test.ts
 ```
+
+## Startup
+
+`trkr [song.json]` shows a splash (`src/tui/splash.ts`) on the alternate
+screen as soon as it knows it has a terminal, then reads the song, loads
+the config (its theme applies at once), opens the player and hands the
+same session over to the `App`. See "Startup order" in `src/tui/AGENTS.md`.
+`play`, `render`, `devices` and `--version` never draw it.
 
 ## Layers and data flow
 

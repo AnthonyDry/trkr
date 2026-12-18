@@ -1,10 +1,11 @@
 // Runs the app on a real terminal: raw mode, the alternate screen, the kitty
 // keyboard protocol when the terminal has it, and redraws capped at 30 fps.
+// One session draws the splash while trkr starts, then the app.
 
 import type { App } from './app';
 import { newFrame } from './app';
-import { InputParser, isKey, type InputEvent } from './input';
-import { renderDiff, type CellBuffer } from './screen';
+import { InputParser, isKey, type InputEvent, type Key } from './input';
+import { renderDiff, type CellBuffer, type ColourMode } from './screen';
 
 export interface Terminal {
   columns: number;
@@ -33,8 +34,34 @@ export interface RunOptions {
   setTimer?: (fn: () => void, ms: number) => () => void;
 }
 
-/** Runs until the app quits; always restores the terminal. */
-export async function runApp(app: App, term: Terminal, options: RunOptions = {}): Promise<void> {
+/** Something a session draws and sends keys to: the splash, then the App. */
+export interface View {
+  draw(buf: CellBuffer): void;
+  handleKey(key: Key): void;
+  /** True once the view wants to leave; the session's `quit` then resolves. */
+  readonly quit: boolean;
+  readonly colourMode: ColourMode;
+  /** Set when the terminal speaks the kitty keyboard protocol. */
+  kitty: boolean;
+}
+
+/** The terminal, taken over: raw mode, the alternate screen and redraws. */
+export interface Session {
+  /** Draws `view` from now on, and draws it at once. Only changed cells are sent, so there is no flicker. */
+  show(view: View): void;
+  /** Draws now, without waiting for the next frame, e.g. after the view changed. */
+  redraw(): void;
+  /** Resolves when the view on show quits. */
+  readonly quit: Promise<void>;
+  /** Gives the terminal back. Safe to call more than once. */
+  close(): void;
+}
+
+/**
+ * Takes over the terminal and draws `view` until close(). The splash and
+ * the app share one session, so the alternate screen is entered once.
+ */
+export function openSession(term: Terminal, view: View, options: RunOptions = {}): Session {
   const every = options.setTimer ?? ((fn, ms) => {
     const id = setInterval(fn, ms);
     return () => clearInterval(id);
@@ -42,25 +69,27 @@ export async function runApp(app: App, term: Terminal, options: RunOptions = {})
   const parser = new InputParser();
   let kitty = false;
   let prev: CellBuffer | null = null;
-  let mode = app.colourMode;
+  let mode = view.colourMode;
+  let closed = false;
   // In an object so TypeScript sees that the callbacks below change it.
   const pendingEscape: { cancel: (() => void) | null } = { cancel: null };
   let finish: () => void = () => {};
-  const done = new Promise<void>((resolve) => (finish = resolve));
+  const quit = new Promise<void>((resolve) => (finish = resolve));
 
   const frame = () => {
+    if (closed) return;
     options.tick?.();
     const next = newFrame(term.columns, term.rows);
-    app.draw(next);
+    view.draw(next);
     // A new colour mode changes every cell's colour codes: draw everything.
-    if (app.colourMode !== mode) {
-      mode = app.colourMode;
+    if (view.colourMode !== mode) {
+      mode = view.colourMode;
       prev = null;
     }
     const out = renderDiff(prev, next, mode);
     if (out) term.write(out);
     prev = next;
-    if (app.quit) finish();
+    if (view.quit) finish();
   };
 
   const handle = (events: InputEvent[]) => {
@@ -68,14 +97,14 @@ export async function runApp(app: App, term: Terminal, options: RunOptions = {})
       if (!isKey(event)) {
         if (event.reply === 'kitty' && !kitty) {
           kitty = true;
-          app.kitty = true;
+          view.kitty = true;
           term.write(PUSH_KITTY);
         }
         continue;
       }
-      app.handleKey(event);
+      view.handleKey(event);
     }
-    if (app.quit) finish();
+    if (view.quit) finish();
   };
 
   term.setRawMode(true);
@@ -99,15 +128,34 @@ export async function runApp(app: App, term: Terminal, options: RunOptions = {})
   const stopFrames = every(frame, FRAME_MS);
   frame();
 
+  return {
+    show(next) {
+      view = next;
+      view.kitty = kitty;
+      frame();
+    },
+    redraw: frame,
+    quit,
+    close() {
+      if (closed) return;
+      closed = true;
+      stopFrames();
+      stopData();
+      stopResize();
+      pendingEscape.cancel?.();
+      term.write((kitty ? POP_KITTY : '') + LEAVE);
+      term.setRawMode(false);
+    },
+  };
+}
+
+/** Runs until the app quits; always restores the terminal. */
+export async function runApp(app: App, term: Terminal, options: RunOptions = {}): Promise<void> {
+  const session = openSession(term, app, options);
   try {
-    await done;
+    await session.quit;
   } finally {
-    stopFrames();
-    stopData();
-    stopResize();
-    pendingEscape.cancel?.();
-    term.write((kitty ? POP_KITTY : '') + LEAVE);
-    term.setRawMode(false);
+    session.close();
   }
 }
 

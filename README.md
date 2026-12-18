@@ -1,5 +1,16 @@
 # trkr
 
+```
+██████████  ███████▄   ███  ▄██▀  ███████▄
+   ████     ███   ███  ███▄██▀    ███   ███
+   ████     ███████▀   █████▄     ███████▀
+   ████     ███  ▀██▄  ███ ▀██▄   ███  ▀██▄
+   ████     ███   ███  ███   ███  ███   ███
+
+
+C-4 01 40 ...  E-4 02 .. 304  G-4 03 .. ...
+```
+
 A 6-track, keyboard-first music tracker for the terminal. You write notes
 in patterns, chain the patterns into a song, and play it live while you
 edit. Instruments are built-in synths (pulse, wave, noise, FM), WAV samples

@@ -52,8 +52,39 @@ the whole UI can be tested with `test/app-harness.ts`.
   gets the accent border.
 - `painter.ts`: `Painter` writes styled segments along one line.
 - `screen.ts`: `CellBuffer`, `renderDiff()` (only changed cells), `xterm256()`.
-- `terminal.ts`: `runApp()`: raw mode, alternate screen, kitty protocol
-  detection, 30 fps redraws, the Escape timeout; `processTerminal()`.
+- `terminal.ts`: `openSession()`: raw mode, alternate screen, kitty
+  protocol detection, 30 fps redraws, the Escape timeout, for any `View`
+  (the splash, then `App`); `show()` swaps the view without leaving the
+  alternate screen. `runApp()` is a session with just the app.
+  `processTerminal()`.
+- `splash.ts`: the loading screen. `drawSplash(buf, state)` is pure:
+  logo, version, `TAGLINE` and a progress line, centred, with only the
+  name and progress line when the logo doesn't fit. `Splash` is the view
+  (`update()`, q / Ctrl+C / Ctrl+Q set `quit`).
+- `logo.ts`: the logo as pixel letters on a grid twice as tall as the
+  text rows, with a top-to-bottom gradient (accent2 to accent),
+  scanlines and a drop shadow (chip), then a row of pattern cells. `LOGO` is plain text (all `LOGO_WIDTH` wide, no shadow),
+  `pixelColour()` and `logoCell()` read theme colours at draw time, and
+  `drawLogo()` paints two pixels per cell: the top as text colour, the
+  bottom as background.
+
+## Startup order
+
+`tracker()` in `src/main.ts`, once it has a terminal:
+
+1. Apply the default theme and open a session showing a `Splash`
+   ("reading song…"), before anything is read.
+2. Read the song ("loading config…" next), then load the config and
+   apply its theme and colour mode before the next redraw.
+3. Open the player ("starting audio (<backend, device>)…"), the slow part.
+   An `AudioOutputError` shows "no audio: …" and the app starts without
+   sound, as before.
+4. "ready", wait out what is left of `Deps.splashMs` (250 ms; tests
+   leave it out, which means 0), build the `App`, `session.show(app)`.
+
+Every wait races `session.quit`: q or Ctrl+C on the splash closes the
+session at once and returns 0; a player still opening is closed when it
+opens. An error (a bad song file) closes the session before it is printed.
 
 ## Rules
 
