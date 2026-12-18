@@ -40,3 +40,6 @@ const INSTRUMENT_COLOURS = ['#ff9e64', '#ffc777', '#7dcfff', '#4fd6be', '#7aa2f7
 export function instrumentColour(slot: number): string {
   return INSTRUMENT_COLOURS[(slot + INSTRUMENT_COLOURS.length - 1) % INSTRUMENT_COLOURS.length]!;
 }
+
+/** Drum colours by kind, as on the Kits mockup. */
+export const DRUM_COLOURS = { kick: '#ff9e64', snare: '#ff757f', hat: '#4fd6be', perc: '#ffc777', cymbal: '#7dcfff' } as const;

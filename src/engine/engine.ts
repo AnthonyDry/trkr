@@ -6,6 +6,10 @@
 import { MAX_VOLUME, NOTE_OFF, type Song } from '../core/song';
 import { Sequencer, songLengthFrames, type SongPosition, type TickEvent } from './sequencer';
 import { createVoice, type Voice } from './voices';
+import { renderedKit } from './kits/bank';
+import { KitPlayer } from './kits/player';
+import { panGains } from './pan';
+import { findKit } from './kits/registry';
 
 export const MASTER_GAIN = 0.5;
 const SOFT_CLIP_THRESHOLD = 0.8;
@@ -23,6 +27,7 @@ export interface EngineOptions {
 
 interface TrackState {
   voice: Voice | null;
+  kit: KitPlayer;
   inst: number | null; // the last instrument this track played
   vol: number; // 00–40, the volume of the current note
 }
@@ -42,7 +47,7 @@ export class Engine {
   ) {
     this.sampleRate = options.sampleRate;
     this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start, options.patternLoop);
-    this.tracks = song.tracks.map(() => ({ voice: null, inst: null, vol: MAX_VOLUME }));
+    this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), inst: null, vol: MAX_VOLUME }));
     this.peaks = song.tracks.map(() => 0);
   }
 
@@ -99,8 +104,15 @@ export class Engine {
       if (cell.note === NOTE_OFF) {
         track.voice?.noteOff();
       } else if (cell.note !== null) {
-        // One note per track: a new note cuts the previous one.
         const inst = track.inst === null ? null : this.song.instruments[track.inst];
+        if (inst?.kind === 'kit') {
+          // Drums ring out over each other, so a kit hit cuts nothing but its choke group.
+          const kit = findKit(inst.kit.id, inst.kit.version);
+          const rendered = renderedKit(inst.kit, this.sampleRate);
+          if (kit && rendered) track.kit.trigger(inst, kit, rendered, cell.note, cell.vol ?? MAX_VOLUME);
+          return;
+        }
+        // One note per track: a new note cuts the previous one.
         track.voice = createVoice(inst, this.sampleRate, this.song.samples);
         track.voice?.noteOn(cell.note);
         track.vol = MAX_VOLUME;
@@ -112,13 +124,19 @@ export class Engine {
   private mix(out: Float32Array, offset: number, frames: number): void {
     const anySolo = this.song.tracks.some((t) => t.solo);
     this.tracks.forEach((track, t) => {
-      const voice = track.voice;
       const settings = this.song.tracks[t];
-      if (!voice || !settings) return;
+      if (!settings) return;
+      const silent = settings.mute || (anySolo && !settings.solo);
+      if (track.kit.active) {
+        const kitPeak = track.kit.render(silent ? null : out, offset, frames, settings.volume / MAX_VOLUME, settings.pan);
+        if (!silent) this.peaks[t] = Math.max(this.peaks[t] ?? 0, kitPeak);
+      }
+      const voice = track.voice;
+      if (!voice) return;
       // Muted voices still run, so unmuting comes back in time.
       voice.render(this.scratch, 0, frames);
       if (!voice.active) track.voice = null;
-      if (settings.mute || (anySolo && !settings.solo)) return;
+      if (silent) return;
 
       const gain = (track.vol / MAX_VOLUME) * (settings.volume / MAX_VOLUME);
       const [left, right] = panGains(settings.pan);
@@ -137,11 +155,7 @@ export class Engine {
   }
 }
 
-/** Equal-power pan for -64..63, where 0 is the centre. */
-export function panGains(pan: number): [number, number] {
-  const x = ((pan + 64) / 128) * (Math.PI / 2);
-  return [Math.cos(x), Math.sin(x)];
-}
+export { panGains };
 
 /** Linear below the threshold, then eases towards ±1 without reaching it. */
 export function softClip(x: number): number {

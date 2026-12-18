@@ -333,7 +333,7 @@ describe('screen details', () => {
 
   it('says a kit is edited elsewhere, and an empty slot how to fill it', () => {
     const { app } = setup();
-    app.song.instruments[7] = { kind: 'kit', name: '808', kit: { id: '808', version: 1 }, tweaks: [] };
+    app.song.instruments[7] = { kind: 'kit', name: '808', kit: { id: '808', version: 1 }, tweaks: new Array(12).fill(null) };
     app.pattern.instrument = 7;
     expect(lines(app).lines().join('\n')).toContain('edited on the Kits screen');
     expect(app.instruments.fields()).toEqual(['type', 'name']);

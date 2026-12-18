@@ -3,7 +3,10 @@
 // and status() about 30 times a second.
 
 import { applyEdit } from '../core/edits';
-import type { Song } from '../core/song';
+import { MAX_VOLUME, type Instrument, type Song } from '../core/song';
+import { renderedKit, storeRenderedKit } from '../engine/kits/bank';
+import { KitPlayer } from '../engine/kits/player';
+import { findKit } from '../engine/kits/registry';
 import { Engine, MASTER_GAIN, panGains, softClip } from '../engine/engine';
 import { createVoice, type Voice } from '../engine/voices';
 import type { SongPosition } from '../engine/sequencer';
@@ -28,6 +31,8 @@ export class EngineHost {
   private levels: number[] = [];
   private preview: { voice: Voice; gateFrames: number; released: boolean } | null = null;
   private readonly previewBlock = new Float32Array(BLOCK_FRAMES);
+  private readonly previewStereo = new Float32Array(BLOCK_FRAMES * 2);
+  private readonly previewKit = new KitPlayer();
 
   constructor(
     private readonly sink: Sink,
@@ -52,13 +57,14 @@ export class EngineHost {
       case 'stop':
         this.engine = null;
         this.preview = null;
+        this.previewKit.stop();
         break;
-      case 'preview': {
-        const voice = this.song && createVoice(this.song.instruments[message.slot], this.sampleRate, this.song.samples);
-        voice?.noteOn(message.note);
-        this.preview = voice ? { voice, gateFrames: Math.round(PREVIEW_SECONDS * this.sampleRate), released: false } : null;
+      case 'preview':
+        this.startPreview(message.instrument ?? this.song?.instruments[message.slot] ?? null, message.note);
         break;
-      }
+      case 'kit':
+        storeRenderedKit(message, this.sampleRate, message.drums);
+        break;
       case 'seek':
         this.cursor = message.to;
         if (this.engine) this.start(message.to);
@@ -119,7 +125,27 @@ export class EngineHost {
     });
   }
 
+  private startPreview(inst: Instrument | null, note: number): void {
+    this.preview = null;
+    this.previewKit.stop();
+    if (inst?.kind === 'kit') {
+      const kit = findKit(inst.kit.id, inst.kit.version);
+      const rendered = renderedKit(inst.kit, this.sampleRate);
+      if (kit && rendered) this.previewKit.trigger(inst, kit, rendered, note, MAX_VOLUME);
+      return;
+    }
+    const voice = this.song && createVoice(inst, this.sampleRate, this.song.samples);
+    voice?.noteOn(note);
+    this.preview = voice ? { voice, gateFrames: Math.round(PREVIEW_SECONDS * this.sampleRate), released: false } : null;
+  }
+
   private mixPreview(): void {
+    if (this.previewKit.active) {
+      this.previewBlock.fill(0);
+      this.previewStereo.fill(0);
+      this.previewKit.render(this.previewStereo, 0, BLOCK_FRAMES, MASTER_GAIN, 0);
+      for (let i = 0; i < BLOCK_FRAMES * 2; i++) this.block[i] = softClip(this.block[i]! + this.previewStereo[i]!);
+    }
     const preview = this.preview;
     if (!preview) return;
     // Release the note part-way through the block when its time is up, once.

@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BLOCK_FRAMES, EngineHost, PREVIEW_SECONDS } from '../src/audio/host';
+import { createKitInstrument } from '../src/core/instruments';
+import { MASTER_GAIN } from '../src/engine/engine';
+import { clearKitCache } from '../src/engine/kits/bank';
 import type { Sink } from '../src/audio/sinks';
 import { NOTE_OFF, type Song } from '../src/core/song';
 import { tickBoundary } from '../src/engine/sequencer';
@@ -226,6 +229,45 @@ describe('EngineHost preview notes', () => {
     host.pump();
     sink.played = sink.total;
     expect(peak(sink.take())).toBe(0);
+  });
+
+  it('plays a kit drum, from the song or from an instrument sent with the preview', () => {
+    const { song, sink, host } = setup();
+    song.instruments[8] = createKitInstrument({ id: '808', version: 1 }, 'drums');
+    host.handle({ type: 'load', song });
+    for (const message of [
+      { type: 'preview', slot: 8, note: 24 + 10 },
+      { type: 'preview', slot: 3, note: 24 + 2, instrument: createKitInstrument({ id: 'chip', version: 1 }, '') },
+    ] as const) {
+      host.handle({ type: 'stop' });
+      host.pump();
+      sink.played = sink.total;
+      sink.take();
+      host.handle(message);
+      host.pump();
+      sink.played = sink.total;
+      expect(peak(sink.take())).toBeGreaterThan(0.1);
+    }
+  });
+
+  it('uses drums rendered by the UI thread', () => {
+    const { sink, host } = setup();
+    const drums = new Array(12).fill(null);
+    drums[0] = new Float32Array(RATE).fill(0.5);
+    host.handle({ type: 'kit', id: 'test-kit', version: 7, drums });
+    // A kit only the UI thread knows about can't play here: findKit has no
+    // definition for it, so a stored render alone is not enough.
+    host.handle({ type: 'preview', slot: 0, note: 24, instrument: createKitInstrument({ id: 'test-kit', version: 7 }, '') });
+    host.pump();
+    sink.played = sink.total;
+    expect(peak(sink.take())).toBe(0);
+    // The built-in 808 at this rate now plays from the stored drums.
+    host.handle({ type: 'kit', id: '808', version: 1, drums });
+    host.handle({ type: 'preview', slot: 0, note: 24, instrument: createKitInstrument({ id: '808', version: 1 }, '') });
+    host.pump();
+    sink.played = sink.total;
+    expect(peak(sink.take())).toBeCloseTo(0.5 * MASTER_GAIN * Math.SQRT1_2, 2);
+    clearKitCache();
   });
 
   it('ignores a preview of an empty slot', () => {

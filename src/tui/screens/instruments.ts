@@ -5,6 +5,7 @@
 import { loadSample, setInstrument, type Command } from '../../core/commands';
 import { createInstrument, firstFreeSlot, patternsUsing, SYNTH_KINDS, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
 import type { Instrument, Sample, Song } from '../../core/song';
+import { drawBox, type BoxRow } from '../box';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
@@ -36,11 +37,6 @@ const SLIDER_STEPS = 12;
 const MAX_NAME = 16;
 const PAGE = 16;
 
-/** A row inside a box: its segments, and the background the rest of the row gets. */
-interface BoxRow {
-  segs: Segment[];
-  bg?: string;
-}
 
 export class InstrumentsScreen {
   /** The focused field: 'type', 'name', a control id, or 'env.<stage>' / 'mod.<stage>'. */
@@ -298,10 +294,10 @@ export class InstrumentsScreen {
     const editWidth = Math.max(40, buf.width - LIST_WIDTH - 1);
     const title = inst ? `EDIT · ${hex2(this.slot)} ${inst.name}` : `EDIT · ${hex2(this.slot)}`;
     const list = this.listRows();
-    this.drawBox(buf, 0, top + 2, LIST_WIDTH, 'INSTRUMENTS', T.label, list);
+    drawBox(buf, 0, top + 2, LIST_WIDTH, 'INSTRUMENTS', T.label, list);
     const edit = this.editRows(editWidth - 4, colour);
     while (edit.length < list.length) edit.push({ segs: [] });
-    this.drawBox(buf, LIST_WIDTH + 1, top + 2, editWidth, title, T.bright, edit);
+    drawBox(buf, LIST_WIDTH + 1, top + 2, editWidth, title, T.bright, edit);
   }
 
   private listRows(): BoxRow[] {
@@ -442,22 +438,5 @@ export class InstrumentsScreen {
       return [['ENV  ', T.label, T.bg, true], ...stages('env', inst.env, ' '), ['    MOD  ', T.label, T.bg, true], ...stages('mod', inst.modEnv, ' ')];
     }
     return [['ENVELOPE', T.label, T.bg, true], [' '.repeat(17), T.text, T.bg], ...stages('env', inst.env, '   ')];
-  }
-
-  private drawBox(buf: CellBuffer, x: number, y: number, width: number, title: string, titleColour: string, rows: BoxRow[]): void {
-    const line = (i: number) => {
-      const p = new Painter(buf, y + i, T.text, T.bg);
-      p.x = x;
-      return p;
-    };
-    line(0).put('╭─ ', T.border).put(title, titleColour, T.bg, true).put(` ${'─'.repeat(Math.max(0, width - 5 - [...title].length))}╮`, T.border);
-    rows.forEach((row, i) => {
-      const p = line(i + 1).put('│ ', T.border);
-      for (const [text, fg, bg, bold] of row.segs) p.put(text, fg, bg, bold);
-      if (p.x < x + width - 2) p.put(' '.repeat(x + width - 2 - p.x), T.text, row.bg ?? T.bg);
-      p.x = x + width - 2;
-      p.put(' │', T.border);
-    });
-    line(rows.length + 1).put(`╰${'─'.repeat(width - 2)}╯`, T.border);
   }
 }

@@ -278,7 +278,10 @@ describe('the app', () => {
     expect(app.screen).toBe(1);
     expect(screenText(app).lines()[4]).toContain('INSTRUMENTS');
     type(app, '\t');
-    expect(screenText(app).lines()[2]).toContain('phase 5');
+    expect(screenText(app).lines()[4]).toContain('BUILT-IN KITS');
+    type(app, '\t');
+    expect(screenText(app).lines()[2]).toContain('phase 6');
+    type(app, '\x1b[Z');
     type(app, '\x1b[Z');
     type(app, '\x1b[Z\x1b[Z');
     expect(app.screen).toBe(4);

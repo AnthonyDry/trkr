@@ -54,3 +54,20 @@ export function parseWavHeader(buf: Buffer): ParsedWav {
     frames: dataBytes / (channels * (bitsPerSample / 8)),
   };
 }
+
+/** Zero crossings per second over the first `seconds`: a rough measure of brightness. */
+export function brightness(data: Float32Array, rate: number, seconds = 0.05): number {
+  const n = Math.min(data.length, Math.round(rate * seconds));
+  let crossings = 0;
+  for (let i = 1; i < n; i++) if ((data[i - 1]! < 0) !== (data[i]! < 0)) crossings++;
+  return (crossings / n) * rate;
+}
+
+/** Seconds until the drum stays below 10% of its peak. */
+export function ringTime(data: Float32Array, rate: number): number {
+  let max = 0;
+  for (const v of data) max = Math.max(max, Math.abs(v));
+  let end = 0;
+  for (let i = 0; i < data.length; i++) if (Math.abs(data[i]!) > max * 0.1) end = i;
+  return end / rate;
+}

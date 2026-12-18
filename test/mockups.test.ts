@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseNote } from '../src/core/notes';
-import { createEmptyPattern, createEmptySong, NOTE_OFF, type Instrument, type Song } from '../src/core/song';
+import { createEmptyPattern, createEmptySong, NOTE_OFF, type Instrument, type KitInstrument, type Song } from '../src/core/song';
+import { STANDARD_MIX } from '../src/engine/kits/registry';
 import { App, newFrame, type PlaybackControl } from '../src/tui/app';
 import { key } from '../src/tui/input';
 import type { CellBuffer } from '../src/tui/screen';
@@ -160,3 +161,40 @@ describe('instruments screen against the mockup', () => {
     expect(differences(buf, expected, INSTRUMENT_DIFFERENCES)).toEqual([]);
   });
 });
+
+describe('kits screen against the mockup', () => {
+  it('matches the Kits mockup, with the snare selected and its pitch focused', () => {
+    const expected = fixture('kits');
+    const app = mockupApp();
+    const kit = app.song.instruments[8] as KitInstrument;
+    // The mockup's 808 kit: the snare up 2, the low tom down 3, the high tom up 4.
+    const tweak = (i: number, pitch: number) => ({ pitch, volume: STANDARD_MIX[i]!.volume, pan: STANDARD_MIX[i]!.pan, choke: STANDARD_MIX[i]!.choke });
+    kit.tweaks[2] = tweak(2, 2);
+    kit.tweaks[4] = tweak(4, -3);
+    kit.tweaks[5] = tweak(5, 4);
+    app.pattern.instrument = 8;
+    app.screen = 2;
+    app.kits.drum = 2;
+    const buf = newFrame(expected.width, expected.height);
+    app.draw(buf);
+    expect(differences(buf, expected, KIT_DIFFERENCES)).toEqual([]);
+
+    // The list has the 4 kits built so far, not the mockup's 9, so everything
+    // below them sits 5 rows higher; it must otherwise match.
+    const shifted: string[] = [];
+    for (let y = 14; y <= 22; y++) {
+      for (let x = 0; x < 30; x++) {
+        const [ch, fg, bg] = expected.rows[y]![x]!;
+        const got = buf.get(x, y - 5);
+        if (got.ch !== ch || got.bg !== bg || (ch !== ' ' && got.fg !== fg)) shifted.push(`(${x},${y}) want ${ch} got ${got.ch}`);
+      }
+    }
+    expect(shifted).toEqual([]);
+  });
+});
+
+// Where the Kits screen differs from its mockup on purpose:
+// - SHAPE is measured from the rendered drums, not drawn by hand (x 55–65).
+// - The kit list has the 4 kits built so far (rows 9–22 of the left box;
+//   checked separately above, shifted).
+const KIT_DIFFERENCES = (x: number, y: number) => (y >= 6 && y <= 17 && x >= 55 && x <= 65) || (y >= 9 && y <= 22 && x < 30);

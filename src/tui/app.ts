@@ -6,7 +6,7 @@ import { basename } from 'node:path';
 import { History, type Command } from '../core/commands';
 import type { SongEdit } from '../core/edits';
 import { serializeSong } from '../core/serialize';
-import type { Song } from '../core/song';
+import type { Instrument, Song } from '../core/song';
 import type { SongPosition } from '../engine/sequencer';
 import type { EngineStatus } from '../audio/protocol';
 import type { Key } from './input';
@@ -14,12 +14,12 @@ import { Painter, type Segment } from './painter';
 import { CellBuffer } from './screen';
 import { hex2, PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
 import { InstrumentsScreen, type InstrumentsAction } from './screens/instruments';
+import { KitsScreen, type KitsAction } from './screens/kits';
 import { NIGHT as T } from './theme';
 import { decodeWav, WavFormatError } from '../audio/wav';
 
 export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config'] as const;
 const COMING: Record<string, string> = {
-  Kits: 'The Kits screen arrives in phase 5.',
   Song: 'The Song screen arrives in phase 6.',
   Config: 'The Config screen arrives in phase 6.',
 };
@@ -33,7 +33,7 @@ export interface PlaybackControl {
   play(from: SongPosition, loop: boolean, patternLoop: boolean): void;
   stop(): void;
   edit(edit: SongEdit): void;
-  preview(slot: number, note: number): void;
+  preview(slot: number, note: number, instrument?: Instrument): void;
 }
 
 export interface AppOptions {
@@ -60,6 +60,7 @@ export class App {
   readonly song: Song;
   readonly pattern: PatternScreen;
   readonly instruments: InstrumentsScreen;
+  readonly kits: KitsScreen;
   readonly history = new History();
   private transport: 'stopped' | 'song' | 'pattern' = 'stopped';
   private confirmQuit = false;
@@ -70,6 +71,7 @@ export class App {
     this.song = options.song;
     this.pattern = new PatternScreen(this.song);
     this.instruments = new InstrumentsScreen(this.song, this.pattern);
+    this.kits = new KitsScreen(this.song, this.pattern);
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -135,6 +137,7 @@ export class App {
     }
     if (this.screenName === 'Pattern') this.pattern.handleKey(key, (action) => this.perform(action));
     if (this.screenName === 'Instr') this.instruments.handleKey(key, (action) => this.performInstruments(action));
+    if (this.screenName === 'Kits') this.kits.handleKey(key, (action) => this.performInstruments(action));
   }
 
   get screenName(): (typeof SCREENS)[number] {
@@ -162,13 +165,13 @@ export class App {
     else this.execute(action.command);
   }
 
-  private performInstruments(action: InstrumentsAction): void {
+  private performInstruments(action: InstrumentsAction | KitsAction): void {
     switch (action.type) {
       case 'command':
         this.execute(action.command);
         break;
       case 'preview':
-        if (this.options.player) this.options.player.preview(action.slot, action.note);
+        if (this.options.player) this.options.player.preview(action.slot, action.note, 'instrument' in action ? action.instrument : undefined);
         else this.showMessage(`No audio: ${this.options.audioError ?? 'no output'}`, true);
         break;
       case 'loadSample':
@@ -258,6 +261,10 @@ export class App {
       this.pattern.drawPanel(buf, 4, buf.height - 2, view);
       hints = this.pattern.hints();
       chip = this.pattern.statusChip(view);
+    } else if (name === 'Kits') {
+      this.kits.draw(buf, 2);
+      hints = this.kits.hints();
+      chip = this.kits.statusChip();
     } else if (name === 'Instr') {
       this.instruments.draw(buf, 2);
       hints = this.instruments.hints();

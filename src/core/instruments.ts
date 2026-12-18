@@ -1,7 +1,7 @@
 // New instruments, changing an instrument's kind, wave presets, and checks
 // for instruments read from song files.
 
-import type { Envelope, Instrument, Song, SynthSettings } from './song';
+import type { Envelope, Instrument, KitInstrument, KitRef, Song, SynthSettings } from './song';
 
 export const SYNTH_KINDS = ['pulse', 'wave', 'noise', 'fm', 'sample'] as const;
 export type SynthKind = (typeof SYNTH_KINDS)[number];
@@ -15,6 +15,16 @@ export const WAVE_MAX = 15;
 export const MAX_TRANSPOSE = 24;
 export const MAX_DETUNE = 50;
 export const MAX_VIBRATO = 15;
+
+/** Drums in a kit instrument, on notes C-1 to B-1. */
+export const KIT_DRUMS = 12;
+export const MAX_DRUM_PITCH = 24;
+export const MAX_CHOKE_GROUP = 4;
+
+/** A kit instrument using a built-in kit, with no tweaks. */
+export function createKitInstrument(kit: KitRef, name: string): KitInstrument {
+  return { kind: 'kit', name, kit: { id: kit.id, version: kit.version }, tweaks: new Array<null>(KIT_DRUMS).fill(null) };
+}
 
 export const DEFAULT_ENVELOPE: Envelope = { attack: 0, decay: 0.25, sustain: 0.6, release: 0.1 };
 
@@ -87,7 +97,11 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
   if (i.kind === 'kit') {
     const kit = i.kit as Record<string, unknown> | undefined;
     if (typeof kit?.id !== 'string' || !Number.isInteger(kit.version)) return 'kit must have an id and a version';
-    if (!Array.isArray(i.tweaks)) return 'tweaks must be an array';
+    if (!Array.isArray(i.tweaks) || i.tweaks.length !== KIT_DRUMS) return `tweaks must have ${KIT_DRUMS} entries`;
+    for (const [d, tweak] of i.tweaks.entries()) {
+      const problem = tweakProblem(tweak);
+      if (problem) return `tweaks[${d}] ${problem}`;
+    }
     return null;
   }
   const env = envelopeProblem(i.env);
@@ -129,6 +143,18 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
       return null;
     }
   }
+  return null;
+}
+
+function tweakProblem(tweak: unknown): string | null {
+  if (tweak === null) return null;
+  if (typeof tweak !== 'object') return 'must be an object or null';
+  const t = tweak as Record<string, unknown>;
+  const whole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+  if (!whole(t.pitch, -MAX_DRUM_PITCH, MAX_DRUM_PITCH)) return `pitch must be a whole number from -${MAX_DRUM_PITCH} to ${MAX_DRUM_PITCH}`;
+  if (!whole(t.volume, 0, 0x40)) return 'volume must be a whole number from 0 to 64';
+  if (!whole(t.pan, -64, 63)) return 'pan must be a whole number from -64 to 63';
+  if (t.choke !== null && !whole(t.choke, 1, MAX_CHOKE_GROUP)) return `choke must be null or 1 to ${MAX_CHOKE_GROUP}`;
   return null;
 }
 

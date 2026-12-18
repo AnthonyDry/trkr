@@ -5,7 +5,8 @@
 import { fileURLToPath } from 'node:url';
 import { MessageChannel, Worker, type MessagePort } from 'node:worker_threads';
 import type { SongEdit } from '../core/edits';
-import type { Song } from '../core/song';
+import type { Instrument, Song } from '../core/song';
+import { renderedKit } from '../engine/kits/bank';
 import type { SongPosition } from '../engine/sequencer';
 import type { AudioConfig, Backend } from '../config';
 import { pipeCommand } from './out-pipe';
@@ -29,6 +30,7 @@ export class AudioOutputError extends Error {
 }
 
 export class Player {
+  private readonly sentKits = new Set<string>();
   private lastStatus: EngineStatus | null = null;
 
   private readonly wake: Int32Array;
@@ -40,6 +42,7 @@ export class Player {
     private readonly webaudio: WebAudioOutput | null,
     /** The output in use, e.g. "webaudio (MacBook Pro Speakers)" or "sox". */
     readonly output: string,
+    readonly sampleRate: number,
   ) {
     this.wake = new Int32Array(wake);
   }
@@ -77,8 +80,9 @@ export class Player {
         const worker = new Worker(workerUrl, { workerData, transferList: [port2] });
         const output = await waitForReady(worker);
         const name = webaudio ? `${output} (${webaudio.deviceName})` : output;
-        const player = new Player(worker, port1, wake, webaudio, name);
+        const player = new Player(worker, port1, wake, webaudio, name, sampleRate);
         player.listen(options);
+        player.sendKits(song.instruments);
         player.send({ type: 'load', song });
         return player;
       } catch (err) {
@@ -102,14 +106,33 @@ export class Player {
     this.send({ type: 'seek', to });
   }
 
-  /** Apply the same edit to the UI's own song; the worker keeps a copy. */
-  /** Plays one note on the instrument in `slot`, for previewing it. */
-  preview(slot: number, note: number): void {
-    this.send({ type: 'preview', slot, note });
+  /** Plays one note on the instrument in `slot`, or on `instrument` if given, for previewing it. */
+  preview(slot: number, note: number, instrument?: Instrument): void {
+    if (instrument) this.sendKits([instrument]);
+    this.send({ type: 'preview', slot, note, instrument });
   }
 
+  /** Apply the same edit to the UI's own song; the worker keeps a copy. */
   edit(edit: SongEdit): void {
+    if (edit.kind === 'setInstrument' && edit.instrument) this.sendKits([edit.instrument]);
     this.send({ type: 'edit', edit });
+  }
+
+  /**
+   * Renders any kit the worker doesn't have yet, here on the UI thread, and
+   * sends its drums ahead. Rendering takes tens of milliseconds: a pause in
+   * the UI is fine, a pause in the audio worker would be a dropout.
+   */
+  private sendKits(instruments: (Instrument | null)[]): void {
+    for (const inst of instruments) {
+      if (inst?.kind !== 'kit') continue;
+      const key = `${inst.kit.id}@${inst.kit.version}`;
+      if (this.sentKits.has(key)) continue;
+      const rendered = renderedKit(inst.kit, this.sampleRate);
+      if (!rendered) continue;
+      this.sentKits.add(key);
+      this.send({ type: 'kit', id: inst.kit.id, version: inst.kit.version, drums: rendered.drums });
+    }
   }
 
   get status(): EngineStatus | null {

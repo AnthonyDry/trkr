@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { History, loadSample, setInstrument } from '../src/core/commands';
-import { createInstrument, firstFreeSlot, instrumentProblem, patternsUsing, SYNTH_KINDS, WAVE_PRESETS } from '../src/core/instruments';
+import { findKit } from '../src/engine/kits/registry';
+import { createInstrument, createKitInstrument, firstFreeSlot, instrumentProblem, patternsUsing, SYNTH_KINDS, WAVE_PRESETS } from '../src/core/instruments';
 import { parseSong, serializeSong, SongFormatError } from '../src/core/serialize';
 import { createEmptySong } from '../src/core/song';
 import { createVoice } from '../src/engine/voices';
@@ -82,6 +83,37 @@ describe('instruments in song files', () => {
     expect(bad({ ...createInstrument('noise', 'n'), short: 'yes' })).toThrow(/short must be/);
     expect(bad({ ...createInstrument('fm', 'f'), modEnv: null })).toThrow(/modEnv/);
     expect(bad({ ...createInstrument('sample', 's'), sample: -1, loop: [5, 2] })).toThrow(/loop must be/);
+  });
+
+  it('makes a kit instrument that refers to the kit by id and version only', () => {
+    const inst = createKitInstrument(findKit('909', 1)!, '909 kit');
+    expect(inst).toEqual({ kind: 'kit', name: '909 kit', kit: { id: '909', version: 1 }, tweaks: new Array(12).fill(null) });
+    expect(instrumentProblem(inst, 0)).toBeNull();
+  });
+
+  it('round-trips kit instruments with their tweaks', () => {
+    const song = createEmptySong();
+    const kit = createKitInstrument({ id: '808', version: 1 }, '808 kit');
+    kit.tweaks[2] = { pitch: 2, volume: 0x38, pan: 0, choke: null };
+    kit.tweaks[6] = { pitch: -24, volume: 0, pan: -64, choke: 4 };
+    song.instruments[8] = kit;
+    expect(parseSong(serializeSong(song)).instruments[8]).toEqual(kit);
+  });
+
+  it('rejects broken kit tweaks, saying which drum', () => {
+    const bad = (tweaks: unknown) => {
+      const raw = JSON.parse(serializeSong(createEmptySong()));
+      raw.instruments[8] = { ...createKitInstrument({ id: '808', version: 1 }, 'k'), tweaks };
+      return () => parseSong(JSON.stringify(raw));
+    };
+    const with2 = (t: unknown) => Object.assign(new Array(12).fill(null), { 2: t });
+    expect(bad([])).toThrow(/tweaks must have 12 entries/);
+    expect(bad(with2('loud'))).toThrow(/tweaks\[2\] must be an object/);
+    expect(bad(with2({ pitch: 25, volume: 0, pan: 0, choke: null }))).toThrow(/tweaks\[2\] pitch/);
+    expect(bad(with2({ pitch: 0, volume: 65, pan: 0, choke: null }))).toThrow(/volume/);
+    expect(bad(with2({ pitch: 0, volume: 0, pan: 64, choke: null }))).toThrow(/pan/);
+    expect(bad(with2({ pitch: 0, volume: 0, pan: 0, choke: 5 }))).toThrow(/choke/);
+    expect(bad(with2({ pitch: 0, volume: 0, pan: 0, choke: 1 }))).not.toThrow();
   });
 });
 

@@ -2,7 +2,7 @@
 
 import type { MessagePort } from 'node:worker_threads';
 import type { SongEdit } from '../core/edits';
-import type { Song } from '../core/song';
+import type { Instrument, Song } from '../core/song';
 import type { SongPosition } from '../engine/sequencer';
 
 export type ToEngine =
@@ -11,8 +11,13 @@ export type ToEngine =
   | { type: 'play'; from?: SongPosition; loop?: boolean; patternLoop?: boolean }
   /** Stops the song and any preview note. */
   | { type: 'stop' }
-  /** Plays one note on an instrument, on top of whatever is playing. */
-  | { type: 'preview'; slot: number; note: number }
+  /**
+   * Plays one note on an instrument, on top of whatever is playing: the one
+   * in `slot`, or `instrument` if given (to hear a kit before using it).
+   */
+  | { type: 'preview'; slot: number; note: number; instrument?: Instrument }
+  /** Drums rendered by the UI thread, sent before the edits that use the kit. */
+  | { type: 'kit'; id: string; version: number; drums: (Float32Array | null)[] }
   | { type: 'seek'; to: SongPosition }
   | { type: 'close' };
 
