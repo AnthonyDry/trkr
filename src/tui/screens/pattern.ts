@@ -318,19 +318,22 @@ export class PatternScreen {
     }
     const digit = hexDigit(ch);
     if (digit === null) return false;
-    if (this.field === 'inst') this.write(act, { ...cell, inst: (((cell.inst ?? 0) << 4) | digit) & 0xff });
+    if (this.field === 'inst') {
+      // The typed instrument is the current one too, so the next note gets it.
+      this.instrument = (((cell.inst ?? 0) << 4) | digit) & 0xff;
+      this.write(act, { ...cell, inst: this.instrument });
+    }
     if (this.field === 'vol') this.write(act, { ...cell, vol: Math.min(MAX_VOLUME, (((cell.vol ?? 0) << 4) | digit) & 0xff) });
     return true;
   }
 
   /** On a note, changes that row's instrument; elsewhere, the instrument new notes get. */
+  /** [ ]: picks the next instrument; on a note it also changes that note's. Either way the next note gets it. */
   private cycleInstrument(delta: number, act: (action: PatternAction) => void): void {
     const cell = this.cell;
-    if (cell.note !== null && cell.note !== NOTE_OFF) {
-      this.write(act, { ...cell, inst: this.nextInstrument(cell.inst ?? this.instrument, delta) });
-    } else {
-      this.instrument = this.nextInstrument(this.instrument, delta);
-    }
+    const onNote = cell.note !== null && cell.note !== NOTE_OFF;
+    this.instrument = this.nextInstrument(onNote ? cell.inst ?? this.instrument : this.instrument, delta);
+    if (onNote) this.write(act, { ...cell, inst: this.instrument });
   }
 
   /** The next slot with an instrument in it, or simply the next slot if there are none. */

@@ -179,13 +179,40 @@ describe('pattern editing', () => {
     expect(app.pattern.instrument).toBe(8);
   });
 
-  it('changes only that row’s instrument when [ or ] is pressed on a note', () => {
+  it('changes the note’s instrument with [ or ] on a note, and the next note gets it too', () => {
     const { app } = setup();
     type(app, 'z');
     app.pattern.row = 0;
     type(app, ']');
     expect(cell(app, 0, 0).inst).toBe(2);
-    expect(app.pattern.instrument).toBe(1);
+    expect(app.pattern.instrument).toBe(2);
+    app.pattern.row = 4;
+    type(app, 'x');
+    expect(cell(app, 4, 0)).toMatchObject({ note: 62, inst: 2 });
+  });
+
+  it('starts from the note’s own instrument, not the current one', () => {
+    const { app } = setup();
+    type(app, 'z');
+    app.pattern.row = 0;
+    app.pattern.instrument = 8;
+    type(app, ']');
+    expect(cell(app, 0, 0).inst).toBe(2); // 01 → 02, not 08 → 01
+    expect(app.pattern.instrument).toBe(2);
+  });
+
+  it('makes an instrument typed into the instrument column the current one', () => {
+    const { app } = setup();
+    type(app, 'z');
+    app.pattern.row = 0;
+    type(app, '\x1b[C' + '03');
+    expect(cell(app, 0, 0).inst).toBe(3);
+    expect(app.pattern.instrument).toBe(3);
+    app.pattern.field = 'note';
+    app.pattern.row = 1;
+    type(app, 'c');
+    expect(cell(app, 1, 0)).toMatchObject({ note: 64, inst: 3 });
+    expect(screenText(app).lines()[2]).toContain('INST  03  sub bass');
   });
 
   it('selects with Shift+arrows, and a plain move drops the selection', () => {

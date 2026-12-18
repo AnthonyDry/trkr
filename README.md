@@ -91,7 +91,7 @@ pick yours on the Config screen.
 | 1 (§ on Swedish, & on AZERTY) | note off |
 | 0–9, A–F | type into the instrument, volume and effect columns |
 | + − (or * /) | octave up / down |
-| [ ] (or < >) | previous / next instrument |
+| [ ] (or < >) | previous / next instrument for the next notes; on a note, that note's too |
 | Ctrl+↑ / Ctrl+↓ | edit step: rows to move after each note |
 | arrows, PgUp, PgDn, Home, End | move |
 | Tab / Shift+Tab | next / previous track |
