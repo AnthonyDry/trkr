@@ -15,6 +15,17 @@ export const WAVE_MAX = 15;
 export const MAX_TRANSPOSE = 24;
 export const MAX_DETUNE = 50;
 export const MAX_VIBRATO = 15;
+export const MAX_DRIVE = 0x40;
+export const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass'] as const;
+export const MAX_CUTOFF = 0x40;
+export const DEFAULT_CUTOFF = 0x30;
+export const MAX_RESONANCE = 0x40;
+export const DEFAULT_RESONANCE = 0x10;
+export const MAX_FILTER_ENV = 0x40;
+export const MAX_CRUSH = 15;
+export const MAX_DECIMATE = 15;
+/** Synth settings every kind shares; they carry over when the kind changes. */
+const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate'] as const;
 
 /** Drums in a kit instrument, on notes C-1 to B-1. */
 export const KIT_DRUMS = 12;
@@ -52,23 +63,30 @@ export function createInstrument<K extends SynthKind>(kind: K, name: string, fro
 
 function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null): SynthInstrument {
   const env = from && from.kind !== 'kit' ? { ...from.env } : { ...DEFAULT_ENVELOPE };
-  const common: SynthSettings = {};
+  const common: Record<string, unknown> = {};
   if (from && from.kind !== 'kit') {
-    for (const key of ['volume', 'transpose', 'detune', 'vibrato'] as const) {
+    for (const key of COMMON_SETTINGS) {
       if (from[key] !== undefined) common[key] = from[key];
     }
   }
   switch (kind) {
     case 'pulse':
-      return { kind, name, env, width: 0.5, sweep: 0, ...common };
+      return { kind, name, env, width: 0.5, sweep: 0, ...(common as SynthSettings) };
     case 'wave':
-      return { kind, name, env, table: [...WAVE_PRESETS[0]!.table], ...common };
+      return { kind, name, env, table: [...WAVE_PRESETS[0]!.table], ...(common as SynthSettings) };
     case 'noise':
-      return { kind, name, env, short: false, ...common };
+      return { kind, name, env, short: false, ...(common as SynthSettings) };
     case 'fm':
-      return { kind, name, env, ratio: 2, index: 2, modEnv: { attack: 0, decay: 0.3, sustain: 0.25, release: 0.2 }, ...common };
+      return { kind, name, env, ratio: 2, index: 2, modEnv: { attack: 0, decay: 0.3, sustain: 0.25, release: 0.2 }, ...(common as SynthSettings) };
     case 'sample':
-      return { kind, name, env: from && from.kind !== 'kit' ? env : { attack: 0, decay: 0, sustain: 1, release: 0.05 }, sample: -1, rootNote: 60, ...common };
+      return {
+        kind,
+        name,
+        env: from && from.kind !== 'kit' ? env : { attack: 0, decay: 0, sustain: 1, release: 0.05 },
+        sample: -1,
+        rootNote: 60,
+        ...(common as SynthSettings),
+      };
   }
 }
 
@@ -108,15 +126,25 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
   if (env) return `env ${env}`;
   const range = (key: string, min: number, max: number, integer = true) => {
     const v = i[key];
-    if (v === undefined && ['volume', 'transpose', 'detune', 'vibrato', 'loop'].includes(key)) return null;
+    if (v === undefined && [...COMMON_SETTINGS, 'loop'].includes(key as (typeof COMMON_SETTINGS)[number])) return null;
     if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v))) {
       return `${key} must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max}`;
     }
     return null;
   };
   const common =
-    range('volume', 0, 0x40) ?? range('transpose', -MAX_TRANSPOSE, MAX_TRANSPOSE) ?? range('detune', -MAX_DETUNE, MAX_DETUNE) ?? range('vibrato', 0, MAX_VIBRATO);
+    range('volume', 0, 0x40) ??
+    range('transpose', -MAX_TRANSPOSE, MAX_TRANSPOSE) ??
+    range('detune', -MAX_DETUNE, MAX_DETUNE) ??
+    range('vibrato', 0, MAX_VIBRATO) ??
+    range('drive', 0, MAX_DRIVE) ??
+    range('cutoff', 0, MAX_CUTOFF) ??
+    range('resonance', 0, MAX_RESONANCE) ??
+    range('filterEnv', -MAX_FILTER_ENV, MAX_FILTER_ENV) ??
+    range('crush', 0, MAX_CRUSH) ??
+    range('decimate', 0, MAX_DECIMATE);
   if (common) return common;
+  if (i.filter !== undefined && !(FILTER_TYPES as readonly unknown[]).includes(i.filter)) return `filter must be one of ${FILTER_TYPES.join(', ')}`;
   switch (i.kind) {
     case 'pulse':
       return range('width', 0, 1, false) ?? range('sweep', -1000, 1000, false);

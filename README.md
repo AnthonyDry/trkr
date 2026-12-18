@@ -129,6 +129,26 @@ A value of `00` repeats the last value that command had on the track.
 | `Axy` | volume slide: up x or down y a tick |
 | `Rxy` | retrigger every y ticks; x changes the volume each time, as in FastTracker 2 (1–5 down by 1 to 16, 6 ×⅔, 7 ×½, 9–D up by 1 to 16, E ×1.5, F ×2) |
 
+## Instrument effects
+
+Every synth and sample instrument has an EFFECTS section on the
+Instruments screen, under the sliders. They run in this order on each note:
+
+1. **Drive** (00–40), before the filter: pushes the sound into a soft
+   clipper for grit and warmth.
+2. **Filter**: off, low-pass, high-pass or band-pass. **Cutoff** (00–40)
+   runs from 20 Hz to 20 kHz, **resonance** (00–40) adds a peak at the
+   cutoff, and **filt env** (−40 to +40) lets the volume envelope move the
+   cutoff up (or down) by as much as 8 octaves, for plucks and sweeps.
+3. The volume envelope.
+4. **Bitcrush** (0–F), after the envelope: fewer bits as it rises, down to
+   1 bit at F.
+5. **Decimate** (0–F): holds each sample longer, up to 32 samples at F,
+   for a lo-fi, aliased sound.
+
+All of them are off in a new instrument, and in songs saved before they
+existed.
+
 ## Song format
 
 A song is one JSON file, samples included, so it can be shared as is.

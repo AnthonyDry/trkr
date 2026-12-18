@@ -1,7 +1,21 @@
 // The controls on the Instruments screen for each kind of instrument, and
 // how their on-screen values map to the song's units.
 
-import { MAX_DETUNE, MAX_TRANSPOSE, MAX_VIBRATO, WAVE_PRESETS } from '../../core/instruments';
+import {
+  DEFAULT_CUTOFF,
+  DEFAULT_RESONANCE,
+  FILTER_TYPES,
+  MAX_CRUSH,
+  MAX_CUTOFF,
+  MAX_DECIMATE,
+  MAX_DETUNE,
+  MAX_DRIVE,
+  MAX_FILTER_ENV,
+  MAX_RESONANCE,
+  MAX_TRANSPOSE,
+  MAX_VIBRATO,
+  WAVE_PRESETS,
+} from '../../core/instruments';
 import { noteName } from '../../core/notes';
 import { MAX_VOLUME, type Envelope, type Instrument } from '../../core/song';
 
@@ -189,6 +203,79 @@ const loop: Control = {
     return null; // turning it on needs the sample's length; the screen does that
   },
 };
+
+// --- Effects -----------------------------------------------------------------
+
+const drive = slider('drive', 'DRIVE', {
+  get: (i) => synth(i).drive ?? 0,
+  set: (i, v) => ({ ...synth(i), drive: v }),
+  min: 0,
+  max: MAX_DRIVE,
+  coarse: 4,
+  format: hex2,
+});
+const FILTER_NAMES = { lowpass: 'low-pass', highpass: 'high-pass', bandpass: 'band-pass' } as const;
+/** Off, then each filter type in turn. */
+const filterType: Control = {
+  id: 'filter',
+  label: 'FILTER',
+  value: (i) => {
+    const type = synth(i).filter;
+    return type ? FILTER_NAMES[type] : 'off';
+  },
+  adjust(i, dir) {
+    const options = [undefined, ...FILTER_TYPES];
+    const at = options.indexOf(synth(i).filter);
+    const next = options[(at + dir + options.length) % options.length];
+    const rest = { ...synth(i) };
+    delete rest.filter;
+    return next ? { ...rest, filter: next } : rest;
+  },
+};
+const cutoff = slider('cutoff', 'CUTOFF', {
+  get: (i) => synth(i).cutoff ?? DEFAULT_CUTOFF,
+  set: (i, v) => ({ ...synth(i), cutoff: v }),
+  min: 0,
+  max: MAX_CUTOFF,
+  coarse: 4,
+  format: hex2,
+});
+const resonance = slider('resonance', 'RESONANCE', {
+  get: (i) => synth(i).resonance ?? DEFAULT_RESONANCE,
+  set: (i, v) => ({ ...synth(i), resonance: v }),
+  min: 0,
+  max: MAX_RESONANCE,
+  coarse: 4,
+  format: hex2,
+});
+const filterEnv = slider('filterEnv', 'FILT ENV', {
+  get: (i) => synth(i).filterEnv ?? 0,
+  set: (i, v) => ({ ...synth(i), filterEnv: v }),
+  min: -MAX_FILTER_ENV,
+  max: MAX_FILTER_ENV,
+  coarse: 4,
+  format: (v) => (v === 0 ? '00' : signed(v, hex2)),
+});
+const crush = slider('crush', 'BITCRUSH', {
+  get: (i) => synth(i).crush ?? 0,
+  set: (i, v) => ({ ...synth(i), crush: v }),
+  min: 0,
+  max: MAX_CRUSH,
+  format: hex2,
+});
+const decimate = slider('decimate', 'DECIMATE', {
+  get: (i) => synth(i).decimate ?? 0,
+  set: (i, v) => ({ ...synth(i), decimate: v }),
+  min: 0,
+  max: MAX_DECIMATE,
+  format: hex2,
+});
+
+/** The effects grid, for every kind but kit: drive and the filter run before the envelope, bitcrush and decimate after it. */
+export function fxControlsFor(inst: Instrument): [Control | null, Control | null][] {
+  if (inst.kind === 'kit') return [];
+  return [[drive, filterType], [crush, cutoff], [decimate, resonance], [null, filterEnv]];
+}
 
 /** The slider grid for an instrument: rows of [left, right]. */
 export function controlsFor(inst: Instrument): [Control | null, Control | null][] {

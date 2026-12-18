@@ -14,6 +14,7 @@ import type { CellBuffer } from '../screen';
 import { instrumentColour, theme as T } from '../theme';
 import {
   controlsFor,
+  fxControlsFor,
   ENV_STAGES,
   envelopeShape,
   envValue,
@@ -82,7 +83,7 @@ export class InstrumentsScreen {
     const inst = this.instrument;
     if (!inst) return ['type'];
     if (inst.kind === 'kit') return ['type', 'name', 'kit'];
-    const controls = controlsFor(inst).flat().filter((c): c is Control => c !== null).map((c) => c.id);
+    const controls = [...controlsFor(inst), ...fxControlsFor(inst)].flat().filter((c): c is Control => c !== null).map((c) => c.id);
     const env = ENV_STAGES.map((s) => `env.${s}`);
     const mod = inst.kind === 'fm' ? ENV_STAGES.map((s) => `mod.${s}`) : [];
     return ['type', 'name', ...controls, ...env, ...mod];
@@ -254,7 +255,7 @@ export class InstrumentsScreen {
       this.write(act, { ...inst, loop: [0, length] });
       return;
     }
-    const control = controlsFor(inst).flat().find((c) => c?.id === this.focus);
+    const control = [...controlsFor(inst), ...fxControlsFor(inst)].flat().find((c) => c?.id === this.focus);
     const next = control?.adjust?.(inst, dir, fine);
     if (next) this.write(act, next, `${this.slot}:${this.focus}`);
   }
@@ -353,7 +354,11 @@ export class InstrumentsScreen {
     const listBox = boxColours(this.area === 'list');
     const editBox = boxColours(this.area === 'edit');
     drawBox(buf, 0, top + 2, LIST_WIDTH, 'INSTRUMENTS', listBox.title, list, listBox.border);
-    const edit = this.editRows(editWidth - 4, colour);
+    // On short terminals the graph shrinks, down to one row, to keep the box on screen.
+    const room = buf.height - top - 6;
+    let edit = this.editRows(editWidth - 4, colour, GRAPH_ROWS);
+    const over = edit.length - room;
+    if (over > 0) edit = this.editRows(editWidth - 4, colour, Math.max(1, GRAPH_ROWS - over), over >= GRAPH_ROWS);
     while (edit.length < list.length) edit.push({ segs: [] });
     drawBox(buf, LIST_WIDTH + 1, top + 2, editWidth, title, editBox.title, edit, editBox.border);
   }
@@ -394,7 +399,8 @@ export class InstrumentsScreen {
     return rows;
   }
 
-  private editRows(width: number, colour: string): BoxRow[] {
+  /** The edit box's rows, with the envelope or wave graph `graphRows` tall; `compact` drops the blank line above the effects. */
+  private editRows(width: number, colour: string, graphRows: number, compact = false): BoxRow[] {
     const inst = this.instrument;
     const rows: BoxRow[] = [];
     const add = (...segs: Segment[]) => rows.push({ segs });
@@ -440,6 +446,9 @@ export class InstrumentsScreen {
     }
 
     for (const pair of controlsFor(inst)) add(...pair.flatMap((c) => this.controlSegments(c, inst, colour)));
+    if (!compact) add();
+    add(['EFFECTS', T.label, T.bg, true], ['   pre: drive, filter   post: bitcrush, decimate', T.dim, T.bg]);
+    for (const pair of fxControlsFor(inst)) add(...pair.flatMap((c) => this.controlSegments(c, inst, colour)));
     add();
 
     const env = this.focus.startsWith('mod.') && inst.kind === 'fm' ? inst.modEnv : inst.env;
@@ -447,9 +456,9 @@ export class InstrumentsScreen {
       const value = inst.table[this.tableStep] ?? 0;
       add(['WAVE TABLE', T.label, T.bg, true], ['       STEP ', T.label, T.bg], [hex2(this.tableStep), T.bright, T.bg, true],
         ['   VALUE ', T.label, T.bg], [value.toString(16).toUpperCase(), T.bright, T.bg, true], ['   0–F sets  ←→ moves', T.label, T.bg]);
-      const heights = inst.table.map((v) => ((v + 1) / (WAVE_MAX + 1)) * GRAPH_ROWS * 8);
-      for (let r = 0; r < GRAPH_ROWS; r++) {
-        const text = graphRow(heights, r, GRAPH_ROWS);
+      const heights = inst.table.map((v) => ((v + 1) / (WAVE_MAX + 1)) * graphRows * 8);
+      for (let r = 0; r < graphRows; r++) {
+        const text = graphRow(heights, r, graphRows);
         rows.push({
           bg: T.panel,
           segs: [...text].map((ch, x): Segment => [ch, colour, x === this.tableStep ? T.sel : T.panel]),
@@ -458,8 +467,9 @@ export class InstrumentsScreen {
       add(...Array.from({ length: WAVE_STEPS }, (_, x): Segment => (x === this.tableStep ? ['▲', T.accent, T.bg, true] : ['─', T.dim, T.bg])));
     } else {
       add(...this.envelopeHeader(inst));
-      const { heights, marks } = envelopeShape(env, width);
-      for (let r = 0; r < GRAPH_ROWS; r++) rows.push({ bg: T.panel, segs: [[graphRow(heights, r, GRAPH_ROWS), colour, T.panel]] });
+      const { heights: full, marks } = envelopeShape(env, width);
+      const heights = full.map((h) => (h * graphRows) / GRAPH_ROWS);
+      for (let r = 0; r < graphRows; r++) rows.push({ bg: T.panel, segs: [[graphRow(heights, r, graphRows), colour, T.panel]] });
       const at = new Map(Object.entries(marks).map(([k, x]) => [x, k]));
       add(...Array.from({ length: width }, (_, x): Segment => (at.has(x) ? [at.get(x)!, T.label, T.bg, true] : ['─', T.dim, T.bg])));
     }

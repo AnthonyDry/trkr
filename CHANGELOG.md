@@ -12,6 +12,9 @@ The first release.
   vibrato (4), volume slide (A) and retrigger (R).
 - Instruments: pulse, wave, noise and FM synths, WAV samples, envelopes
   and modulation, auditioned as you edit.
+- Instrument effects: drive and a low-, high- or band-pass filter with
+  resonance and an envelope amount before the volume envelope, bitcrush
+  and decimate after it.
 - Drum kits: 808, 909, chip and lo-fi, with pitch, volume, pan and choke
   groups for every drum.
 - Song screen: order list, loop range, pattern names and lengths, tempo.

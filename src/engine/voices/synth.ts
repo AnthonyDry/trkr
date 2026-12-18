@@ -1,10 +1,11 @@
 // What every synth voice shares: the volume envelope, the instrument's
-// volume, transpose, detune and vibrato. Subclasses produce one sample of
-// raw waveform at a time.
+// volume, transpose, detune, vibrato and effects. Subclasses produce one
+// sample of raw waveform at a time.
 
 import { noteFrequency } from '../../core/notes';
 import { MAX_VOLUME, type Envelope, type SynthSettings } from '../../core/song';
 import { EnvelopeGenerator } from '../envelope';
+import { InstrumentFx } from './fx';
 import type { Voice } from './voice';
 
 export const VIBRATO_HZ = 6;
@@ -22,6 +23,7 @@ export abstract class SynthVoice implements Voice {
   private readonly vibratoDepth: number;
   private readonly vibratoStep: number;
   private vibratoPhase = 0;
+  private readonly fx: InstrumentFx;
 
   constructor(
     settings: SynthSettings & { env: Envelope },
@@ -33,6 +35,7 @@ export abstract class SynthVoice implements Voice {
     this.vibratoDepth = (settings.vibrato ?? 0) * VIBRATO_STEP;
     this.vibratoStep = VIBRATO_HZ / sampleRate;
     this.maxFreq = sampleRate * 0.45;
+    this.fx = new InstrumentFx(settings, sampleRate);
   }
 
   get active(): boolean {
@@ -53,14 +56,18 @@ export abstract class SynthVoice implements Voice {
   render(out: Float32Array, offset: number, frames: number): void {
     const vibrato = this.vibratoDepth > 0;
     const bend = this.bend === 0 ? 1 : 2 ** (this.bend / 12);
+    const { pre, post } = this.fx;
     for (let i = 0; i < frames; i++) {
       let freq = this.freq * bend;
       if (vibrato) {
         freq *= 2 ** ((this.vibratoDepth * Math.sin(2 * Math.PI * this.vibratoPhase)) / 12);
         this.vibratoPhase = (this.vibratoPhase + this.vibratoStep) % 1;
       }
-      const v = this.oscillate(Math.min(freq, this.maxFreq) / this.sampleRate);
-      out[offset + i] = v * this.env.next() * this.gain;
+      const level = this.env.next();
+      let v = this.oscillate(Math.min(freq, this.maxFreq) / this.sampleRate);
+      if (pre) v = this.fx.before(v, level);
+      v *= level * this.gain;
+      out[offset + i] = post ? this.fx.after(v) : v;
     }
   }
 

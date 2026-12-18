@@ -22,7 +22,7 @@ export interface Song {
   bpm: number; // 32–300
   rowsPerBeat: number; // 4 = each row is a 16th note
   ticksPerRow: number; // 6, the resolution effects run at
-  tracks: TrackSettings[]; // always 4
+  tracks: TrackSettings[]; // always TRACK_COUNT (6)
   order: number[]; // pattern indices, top to bottom
   loop: [number, number] | null; // order range to loop, e.g. [2, 5]
   patterns: Pattern[];
@@ -72,7 +72,18 @@ export interface SynthSettings {
   transpose?: number; // semitones, -24..24, default 0
   detune?: number; // cents, -50..50, default 0
   vibrato?: number; // depth 0–F in eighths of a semitone, at 6 Hz; default 0
+  // Effects, in the order they run: drive, filter, the volume envelope,
+  // then bitcrush and decimate. All are off when missing.
+  drive?: number; // 00–40: gain into a soft clipper, before the filter
+  filter?: FilterType; // missing: no filter
+  cutoff?: number; // 00–40: 20 Hz to 20 kHz, evenly in pitch; default 30
+  resonance?: number; // 00–40; default 10
+  filterEnv?: number; // -40..40: how far the volume envelope moves the cutoff, up to 8 octaves; default 0
+  crush?: number; // 0–F: fewer bits as it rises, 15 bits at 1 down to 1 bit at F
+  decimate?: number; // 0–F: holds each sample longer as it rises, up to 32 samples at F
 }
+
+export type FilterType = 'lowpass' | 'highpass' | 'bandpass';
 
 export interface PulseInstrument extends SynthSettings {
   kind: 'pulse';

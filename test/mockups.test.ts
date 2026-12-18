@@ -28,7 +28,10 @@ function envelopeFromValues(a: number, d: number, s: number, r: number) {
 //   envelope's real values (rows 14–20, the graph and its A/D/S/R axis).
 // - The mockup gives C two jobs (copy, and a preview note); copying moved to
 //   Ctrl+D, and the list footer shows ↑↓ to change slot instead (row 22).
-const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 14 && y <= 20 && x >= 33 && x < 90) || (y === 22 && x < 30);
+// - The EFFECTS rows came after the mockup. They sit under the sliders, so
+//   the edit box below row 11 moved down; its first rows are checked in
+//   test/instrument-fx.test.ts.
+const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 12 && x >= 31) || (y === 22 && x < 30);
 
 interface Fixture {
   width: number;
