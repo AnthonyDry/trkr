@@ -156,16 +156,15 @@ describe('pattern editing', () => {
     expect(cell(app, 0, 0).fx).toEqual({ cmd: '3', arg: 0xf3 });
   });
 
-  it('clears a cell with Delete, and pulls the rows below up with Backspace', () => {
+  it('clears a cell with Delete or Backspace, leaving the rows below where they are', () => {
     const { app } = setup();
     type(app, 'zxc');
     app.pattern.row = 0;
     press(app, 'delete');
     expect(cell(app, 0, 0).note).toBeNull();
+    app.pattern.row = 1;
     press(app, 'backspace');
-    expect(cell(app, 0, 0).note).toBe(62);
-    expect(cell(app, 1, 0).note).toBe(64);
-    expect(cell(app, 2, 0).note).toBeNull();
+    expect([0, 1, 2].map((r) => cell(app, r, 0).note)).toEqual([null, null, 64]);
   });
 
   it('changes the current instrument with [ and ], skipping empty slots', () => {

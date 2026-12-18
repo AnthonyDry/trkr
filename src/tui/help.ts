@@ -58,7 +58,7 @@ function screenSection(screen: HelpScreen): Section {
           ['Ctrl+C X V', 'copy cut paste'],
           ['Alt+↑↓', 'transpose'],
           ['Del Bksp', 'clear the column'],
-          ['  on a note', 'clear / pull up'],
+          ['  on a note', 'clear the cell'],
           ['Enter', 'play from here'],
           ['F9 / F10', 'mute / solo'],
         ],

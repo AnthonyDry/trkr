@@ -168,9 +168,10 @@ describe('clearing with Delete and Backspace', () => {
     expect(rows[1]![1]!.note).toBe(NOTE_OFF);
   });
 
-  it('removes the cell and pulls the track up with Backspace on the note', () => {
+  it('clears the whole cell with Backspace on the note too, without moving the notes below', () => {
     const { app, rows } = withBlock();
     type(app, KEYS.backspace);
-    expect(rows[0]![1]!.note).toBe(NOTE_OFF);
+    expect(rows[0]![1]).toEqual(createEmptyCell());
+    expect(rows[1]![1]!.note).toBe(NOTE_OFF);
   });
 });

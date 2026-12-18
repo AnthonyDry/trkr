@@ -2,7 +2,7 @@
 // selection, and the playhead, plus the info line and sidebar around it.
 // Layout and colours follow the Editing and Playing mockups.
 
-import { pullUp, setCell, setCells, setTrack, type Command } from '../../core/commands';
+import { setCell, setCells, setTrack, type Command } from '../../core/commands';
 import { noteName } from '../../core/notes';
 import { createEmptyCell, MAX_VOLUME, NOTE_OFF, TRACK_COUNT, type Cell, type Pattern, type Song } from '../../core/song';
 import { EFFECT_NAMES } from '../../engine/effects';
@@ -142,12 +142,9 @@ export class PatternScreen {
       return true;
     }
     if (key.name === 'delete' || key.name === 'backspace') {
-      // In the instrument, volume and effect columns both keys clear just
-      // that column. On the note, Delete clears the cell and Backspace also
-      // pulls the rest of the track up.
-      if (this.field !== 'note') this.write(act, { ...this.cell, [this.field]: null });
-      else if (key.name === 'delete') this.write(act, createEmptyCell());
-      else act({ type: 'command', command: pullUp(this.song, this.patternIndex, this.row, this.track) });
+      // Both keys clear without moving anything: just the column in the
+      // instrument, volume and effect columns, the whole cell on the note.
+      this.write(act, this.field === 'note' ? createEmptyCell() : { ...this.cell, [this.field]: null });
       return true;
     }
     if (key.ctrl || key.alt || key.text === undefined) return false;

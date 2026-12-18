@@ -127,20 +127,6 @@ export function setCells(song: Song, pattern: number, cells: { row: number; trac
   };
 }
 
-/** Removes one track's cell at `row` and pulls the cells below it up one row. */
-export function pullUp(song: Song, pattern: number, row: number, track: number): Command {
-  const rows = song.patterns[pattern]?.rows ?? [];
-  const edits: SongEdit[] = [];
-  const inverse: SongEdit[] = [];
-  for (let r = row; r < rows.length; r++) {
-    const old = rows[r]?.[track] ?? createEmptyCell();
-    const next = rows[r + 1]?.[track] ?? createEmptyCell();
-    edits.push({ kind: 'setCell', pattern, row: r, track, cell: { ...next } });
-    inverse.push({ kind: 'setCell', pattern, row: r, track, cell: { ...old } });
-  }
-  return { edits, inverse, undoable: true };
-}
-
 export function setTrack(song: Song, track: number, settings: Partial<TrackSettings>): Command {
   const current = song.tracks[track];
   const old: Partial<TrackSettings> = {};

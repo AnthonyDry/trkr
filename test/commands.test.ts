@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { History, pullUp, setCell, setTrack } from '../src/core/commands';
+import { History, setCell, setTrack } from '../src/core/commands';
 import { createEmptyCell, createEmptySong } from '../src/core/song';
 
 const C4 = { note: 60, inst: 1, vol: null, fx: null };
@@ -37,26 +37,6 @@ describe('commands and history', () => {
     history.execute(song, setCell(song, 0, 1, 0, E4));
     expect(history.canRedo).toBe(false);
     expect(history.redo(song)).toBeNull();
-  });
-
-  it('pulls the cells below up one row on one track, and undoes that', () => {
-    const song = createEmptySong();
-    const rows = song.patterns[0]!.rows;
-    rows[2]![0] = { ...C4 };
-    rows[3]![0] = { ...E4 };
-    rows[63]![0] = { ...E4 };
-    rows[3]![1] = { ...C4 };
-    const history = new History();
-    history.execute(song, pullUp(song, 0, 2, 0));
-    expect(rows[2]![0]).toEqual(E4);
-    expect(rows[3]![0]).toEqual(createEmptyCell());
-    expect(rows[62]![0]).toEqual(E4);
-    expect(rows[63]![0]).toEqual(createEmptyCell());
-    expect(rows[3]![1]).toEqual(C4); // other tracks stay put
-    history.undo(song);
-    expect(rows[2]![0]).toEqual(C4);
-    expect(rows[3]![0]).toEqual(E4);
-    expect(rows[63]![0]).toEqual(E4);
   });
 
   it('applies track settings without putting them on the undo stack', () => {

@@ -99,8 +99,7 @@ pick yours on the Config screen.
 | Ctrl+C / Ctrl+X / Ctrl+V | copy / cut / paste the block (or the cell) |
 | Alt+↑ / Alt+↓ | transpose the block a semitone |
 | Delete / Backspace | in the instrument, volume or effect column: clear just that column |
-| Delete on a note | clear the whole cell |
-| Backspace on a note | remove the cell and pull the rest of the track up |
+| Delete / Backspace on a note | clear the whole cell; the notes below stay where they are |
 | Enter | play from this row, looping the pattern |
 | F9 / F10 | mute / solo the track |
 
