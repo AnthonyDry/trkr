@@ -297,6 +297,14 @@ export class App implements ConfigHost, FileHost {
       this.showMessage(action.text, action.error);
       return;
     }
+    if (action.type === 'ask') {
+      this.ask(action.label, action.text, action.submit);
+      return;
+    }
+    if (action.type === 'seal') {
+      this.history.seal();
+      return;
+    }
     this.execute(action.command);
     // Hear notes as they are typed, while stopped.
     if (!this.config.keyboard.preview || this.playing || !this.player) return;

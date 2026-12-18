@@ -139,6 +139,7 @@ pick yours on the Config screen.
 | Delete / Backspace on a note | clear the whole cell; the notes below stay where they are |
 | Enter | play from this row, looping the pattern |
 | F9 / F10 | mute / solo the track |
+| ↑ from row 00 | go up to the track's `vol` and `pan` lines, under the track headers. There ←→ change the value (by 4 or 8; Shift by 1), Enter types one (volume 00–40, pan L64–R63 or C), Tab moves to the next track, ↓ goes back to the grid |
 
 ### Instr, Kits, Song and Config
 

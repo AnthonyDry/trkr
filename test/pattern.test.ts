@@ -105,7 +105,7 @@ describe('pattern editing', () => {
     expect(app.pattern.row).toBe(6);
   });
 
-  it('moves through the fields of all six tracks with the arrows, and wraps rows', () => {
+  it('moves through the fields of all six tracks with the arrows, and wraps from the last row', () => {
     const { app } = setup();
     press(app, 'left');
     expect([app.pattern.track, app.pattern.field]).toEqual([0, 'note']);
@@ -113,8 +113,7 @@ describe('pattern editing', () => {
     expect([app.pattern.track, app.pattern.field]).toEqual([1, 'inst']);
     for (let i = 0; i < 30; i++) press(app, 'right');
     expect([app.pattern.track, app.pattern.field]).toEqual([5, 'fx']);
-    press(app, 'up');
-    expect(app.pattern.row).toBe(63);
+    press(app, 'end');
     press(app, 'down');
     expect(app.pattern.row).toBe(0);
     press(app, 'pagedown');

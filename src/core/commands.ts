@@ -157,6 +157,15 @@ export function setTrack(song: Song, track: number, settings: Partial<TrackSetti
   };
 }
 
+/**
+ * A track's volume or pan. Unlike mute and solo, these are part of the
+ * mix: undoable, and saved with the song. `mergeKey` makes a run of steps
+ * on one setting undo as one.
+ */
+export function setTrackMix(song: Song, track: number, settings: Partial<Pick<TrackSettings, 'volume' | 'pan'>>, mergeKey?: string): Command {
+  return { ...setTrack(song, track, settings), undoable: true, mergeKey };
+}
+
 export class History {
   private done: Command[] = [];
   private undone: Command[] = [];

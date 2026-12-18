@@ -171,6 +171,44 @@ function sidebarBelowOutput(buf: CellBuffer, expected: Fixture): string[] {
   return out;
 }
 
+// The vol and pan lines under the track headers came after the mockups.
+// They push the grid down 2 lines and leave room for 2 fewer rows, so the
+// grid scrolls a little differently too. Grid lines are checked by row
+// number instead (gridByRowNumber()), and the new lines on their own.
+const GRID_WIDTH = 69;
+const MIX_LINES = 2;
+const GRID_MOVED = (x: number, y: number) => x < GRID_WIDTH && y >= 6 && y <= 31;
+
+/** Grid lines that differ from the mockup line showing the same row number, wherever it is now. */
+function gridByRowNumber(buf: CellBuffer, expected: Fixture): string[] {
+  const out: string[] = [];
+  const label = (text: string) => text.slice(0, 4);
+  const screen = buf.lines();
+  const compare = (from: number, to: number) => {
+    for (let x = 0; x < GRID_WIDTH; x++) {
+      const [ch, oldFg, oldBg, bold] = expected.rows[from]![x]!;
+      const [fg, bg] = [reshade(oldFg), reshade(oldBg)];
+      const got = buf.get(x, to);
+      const blank = ch === ' ' && got.ch === ' ';
+      if (got.ch !== ch || got.bg !== bg || (!blank && (got.fg !== fg || got.bold !== (bold === 1)))) {
+        out.push(`(${x},${from}→${to}) want ${JSON.stringify(ch)} ${fg}/${bg}, got ${JSON.stringify(got.ch)} ${got.fg}/${got.bg}`);
+      }
+    }
+  };
+  compare(6, 6 + MIX_LINES); // the border under the headers
+  let matched = 0;
+  for (let y = 7; y <= 30; y++) {
+    const want = label(expected.rows[y]!.map((c) => c[0]).join(''));
+    const at = screen.findIndex((l, i) => i > 6 + MIX_LINES && label(l) === want);
+    if (at < 0) continue; // scrolled out of the smaller grid
+    compare(y, at);
+    matched++;
+  }
+  compare(31, 31); // the bottom border
+  if (matched < 22) out.push(`only ${matched} of the mockup's 24 rows are on screen`);
+  return out;
+}
+
 const sidebarText = (buf: CellBuffer, y: number, from = 70, to = 92) => Array.from({ length: to - from }, (_, i) => buf.get(from + i, y).ch).join('');
 
 /** Any wave will do for the scope; this one is two sines. */
@@ -184,7 +222,10 @@ describe('pattern screen against the mockups', () => {
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
     // The cursor's track number (3) is blue, like a box that has the keys.
-    expect(differences(buf, expected, (x, y) => (x === 38 && y === 5) || MORE_TRACKS(x, y) || NEW_OUTPUT(x, y))).toEqual([]);
+    expect(differences(buf, expected, (x, y) => (x === 38 && y === 5) || MORE_TRACKS(x, y) || NEW_OUTPUT(x, y) || GRID_MOVED(x, y))).toEqual([]);
+    expect(gridByRowNumber(buf, expected)).toEqual([]);
+    expect(buf.lines()[6]!.slice(0, GRID_WIDTH)).toBe(` vol${'│ 40 ━━━━━━━━━━ '.repeat(4)}│`);
+    expect(buf.lines()[7]!.slice(0, GRID_WIDTH)).toBe(` pan${'│   C ────┃──── '.repeat(4)}│`);
     // SELECTION matches the mockup, 4 rows lower.
     expect(sidebarBelowOutput(buf, expected)).toEqual([]);
     // Stopped, OUTPUT shows a dim flat line, dark meters and an idle limiter.
@@ -206,7 +247,10 @@ describe('pattern screen against the mockups', () => {
     app.onStatus({ playing: true, position: { order: 3, row: 0x0c }, levels: [0.4, 0, 0.2, 0.9], underruns: 0, wave: PLAYING_WAVE, peakLeft: 0.9, peakRight: 0.5, limiterGain: 1 });
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
-    expect(differences(buf, expected, (x, y) => MORE_TRACKS(x, y) || NEW_OUTPUT(x, y))).toEqual([]);
+    expect(differences(buf, expected, (x, y) => MORE_TRACKS(x, y) || NEW_OUTPUT(x, y) || GRID_MOVED(x, y))).toEqual([]);
+    expect(gridByRowNumber(buf, expected)).toEqual([]);
+    // Track 2 is muted, so its volume and pan are greyed like its notes.
+    expect(buf.get(22, 6)).toMatchObject({ ch: '4', fg: NIGHT.muted });
 
     // NOW PLAYING matches the mockup, 4 rows lower.
     expect(sidebarBelowOutput(buf, expected)).toEqual([]);

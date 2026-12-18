@@ -4,9 +4,9 @@
 // to keep the cursor's track in view.
 // Layout and colours follow the Editing and Playing mockups.
 
-import { setCell, setCells, setTrack, type Command } from '../../core/commands';
+import { setCell, setCells, setTrack, setTrackMix, type Command } from '../../core/commands';
 import { noteName } from '../../core/notes';
-import { createEmptyCell, MAX_VOLUME, NOTE_OFF, TRACK_COUNT, type Cell, type Pattern, type Song } from '../../core/song';
+import { createEmptyCell, MAX_PAN, MAX_VOLUME, MIN_PAN, NOTE_OFF, TRACK_COUNT, type Cell, type Pattern, type Song } from '../../core/song';
 import { EFFECT_NAMES } from '../../engine/effects';
 import type { SongPosition } from '../../engine/sequencer';
 import type { EngineStatus } from '../../audio/protocol';
@@ -47,11 +47,43 @@ export function gridLayout(width: number): { tracks: number; sidebar: boolean } 
   return { tracks: fit(width), sidebar: false };
 }
 const PAGE_ROWS = 16;
+/** The two lines under the track headers: each track's volume and pan. */
+export type MixLine = 'vol' | 'pan';
+/** ←→ steps on the mix lines; Shift steps by 1. */
+export const VOLUME_STEP = 4;
+export const PAN_STEP = 8;
+/** Below this many grid rows, the mix lines hide unless the cursor is on them. */
+const MIN_ROWS_WITH_MIX = 6;
+
+/** Pan as shown: C for the centre, else L or R and how far, e.g. "L20". */
+export function panText(pan: number): string {
+  return pan === 0 ? '  C' : `${pan < 0 ? 'L' : 'R'}${String(Math.abs(pan)).padStart(2, '0')}`;
+}
+
+/** A typed volume: hex 00–40. */
+export function parseVolume(text: string): number | null {
+  const t = text.trim();
+  if (!/^[0-9a-f]{1,2}$/i.test(t)) return null;
+  const v = parseInt(t, 16);
+  return v <= MAX_VOLUME ? v : null;
+}
+
+/** A typed pan: C, L1–L64, R1–R63, or a number from -64 to 63. */
+export function parsePan(text: string): number | null {
+  const t = text.trim().toUpperCase();
+  if (t === 'C' || t === '0') return 0;
+  const m = /^([LR])(\d{1,2})$/.exec(t) ?? /^(-?)(\d{1,2})$/.exec(t);
+  if (!m) return null;
+  const v = Number(m[2]) * (m[1] === 'L' || m[1] === '-' ? -1 : 1);
+  return v >= MIN_PAN && v <= MAX_PAN ? v : null;
+}
 const MAX_OCTAVE = 8;
 const MAX_STEP = 16;
 
 export type PatternAction =
   | { type: 'command'; command: Command }
+  | { type: 'ask'; label: string; text: string; submit: (text: string) => void }
+  | { type: 'seal' }
   | { type: 'play'; from: SongPosition; patternLoop: boolean }
   | { type: 'message'; text: string; error?: boolean };
 
@@ -82,6 +114,11 @@ export class PatternScreen {
   fxPosition = 0;
   /** The leftmost track shown when not all of them fit. */
   firstTrack = 0;
+  /**
+   * The track mix line the cursor is on, above the grid, or null in the
+   * grid. ↑ from row 00 goes to PAN, then VOL; ↓ comes back.
+   */
+  mix: MixLine | null = null;
 
   constructor(private readonly song: Song) {}
 
@@ -109,6 +146,7 @@ export class PatternScreen {
 
   /** Handles a key, or returns false so the app can. */
   handleKey(key: Key, act: (action: PatternAction) => void): boolean {
+    if (this.mix && this.handleMixKey(key, act)) return true;
     const typed = key.text !== undefined && !key.ctrl && !key.alt;
     if (!(typed && this.field === 'fx')) this.fxPosition = 0;
     const len = this.pattern.length;
@@ -148,7 +186,8 @@ export class PatternScreen {
     }
 
     const moves: Record<string, () => void> = {
-      up: () => (this.row = (this.row - 1 + len) % len),
+      // Above row 00 are the track's PAN and VOL lines.
+      up: () => (this.row === 0 ? (this.mix = 'pan') : (this.row -= 1)),
       down: () => (this.row = (this.row + 1) % len),
       left: () => this.moveField(-1),
       right: () => this.moveField(1),
@@ -193,6 +232,98 @@ export class PatternScreen {
       return true;
     }
     return this.field === 'note' ? false : this.typeHex(ch, act);
+  }
+
+  /**
+   * Keys on the VOL and PAN lines. ↑↓ move between them and back to the
+   * grid, ←→ change the value (Shift for fine steps), Enter types one.
+   * Tab, F9/F10 and Alt keys work as in the grid; other keys do nothing.
+   */
+  private handleMixKey(key: Key, act: (action: PatternAction) => void): boolean {
+    const line = this.mix!;
+    const t = this.track;
+    const settings = this.song.tracks[t]!;
+    if (key.ctrl || key.alt) return false;
+    switch (key.name) {
+      case 'up':
+        if (line === 'pan') this.leaveMixLine('vol', act);
+        return true;
+      case 'down':
+        this.leaveMixLine(line === 'vol' ? 'pan' : null, act);
+        return true;
+      case 'left':
+      case 'right': {
+        const dir = key.name === 'right' ? 1 : -1;
+        const step = key.shift ? 1 : line === 'vol' ? VOLUME_STEP : PAN_STEP;
+        const now = line === 'vol' ? settings.volume : settings.pan;
+        const next = line === 'vol' ? clamp(now + dir * step, 0, MAX_VOLUME) : clamp(now + dir * step, MIN_PAN, MAX_PAN);
+        if (next !== now) act({ type: 'command', command: this.mixCommand(line, next) });
+        return true;
+      }
+      case 'enter':
+        act({
+          type: 'ask',
+          label: line === 'vol' ? `Track ${t + 1} volume (00–40)` : `Track ${t + 1} pan (L64 to R63, C for centre)`,
+          text: line === 'vol' ? hex2(settings.volume) : panText(settings.pan).trim(),
+          submit: (text) => {
+            const value = line === 'vol' ? parseVolume(text) : parsePan(text);
+            if (value === null) act({ type: 'message', text: line === 'vol' ? 'Volume is hex, 00 to 40' : 'Pan is L64 to R63, or C', error: true });
+            else act({ type: 'command', command: this.mixCommand(line, value, false) });
+          },
+        });
+        return true;
+      case 'tab':
+        act({ type: 'seal' });
+        return false; // moves the track, staying on this line
+      case 'pageup':
+      case 'pagedown':
+      case 'home':
+      case 'end':
+        this.leaveMixLine(null, act);
+        return false; // and moves in the grid as usual
+      case 'f9':
+      case 'f10':
+        return false;
+      default:
+        // Note and hex keys, Delete and the rest mean nothing here. Global
+        // keys (Space, Esc, ?) were handled before the screen saw the key.
+        return true;
+    }
+  }
+
+  private leaveMixLine(to: MixLine | null, act: (action: PatternAction) => void): void {
+    this.mix = to;
+    act({ type: 'seal' }); // a run of ←→ steps undoes as one, until the cursor moves on
+  }
+
+  private mixCommand(line: MixLine, value: number, merge = true): Command {
+    const settings = line === 'vol' ? { volume: value } : { pan: value };
+    return setTrackMix(this.song, this.track, settings, merge ? `track:${this.track}:${line}` : undefined);
+  }
+
+  /** One of the mix lines under the headers: each shown track's volume or pan, with a bar. */
+  private drawMixLine(p: Painter, line: MixLine, shown: number[], editing: boolean, silent: boolean[]): void {
+    p.put(line === 'vol' ? ' vol' : ' pan', T.label);
+    for (const t of shown) {
+      const settings = this.song.tracks[t]!;
+      const focused = editing && this.mix === line && t === this.track;
+      const text = line === 'vol' ? hex2(settings.volume) : panText(settings.pan);
+      const colour = silent[t] ? T.muted : line === 'vol' ? T.vol : T.text;
+      p.put('│', T.border).put(' ');
+      if (focused) p.put(text, T.bg, T.bright, true);
+      else p.put(text, colour, T.bg);
+      p.put(' ');
+      const cells = TRACK_WIDTH - 4 - text.length; // the border, a space each side of the value, one after the bar
+      if (line === 'vol') {
+        const lit = Math.round((settings.volume / MAX_VOLUME) * cells);
+        p.put('━'.repeat(lit), colour).put('─'.repeat(cells - lit), T.dim);
+      } else {
+        const at = Math.round(((settings.pan - MIN_PAN) / (MAX_PAN - MIN_PAN)) * (cells - 1));
+        p.put('─'.repeat(at), T.dim).put('┃', colour, T.bg, true).put('─'.repeat(cells - 1 - at), T.dim);
+      }
+      p.put(' ');
+    }
+    p.put('│', T.border);
   }
 
   /** Moves to the order entry before or after this one, keeping the row where it fits. */
@@ -350,6 +481,7 @@ export class PatternScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [key: string, label: string][] {
+    if (this.mix) return [['←→', this.mix === 'vol' ? 'volume' : 'pan'], ['Shift+←→', 'fine'], ['Enter', 'type'], ['Tab', 'track'], ['↓', this.mix === 'vol' ? 'pan' : 'grid']];
     return [['Space', 'play'], ['Tab', 'track'], ['Alt+←→', 'pattern'], ['Ctrl+N', 'screen'], ['?', 'help']];
   }
 
@@ -380,7 +512,11 @@ export class PatternScreen {
   drawPanel(buf: CellBuffer, top: number, bottom: number, view: PatternView): void {
     const song = this.song;
     const pattern = this.pattern;
-    const visible = Math.max(1, bottom - top - 4);
+    // Borders and the header take 4 lines, and the two mix lines 2 more.
+    // On a short terminal the mix lines only show while the cursor is on
+    // them, so the grid keeps a few rows.
+    const showMix = this.mix !== null || bottom - top - 6 >= MIN_ROWS_WITH_MIX;
+    const visible = Math.max(1, bottom - top - (showMix ? 6 : 4));
     const editing = !(view.playing && view.follow);
     const position = view.playing ? view.status?.position ?? null : null;
     const playRow = position && song.order[position.order] === this.patternIndex ? position.row : null;
@@ -430,6 +566,7 @@ export class PatternScreen {
       header.put('  ');
     }
     header.put('│', T.border);
+    if (showMix) for (const mixLine of ['vol', 'pan'] as const) this.drawMixLine(line(), mixLine, shown, editing, silent);
     border('├', '┼', '┤');
 
     for (let i = 0; i < count; i++) {
@@ -450,7 +587,7 @@ export class PatternScreen {
         const dim = inSel ? T.selDim : T.dim;
         const col = (c: string) => (silent[t] ? T.muted : c);
         const field = (name: Field, text: string, fg: string, bold = false) => {
-          if (isCursorRow && t === this.track && name === this.field) p.put(text, T.bg, T.bright, true);
+          if (isCursorRow && t === this.track && name === this.field && !this.mix) p.put(text, T.bg, T.bright, true);
           else p.put(text, fg, bg, bold);
         };
 

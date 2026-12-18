@@ -62,6 +62,8 @@ function screenSection(screen: HelpScreen): Section {
           ['  on a note', 'clear the cell'],
           ['Enter', 'play from here'],
           ['F9 / F10', 'mute / solo'],
+          ['↑ from row 00', 'track vol & pan'],
+          ['  there ←→', 'change; Enter types'],
         ],
       };
     case 'Instr':

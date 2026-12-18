@@ -70,10 +70,11 @@ work:
 - **REVERB 28** sends it to the song's reverb, a big room shared by
   every instrument that uses it.
 
-Both pad tracks use the same instrument and share its effects. The song
-file pans the two tracks apart (−20 and +20), which spreads the chord
-across the stereo field. trkr has no screen for track volume and pan
-yet, so these are set in the file.
+Both pad tracks use the same instrument and share its effects. The
+tracks are panned apart, L20 and R20, which spreads the chord across the
+stereo field. You can see that on the Pattern screen: the `vol` and
+`pan` lines under the track headers show each track's volume and pan.
+Go to row 00 and press ↑ to reach them, then ←→ to change one.
 
 ### Echoes: the bell and the pluck
 

@@ -49,6 +49,10 @@ The first release.
   an oscilloscope of the final mixed output, left and right meters from
   -36 dB to full scale with a peak hold, and how many dB the master
   limiter is taking off while it works.
+- Track volume and pan on the Pattern screen: `vol` and `pan` lines
+  under the track headers, reached with ↑ from row 00. ←→ change them,
+  Enter types a value, and changes undo like any edit and save with the
+  song. ↑ on row 00 used to wrap to the last row; End still gets there.
 - Help on every screen with `?`.
 - A loading screen while the tracker starts: the trkr logo, the version
   and each startup step (reading the song, loading the config, starting
