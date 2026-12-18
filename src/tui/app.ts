@@ -343,6 +343,9 @@ export class App implements ConfigHost, FileHost {
       case 'ask':
         this.ask(action.label, action.text, action.submit);
         break;
+      case 'seal':
+        this.history.seal();
+        break;
     }
   }
 

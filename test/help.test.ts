@@ -30,7 +30,7 @@ describe('help overlay', () => {
     type(app, '?');
     const text = screenText(app).join('\n');
     expect(text).toContain('SONG');
-    expect(text).toContain('tempo, rows a beat');
+    expect(text).toContain('type tempo, rows a');
     expect(text).not.toContain('EFFECTS');
   });
 

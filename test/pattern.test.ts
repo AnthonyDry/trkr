@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterSong } from '../src/core/demo';
 import type { SongEdit } from '../src/core/edits';
-import { NOTE_OFF, type Cell } from '../src/core/song';
+import { createEmptyPattern, NOTE_OFF, type Cell } from '../src/core/song';
 import type { SongPosition } from '../src/engine/sequencer';
 import { renderSong } from '../src/engine/engine';
 import { App, newFrame, type PlaybackControl } from '../src/tui/app';
@@ -223,6 +223,54 @@ describe('pattern editing', () => {
     type(app, '\x1b[21~');
     expect(app.song.tracks[1]!.solo).toBe(true);
     expect(app.history.canUndo).toBe(false); // mute and solo are not edits
+  });
+});
+
+describe('switching patterns with Alt+←→', () => {
+  const twoPatterns = () => {
+    const h = setup();
+    const { song } = h.app;
+    song.patterns = [createEmptyPattern(64, 'a'), createEmptyPattern(16, 'b')];
+    song.order = [0, 1, 0];
+    return h;
+  };
+  const statusLine = (app: App) => screenText(app).lines()[33]!;
+
+  it('goes to the next and previous order entry, keeping the row where it fits', () => {
+    const { app } = twoPatterns();
+    app.pattern.row = 40;
+    app.pattern.anchor = { row: 30, track: 0 };
+    type(app, '\x1b[1;3C');
+    expect(app.pattern.order).toBe(1);
+    expect(app.pattern.patternIndex).toBe(1);
+    expect(app.pattern.row).toBe(15);
+    expect(app.pattern.anchor).toBeNull();
+    expect(statusLine(app)).toContain('Order entry 01 of 03: pattern 01');
+    expect(screenText(app).lines()[2]).toContain('PAT 01');
+    type(app, '\x1b[1;3C');
+    expect(app.pattern.patternIndex).toBe(0);
+    type(app, '\x1b[1;3D' + '\x1b[1;3D');
+    expect(app.pattern.order).toBe(0);
+  });
+
+  it('says so at either end of the song instead of moving', () => {
+    const { app } = twoPatterns();
+    type(app, '\x1b[1;3D');
+    expect(app.pattern.order).toBe(0);
+    expect(statusLine(app)).toContain('the first pattern');
+    app.pattern.order = 2;
+    type(app, '\x1b[1;3C');
+    expect(app.pattern.order).toBe(2);
+    expect(statusLine(app)).toContain('the last pattern in the song');
+  });
+
+  it('takes Option+←→ as macOS Terminal sends them, Alt+B and Alt+F', () => {
+    const { app } = twoPatterns();
+    type(app, '\x1bf');
+    expect(app.pattern.order).toBe(1);
+    type(app, '\x1bb');
+    expect(app.pattern.order).toBe(0);
+    expect(app.song.patterns[0]!.rows.flat().every((c) => c.note === null)).toBe(true); // B and F are piano keys too
   });
 });
 

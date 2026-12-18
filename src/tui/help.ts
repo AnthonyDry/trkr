@@ -50,6 +50,7 @@ function screenSection(screen: HelpScreen): Section {
         keys: [
           [piano, 'notes'],
           ['Tab Shift+Tab', 'next / prev track'],
+          ['Alt+←→', 'prev / next pattern'],
           [noteOffLabel(), 'note off'],
           ['+ − or * /', 'octave'],
           ['[ ] or < >', 'instrument'],
@@ -95,14 +96,18 @@ function screenSection(screen: HelpScreen): Section {
       return {
         title: 'SONG',
         keys: [
-          ['↑↓ PgUp PgDn', 'order'],
-          ['+ −', 'pattern'],
-          ['I Ins / Del', 'add / remove'],
+          ['Tab', 'order / song / pattern'],
+          ['↑↓ PgUp PgDn', 'order, or setting'],
+          ['←→ Shift', 'change a setting'],
+          ['A or Ins', 'add: repeat pattern'],
+          ['D', 'add a copy to change'],
+          ['Del', 'remove the entry'],
+          ['+ −', 'pattern of an entry'],
           ['L', 'loop here'],
-          ['Enter', 'play from here'],
-          ['N R', 'pattern name, rows'],
-          ['T B', 'tempo, rows a beat'],
-          ['S', 'song name'],
+          ['Enter', 'play here, or type'],
+          ['T B S N R', 'type tempo, rows a'],
+          ['', 'beat, song / pattern'],
+          ['', 'name, pattern rows'],
         ],
       };
     case 'Config':

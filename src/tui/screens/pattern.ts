@@ -100,6 +100,12 @@ export class PatternScreen {
       this.anchor = null;
       return true;
     }
+    // Alt+←→ goes to the previous or next pattern in the song. macOS
+    // Terminal sends Option+←→ as Alt+B and Alt+F (word left and right).
+    if (key.alt && !key.ctrl && ['left', 'right', 'b', 'f'].includes(key.name)) {
+      this.switchPattern(key.name === 'right' || key.name === 'f' ? 1 : -1, act);
+      return true;
+    }
     if (key.alt && !key.ctrl && (key.name === 'up' || key.name === 'down')) {
       this.transpose(key.name === 'up' ? 1 : -1, act);
       return true;
@@ -160,6 +166,22 @@ export class PatternScreen {
       return true;
     }
     return this.field === 'note' ? false : this.typeHex(ch, act);
+  }
+
+  /** Moves to the order entry before or after this one, keeping the row where it fits. */
+  private switchPattern(dir: 1 | -1, act: (action: PatternAction) => void): void {
+    const next = this.order + dir;
+    if (next < 0 || next >= this.song.order.length) {
+      act({
+        type: 'message',
+        text: dir > 0 ? 'This is the last pattern in the song: add one on the Song screen (A repeats, D copies)' : 'This is the first pattern in the song',
+      });
+      return;
+    }
+    this.order = next;
+    this.anchor = null;
+    this.row = Math.min(this.row, this.pattern.length - 1);
+    act({ type: 'message', text: `Order entry ${hex2(next)} of ${hex2(this.song.order.length)}: pattern ${hex2(this.patternIndex)}` });
   }
 
   /** The selection, or the cell under the cursor when nothing is selected. */
@@ -298,7 +320,7 @@ export class PatternScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [key: string, label: string][] {
-    return [['Space', 'play'], ['Enter', 'play here'], ['Tab', 'track'], ['Ctrl+N', 'screen'], ['?', 'help']];
+    return [['Space', 'play'], ['Tab', 'track'], ['Alt+←→', 'pattern'], ['Ctrl+N', 'screen'], ['?', 'help']];
   }
 
   /** The chip at the right of the status bar. */

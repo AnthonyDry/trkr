@@ -187,8 +187,8 @@ describe('drawing', () => {
 
   it('shows all key hints on a tall terminal and the first two on a short one', () => {
     const { app } = songScreen();
-    expect(screenText(app, 92, 34).join('\n')).toContain('S song name');
-    expect(screenText(app, 92, 24).join('\n')).not.toContain('S song name');
+    expect(screenText(app, 92, 34).join('\n')).toContain('+/− pattern');
+    expect(screenText(app, 92, 24).join('\n')).not.toContain('+/− pattern');
   });
 
   it('measures activity per third of a pattern, weighted by volume, in the most used instrument’s colour', () => {
@@ -205,5 +205,146 @@ describe('drawing', () => {
   it('formats song lengths as minutes and seconds', () => {
     expect(formatLength(0)).toBe('0:00');
     expect(formatLength(61.6)).toBe('1:02');
+  });
+});
+
+const TAB = '\t';
+const SHIFT_TAB = '\x1b[Z';
+const SHIFT_RIGHT = '\x1b[1;2C';
+const SHIFT_LEFT = '\x1b[1;2D';
+
+describe('adding entries', () => {
+  it('A repeats the entry’s pattern after it, like Insert', () => {
+    const { app } = songScreen();
+    type(app, KEYS.down + 'a');
+    expect(app.song.order).toEqual([0, 1, 1, 2, 1]);
+    expect(app.pattern.order).toBe(2);
+  });
+
+  it('D adds a copy of the entry’s pattern as a new pattern after it, which one undo takes back', () => {
+    const { app, player } = songScreen();
+    app.song.patterns[1]!.rows[3]![2] = { note: 60, inst: 1, vol: null, fx: null };
+    app.song.loop = [2, 3];
+    type(app, KEYS.down + 'd');
+    expect(app.song.order).toEqual([0, 1, 3, 2, 1]);
+    expect(app.song.loop).toEqual([3, 4]);
+    expect(app.song.patterns[3]).toEqual(app.song.patterns[1]);
+    expect(app.song.patterns[3]).not.toBe(app.song.patterns[1]);
+    expect(app.pattern.order).toBe(2);
+    expect(statusBar(app)).toContain('Pattern 03 is a copy to change');
+    expect(player.edits.map((e) => e.kind).slice(-2)).toEqual(['setPattern', 'setOrder']);
+    type(app, KEYS.undo);
+    expect(app.song.order).toEqual([0, 1, 2, 1]);
+    expect(app.song.patterns).toHaveLength(3);
+    expect(app.song.loop).toEqual([2, 3]);
+  });
+
+  it('has an add line after the last entry: Enter or A there adds a new, empty pattern at the end', () => {
+    const { app } = songScreen();
+    app.song.patterns[2]!.rows[0]![0] = { note: 60, inst: 1, vol: null, fx: null };
+    type(app, KEYS.end + KEYS.down);
+    expect(app.songScreen.onAdd).toBe(true);
+    expect(screenText(app).join('\n')).toContain('▸+  add a new pattern');
+    type(app, KEYS.delete + '+' + 'l');
+    expect(app.song.order).toEqual([0, 1, 2, 1]); // nothing to remove, change or loop there
+    expect(app.song.loop).toBeNull();
+    type(app, KEYS.enter);
+    expect(app.song.order).toEqual([0, 1, 2, 1, 3]);
+    expect(app.song.patterns[3]).toEqual(createEmptyPattern(16));
+    expect(app.songScreen.onAdd).toBe(false);
+    expect(app.pattern.order).toBe(4);
+    type(app, KEYS.down + 'a');
+    expect(app.song.order).toEqual([0, 1, 2, 1, 3, 4]);
+    type(app, KEYS.down + KEYS.up);
+    expect(app.songScreen.onAdd).toBe(false);
+    expect(app.pattern.order).toBe(5);
+  });
+
+  it('refuses a new pattern when there are 256', () => {
+    const { app } = songScreen();
+    app.song.patterns = Array.from({ length: 256 }, () => createEmptyPattern(16));
+    type(app, 'd');
+    expect(app.song.order).toEqual([0, 1, 2, 1]);
+    expect(statusBar(app)).toContain('already 256 patterns');
+  });
+});
+
+describe('the SONG and PATTERN boxes', () => {
+  it('Tab goes from the order list to SONG, PATTERN and back; Shift+Tab goes the other way', () => {
+    const { app } = songScreen();
+    expect(app.songScreen.area).toBe('order');
+    type(app, TAB);
+    expect(app.songScreen.area).toBe('song');
+    type(app, TAB);
+    expect(app.songScreen.area).toBe('pattern');
+    type(app, TAB);
+    expect(app.songScreen.area).toBe('order');
+    type(app, SHIFT_TAB);
+    expect(app.songScreen.area).toBe('pattern');
+  });
+
+  it('shows the tempo and the pattern’s settings, outlining the box that has the keys', () => {
+    const { app } = songScreen();
+    app.song.bpm = 133;
+    type(app, KEYS.down);
+    let text = screenText(app).join('\n');
+    expect(text).toContain('BPM        133');
+    expect(text).toContain('PATTERN 01');
+    expect(text).toContain('Name       p1');
+    expect(text).toContain('Used       ×2 in the order');
+    type(app, TAB);
+    text = screenText(app).join('\n');
+    expect(text).toContain('▸BPM');
+    expect(statusBar(app)).toContain('←→  change');
+  });
+
+  it('changes BPM with ←→ (Shift by 10) as one undo step, within its range', () => {
+    const { app } = songScreen();
+    app.song.bpm = 125;
+    type(app, TAB + KEYS.right + KEYS.right + SHIFT_RIGHT);
+    expect(app.song.bpm).toBe(137);
+    type(app, KEYS.undo);
+    expect(app.song.bpm).toBe(125);
+    app.song.bpm = 295;
+    type(app, SHIFT_RIGHT);
+    expect(app.song.bpm).toBe(300);
+    type(app, SHIFT_LEFT);
+    expect(app.song.bpm).toBe(290);
+  });
+
+  it('keeps separate undo steps for separate settings', () => {
+    const { app } = songScreen();
+    app.song.bpm = 125;
+    app.song.rowsPerBeat = 4;
+    type(app, TAB + KEYS.right + KEYS.down + KEYS.right);
+    expect([app.song.bpm, app.song.rowsPerBeat]).toEqual([126, 5]);
+    type(app, KEYS.undo);
+    expect([app.song.bpm, app.song.rowsPerBeat]).toEqual([126, 4]);
+  });
+
+  it('changes the pattern’s rows with ←→, Shift by a bar', () => {
+    const { app } = songScreen();
+    type(app, TAB + TAB + KEYS.right);
+    expect(app.song.patterns[0]!.length).toBe(17);
+    type(app, SHIFT_LEFT);
+    expect(app.song.patterns[0]!.length).toBe(1);
+    type(app, KEYS.left);
+    expect(app.song.patterns[0]!.length).toBe(1);
+  });
+
+  it('Enter types a value, and names have no ←→', () => {
+    const { app } = songScreen();
+    type(app, TAB + KEYS.up + KEYS.right);
+    expect(statusBar(app)).toContain('Press Enter to type the name');
+    type(app, KEYS.enter + KEYS.clearLine + 'tune' + KEYS.enter);
+    expect(app.song.name).toBe('tune');
+    type(app, TAB + KEYS.up + KEYS.enter + KEYS.clearLine + 'verse' + KEYS.enter);
+    expect(app.song.patterns[0]!.name).toBe('verse');
+  });
+
+  it('keeps the letters for settings working from the boxes', () => {
+    const { app } = songScreen();
+    type(app, TAB + 't' + KEYS.clearLine + '99' + KEYS.enter);
+    expect(app.song.bpm).toBe(99);
   });
 });

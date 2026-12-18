@@ -6,11 +6,10 @@ import { flush, harness, KEYS, screenText, statusBar, type } from './app-harness
 const F = { 1: '\x1bOP', 2: '\x1bOQ', 3: '\x1bOR', 4: '\x1bOS' };
 const CTRL_UP = '\x1b[1;5A';
 const SHIFT_DOWN = '\x1b[1;2B';
-const SHIFT_RIGHT = '\x1b[1;2C';
 const CUT = '\x18';
-const COPY = '\x03';
-const PASTE = '\x16';
 const TAB = '\t';
+const ALT_LEFT = '\x1b[1;3D';
+const ALT_RIGHT = '\x1b[1;3C';
 
 describe('the first-song tutorial', () => {
   it('works as written', async () => {
@@ -80,23 +79,26 @@ describe('the first-song tutorial', () => {
     expect(pat(0)[0]![3]!.fx).toEqual({ cmd: '0', arg: 0x47 });
     expect(screenText(app).join('\n')).toContain('047 arpeggio');
 
-    // 7. A second pattern in the order list, with the drums and bass copied over.
-    type(app, F[4] + 'i+');
+    // 7. A copy of the pattern in the order list, with a new melody on track 4.
+    type(app, F[4] + 'd');
     expect(app.song.order).toEqual([0, 1]);
-    type(app, KEYS.up + F[1]);
-    expect(app.pattern.order).toBe(0);
-    app.pattern.row = 0;
-    app.pattern.track = 0;
-    app.pattern.field = 'note';
-    type(app, SHIFT_RIGHT.repeat(2) + SHIFT_DOWN.repeat(63) + COPY);
-    expect(statusBar(app)).toContain('Copied 64 rows × 3 tracks');
-    type(app, F[4] + KEYS.down + F[1]);
+    expect(app.song.patterns[1]).toEqual(app.song.patterns[0]);
+    expect(statusBar(app)).toContain('Pattern 01 is a copy to change');
+    type(app, F[1]);
     expect(screenText(app)[2]).toContain('PAT 01');
     app.pattern.row = 0;
-    app.pattern.track = 0;
-    type(app, PASTE);
+    app.pattern.track = 3;
+    app.pattern.field = 'note';
+    type(app, SHIFT_DOWN.repeat(63) + CUT);
     for (const t of [0, 1, 2]) expect(notes(1, t)).toEqual(notes(0, t));
     expect(notes(1, 3).every((n) => n === null)).toBe(true);
+    app.pattern.row = 0;
+    type(app, 'qwer');
+    expect(notes(1, 3).filter((n) => n !== null)).toEqual([72, 74, 76, 77]); // edit step 2
+    type(app, ALT_LEFT);
+    expect(screenText(app)[2]).toContain('PAT 00');
+    type(app, ALT_RIGHT);
+    expect(screenText(app)[2]).toContain('PAT 01');
 
     // 8. Save; no note-offs slipped in along the way.
     type(app, KEYS.save);

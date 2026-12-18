@@ -272,15 +272,18 @@ describe('song screen against the mockup', () => {
   });
 });
 
+// The Song screen's body was laid out again after the mockup: the order list
+// reaches the bottom with an "add" line, and SONG and PATTERN settings boxes
+// sit above the arrangement. The tab bar and the info line still match;
+// test/song-screen.test.ts covers the body.
+
 // Where the Song screen differs from its mockup on purpose:
 // - LENGTH is worked out from the song: 440 rows at 128 BPM is 0:52, not
 //   the mockup's 3:12.
 // - The tab bar counts 0C order entries; the mockup copies "12" from the
 //   other mockups, whose songs are longer.
-// - I adds an entry, as well as Ins, which most Mac keyboards lack, so the
-//   hint under the order list says "I add" (row 19).
-const SONG_DIFFERENCES = (x: number, y: number) =>
-  (y === 2 && x >= 47 && x <= 50) || (y === 0 && x >= 81 && x <= 90) || (y === 19 && x >= 2 && x < 12);
+// - Below the info line, see above.
+const SONG_DIFFERENCES = (x: number, y: number) => (y === 2 && x >= 47 && x <= 50) || (y === 0 && x >= 81 && x <= 90) || y > 2;
 
 describe('config screen against the mockup', () => {
   it('matches the Config mockup, with the theme setting focused', () => {
@@ -309,10 +312,10 @@ describe('hint bars', () => {
   // Every screen starts with the key that moves between its areas, then its
   // own keys; the mockups' "Tab screens" and "F1 help" are gone.
   it.each([
-    [0, ' Space  play   Enter  play here   Tab  track   Ctrl+N  screen   ?  help '],
+    [0, ' Space  play   Tab  track   Alt+←→  pattern   Ctrl+N  screen   ?  help '],
     [1, ' Tab  edit   ↑↓  slot   N  new   Enter  edit   Z X C  audition '],
     [2, ' Tab  drums   ↑↓  kit   Enter  use kit   Z–M  audition   ?  help '],
-    [3, ' ↑↓  order   +/−  pattern   I  add   Space  play   ?  help '],
+    [3, ' ↑↓  order   A  add   D  duplicate   Tab  edit   Space  play   ?  help '],
     [4, ' Tab  box   ↑↓  setting   ←→  change   Enter  apply   Esc  back '],
   ])('screen %i', (screen, hints) => {
     const app = mockupApp();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { History, setOrder, setOrderPattern, setPatternInfo, setSongInfo } from '../src/core/commands';
+import { addPattern, History, setOrder, setOrderPattern, setPatternInfo, setSongInfo } from '../src/core/commands';
 import { applyEdit } from '../src/core/edits';
 import { createEmptyPattern, createEmptySong } from '../src/core/song';
 
@@ -80,5 +80,23 @@ describe('song commands', () => {
     history.execute(song, setSongInfo(song, { bpm: 90 }));
     history.clear();
     expect(history.undo(song)).toBeNull();
+  });
+});
+
+describe('addPattern', () => {
+  it('adds a pattern and sets the order in one step, and undo takes both back', () => {
+    const song = createEmptySong();
+    const history = new History();
+    const pattern = createEmptyPattern(32, 'new');
+    history.execute(song, addPattern(song, pattern, [0, 1], [0, 1]));
+    expect(song.patterns).toHaveLength(2);
+    expect(song.patterns[1]).toEqual(pattern);
+    expect(song.patterns[1]).not.toBe(pattern);
+    expect(song.order).toEqual([0, 1]);
+    expect(song.loop).toEqual([0, 1]);
+    history.undo(song);
+    expect(song.patterns).toHaveLength(1);
+    expect(song.order).toEqual([0]);
+    expect(song.loop).toBeNull();
   });
 });

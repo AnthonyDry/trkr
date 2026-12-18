@@ -88,6 +88,23 @@ export function setOrderPattern(song: Song, at: number, pattern: number): Comman
   return { edits, inverse, undoable: true };
 }
 
+/** Adds `pattern` after the last one and sets the order list and loop in one step; undo takes both back. */
+export function addPattern(song: Song, pattern: Pattern, order: number[], loop: [number, number] | null): Command {
+  const index = song.patterns.length;
+  return {
+    edits: [
+      { kind: 'setPattern', index, pattern: structuredClone(pattern) },
+      { kind: 'setOrder', order: [...order], loop },
+    ],
+    // Undo applies these last to first: the order first, then the pattern goes.
+    inverse: [
+      { kind: 'setPattern', index, pattern: null },
+      { kind: 'setOrder', order: [...song.order], loop: song.loop },
+    ],
+    undoable: true,
+  };
+}
+
 /** Renames a pattern or changes its length. Shortening drops the rows past the end; undo brings them back. */
 export function setPatternInfo(song: Song, index: number, info: { name?: string; length?: number }): Command {
   const old = song.patterns[index];

@@ -170,10 +170,10 @@ describe('Config: Tab goes box to box', () => {
   });
 });
 
-describe('Song: I adds an entry', () => {
+describe('Song: A adds an entry', () => {
   it('works like Insert, for keyboards without one', () => {
     const { app } = on(3);
-    type(app, 'i');
+    type(app, 'a');
     expect(app.song.order).toEqual([0, 0]);
   });
 });

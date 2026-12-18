@@ -14,6 +14,11 @@ The first release.
 - Drum kits: 808, 909, chip and lo-fi, with pitch, volume, pan and choke
   groups for every drum.
 - Song screen: order list, loop range, pattern names and lengths, tempo.
+  SONG and PATTERN boxes show and change the tempo, rows a beat, names
+  and rows; A repeats a pattern, D adds a copy to change, and an add
+  line under the order list adds an empty pattern.
+- Alt+←→ on the Pattern screen switches to the previous or next pattern
+  in the song.
 - Files: songs as single JSON files with samples inside, autosave, and
   WAV export at 44.1 or 48 kHz, 16 or 24 bit, with stems per track.
 - Config screen: audio output, buffer and backend, theme, colours,

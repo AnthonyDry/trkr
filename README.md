@@ -95,6 +95,7 @@ pick yours on the Config screen.
 | Ctrl+↑ / Ctrl+↓ | edit step: rows to move after each note |
 | arrows, PgUp, PgDn, Home, End | move |
 | Tab / Shift+Tab | next / previous track |
+| Alt+← / Alt+→ | previous / next pattern in the song (Option+←→ on a Mac) |
 | Shift+arrows | select a block |
 | Ctrl+C / Ctrl+X / Ctrl+V | copy / cut / paste the block (or the cell) |
 | Alt+↑ / Alt+↓ | transpose the block a semitone |
@@ -109,7 +110,7 @@ pick yours on the Config screen.
 | --- | --- |
 | Instr | Tab: slot list or edit box. In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In the edit box ↑↓ setting, ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
 | Kits | Tab: kit list or drums. In the list ↑↓ kit; in the drums ↑↓ drum, ←→ adjust, Shift+←→ pitch, volume, pan or choke. Z–M audition, Enter use kit (a synth in the slot is kept: the kit goes in the next free slot) |
-| Song | ↑↓ order, + − pattern, I or Ins add, Del remove, L loop, Enter play here, N name, R rows, T tempo, B rows a beat, S song name |
+| Song | ↑↓ order, A or Ins add (repeat the pattern), D add a copy to change, Enter on `+ add a new pattern` adds an empty one, Del remove, + − pattern, L loop, Enter play here; Tab to the SONG and PATTERN boxes, where ↑↓ picks a setting, ←→ changes it (Shift: by 10 BPM or a bar of rows) and Enter types it; T B S N R type tempo, rows a beat, song name, pattern name and rows from anywhere |
 | Config | Tab next box, ↑↓ setting, ←→ change, Enter apply or edit, Esc back |
 
 ## Effects

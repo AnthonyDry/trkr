@@ -127,18 +127,20 @@ all.
 A song plays patterns in the order you list them on the **Song** screen
 (F4).
 
-1. Press `I` (or `Ins`) to add a second entry. It plays the same
-   pattern, `00`.
-2. Press `+` on the new entry to change it to pattern `01`. trkr makes a
-   new, empty pattern.
-3. Press **F1**. You're editing pattern `01` now. Copy your drums and
-   bass over: go back to pattern `00` through the Song screen, select
-   tracks 1–3 with `Shift`+arrows, press `Ctrl+C`, come back to `01`, put
-   the cursor on row `00` of track 1 and press `Ctrl+V`.
-4. Write a different melody on track 4 of pattern `01`.
+1. Press `D` to duplicate. That adds a second entry with pattern `01`, a
+   copy of `00` with your drums, bass and melody in it.
+2. Press **F1**. You're editing pattern `01` now. Clear the old melody:
+   put the cursor on row `00` of track 4, select down to the last row
+   with `Shift`+`↓` and press `Ctrl+X`.
+3. Write a different melody on track 4.
+4. Press `Alt`+`←` and `Alt`+`→` to switch between patterns `00` and
+   `01` without leaving the Pattern screen.
 
-On the Song screen, press `L` on an entry to start the loop there, and
-`T` to change the tempo. Press `Space` to play the whole song.
+Back on the Song screen, `A` adds an entry that repeats a pattern, and
+the `+ add a new pattern` line under the list adds an empty one. Press
+`L` on an entry to start the loop there. `Tab` moves to the SONG and
+PATTERN boxes, where `↑↓` picks a setting such as BPM and `←→` changes
+it. Press `Space` to play the whole song.
 
 ## 8. Save and export
 
