@@ -53,6 +53,22 @@ output.
 Settings are kept in `~/.config/trkr/config.json`, or under
 `$XDG_CONFIG_HOME`. Change them on the Config screen (F5).
 
+### Example songs
+
+`examples/` has four songs to open, play and take apart. Each loops, so
+`trkr play` keeps going until you stop it.
+
+| Song | Shows |
+| --- | --- |
+| `chip-quest.json` | Pulse leads and arpeggios, a triangle wave bass, short noise ticks through a high-pass filter and the Chip kit, using every pattern command: arpeggio, slides, slide to note, vibrato, volume slides and snare-roll retriggers. |
+| `808-nights.json` | An FM bass and bell, an organ pad with chorus and reverb that fades in and out with volume slides, a filtered pluck with delay, and the 808 kit with hat rolls and open hats choked by closed ones. |
+| `acid-909.json` | A 303-style line on a driven, resonant low-pass with accents and slides, chord stabs through delay and reverb, a band-pass noise riser, a bitcrushed zap and the 909 kit. |
+| `dusty-tape.json` | A plucked-string sample with bitcrush and decimate, a driven sine bass, FM tines with chorus, delay and vibrato, the Lo-fi Dust kit, and a tape stop at the end. |
+
+```sh
+trkr examples/808-nights.json
+```
+
 ## Keys
 
 Press `?` on any screen to see its keys. The

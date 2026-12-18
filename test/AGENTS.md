@@ -20,6 +20,12 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   mockups for pattern-edit, pattern-play, instruments, kits, song, config.
 - `songs/demo.json`: `createDemoSong()` saved as a version 1 file.
 - `golden/demo.json`: frame count, peak and RMS of the demo render.
+- `examples.ts`: builds the songs in `examples/` (`EXAMPLES`), with a
+  small text format for pattern rows (`lines()`), drum step grids
+  (`hits()`) and held effects (`hold()`). `examples.test.ts` checks the
+  files match, that each plays cleanly with every track heard, and that
+  together they use every instrument kind, kit, pattern command and
+  instrument effect.
 
 ## Test files
 
@@ -76,6 +82,11 @@ only for an intended change, and document it there.
 one, change the other in the same commit.
 
 ## Demo and golden files
+
+After changing an example song in `examples.ts`:
+`UPDATE_EXAMPLES=1 npx vitest run test/examples.test.ts` rewrites the
+files in `examples/`. A new feature should show up in one of them; the
+coverage tests there list what they must use.
 
 After an intended change to the demo song or the engine's sound:
 `UPDATE_GOLDEN=1 npx vitest run test/demo.test.ts`. That rewrites both

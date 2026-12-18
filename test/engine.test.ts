@@ -5,7 +5,7 @@ import { Engine, panGains, renderSong } from '../src/engine/engine';
 import { LIMIT_CEILING, Limiter } from '../src/engine/limiter';
 import { SYNTH_LEVEL } from '../src/engine/voices/synth';
 import { songLengthFrames, tickBoundary } from '../src/engine/sequencer';
-import { channel, peak, rms, songWithSquare } from './helpers';
+import { channel, firstDifference, peak, rms, songWithSquare } from './helpers';
 
 const RATE = 44100;
 
@@ -16,6 +16,16 @@ function setCell(song: Song, row: number, track: number, cell: Partial<Cell>): v
 function rowFrame(song: Song, row: number): number {
   return tickBoundary(row * song.ticksPerRow, song, RATE);
 }
+
+describe('firstDifference (test helper)', () => {
+  it('finds the first changed sample, a length mismatch or none', () => {
+    const a = Float32Array.from([0, 1, 2, 3]);
+    expect(firstDifference(a, Float32Array.from([0, 1, 2, 3]))).toBe(-1);
+    expect(firstDifference(a, Float32Array.from([0, 1, 2.5, 3]))).toBe(2);
+    expect(firstDifference(a, Float32Array.from([0, 1, 2]))).toBe(3);
+    expect(firstDifference(Float32Array.from([NaN]), Float32Array.from([NaN]))).toBe(-1);
+  });
+});
 
 describe('renderSong', () => {
   it('renders exactly the song length', () => {
@@ -45,7 +55,7 @@ describe('renderSong', () => {
       pieces.set(buf.subarray(0, n * 2), done * 2);
       done += n;
     }
-    expect(pieces).toEqual(whole);
+    expect(firstDifference(pieces, whole)).toBe(-1);
   });
 });
 
@@ -150,7 +160,7 @@ describe('Engine', () => {
     engine.render(buf, 1000);
     song.tracks[0]!.mute = false;
     engine.render(buf.subarray(2000), reference.length / 2 - 1000);
-    expect(buf.subarray(2000)).toEqual(reference.subarray(2000));
+    expect(firstDifference(buf.subarray(2000), reference.subarray(2000))).toBe(-1);
   });
 
   it('never goes past the limiter’s ceiling with 6 loud tracks', () => {

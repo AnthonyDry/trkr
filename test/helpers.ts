@@ -15,6 +15,16 @@ export function songWithSquare(): Song {
   return song;
 }
 
+/**
+ * The first index where two sample arrays differ, or -1 if they are the same.
+ * Much faster than toEqual on long renders, which matters under a full run.
+ */
+export function firstDifference(a: Float32Array, b: Float32Array): number {
+  if (a.length !== b.length) return Math.min(a.length, b.length);
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return i;
+  return -1;
+}
+
 export function peak(samples: Float32Array, from = 0, to = samples.length): number {
   let max = 0;
   for (let i = from; i < to; i++) max = Math.max(max, Math.abs(samples[i]!));

@@ -52,6 +52,7 @@ src/audio/        playback worker, output backends, WAV, export
 src/tui/          App, screens, input parser, drawing, themes, help
 test/             Vitest unit tests, app harness, mockup fixtures
 docs/first-song.md  tutorial, mirrored by test/first-song.test.ts
+examples/         example songs, built by test/examples.ts
 ```
 
 ## Startup
