@@ -121,12 +121,8 @@ describe('config screen', () => {
     expect(app.songsFolder).toBe('/home/me/tunes');
   });
 
-  it('explains settings that cannot change yet instead of changing them', () => {
+  it('explains settings that cannot change here instead of changing them', () => {
     const { app } = configScreen();
-    focus(app, 'theme');
-    type(app, KEYS.right);
-    expect(app.config.display.theme).toBe('night');
-    expect(statusBar(app)).toContain('Dusk, Paper and 256-colour themes arrive with the polish phase');
     focus(app, 'highlight');
     type(app, KEYS.left);
     expect(statusBar(app)).toContain('press B on the Song screen');
@@ -157,7 +153,7 @@ describe('config screen', () => {
   });
 
   it('takes its starting values from the config', () => {
-    const { app } = harness({ config: { ...harness().app.config, display: { theme: 'night', follow: false }, keyboard: { layout: 'qwerty', preview: true, editStep: 3 } } });
+    const { app } = harness({ config: { ...harness().app.config, display: { theme: 'night', follow: false, colours: 'auto' }, keyboard: { layout: 'qwerty', preview: true, editStep: 3 } } });
     expect(app.follow).toBe(false);
     expect(app.pattern.step).toBe(3);
   });

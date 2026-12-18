@@ -2,7 +2,7 @@
 
 import { Painter, type Segment } from './painter';
 import type { CellBuffer } from './screen';
-import { NIGHT as T } from './theme';
+import { theme as T } from './theme';
 
 /** A row inside a box: its segments, and the background the rest of the row gets. */
 export interface BoxRow {

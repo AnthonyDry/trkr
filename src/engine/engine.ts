@@ -5,6 +5,7 @@
 
 import { MAX_VOLUME, NOTE_OFF, type Song } from '../core/song';
 import { Sequencer, songLengthFrames, type SongPosition, type TickEvent } from './sequencer';
+import { TrackEffects } from './effects';
 import { createVoice, type Voice } from './voices';
 import { renderedKit } from './kits/bank';
 import { KitPlayer } from './kits/player';
@@ -28,6 +29,11 @@ export interface EngineOptions {
 interface TrackState {
   voice: Voice | null;
   kit: KitPlayer;
+  fx: TrackEffects;
+  /** The note the voice started on, which slides are measured from. */
+  note: number | null;
+  /** The last drum hit, for retriggering it. */
+  kitNote: number | null;
   inst: number | null; // the last instrument this track played
   vol: number; // 00–40, the volume of the current note
 }
@@ -47,7 +53,7 @@ export class Engine {
   ) {
     this.sampleRate = options.sampleRate;
     this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start, options.patternLoop);
-    this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), inst: null, vol: MAX_VOLUME }));
+    this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), fx: new TrackEffects(), note: null, kitNote: null, inst: null, vol: MAX_VOLUME }));
     this.peaks = song.tracks.map(() => 0);
   }
 
@@ -83,6 +89,7 @@ export class Engine {
         if (!event) break;
         this.lastEvent = event;
         if (event.tick === 0) this.triggerRow(event);
+        this.runEffects(event.tick);
       }
       const n = Math.min(frames - written, this.sequencer.nextTickFrame - this.frame);
       this.mix(out, written, n);
@@ -100,6 +107,7 @@ export class Engine {
     row.forEach((cell, t) => {
       const track = this.tracks[t];
       if (!track) return;
+      track.fx.setRow(cell.fx);
       if (cell.inst !== null) track.inst = cell.inst;
       if (cell.note === NOTE_OFF) {
         track.voice?.noteOff();
@@ -107,18 +115,53 @@ export class Engine {
         const inst = track.inst === null ? null : this.song.instruments[track.inst];
         if (inst?.kind === 'kit') {
           // Drums ring out over each other, so a kit hit cuts nothing but its choke group.
-          const kit = findKit(inst.kit.id, inst.kit.version);
-          const rendered = renderedKit(inst.kit, this.sampleRate);
-          if (kit && rendered) track.kit.trigger(inst, kit, rendered, cell.note, cell.vol ?? MAX_VOLUME);
+          track.kitNote = cell.note;
+          track.note = null; // a retrigger now hits the drum, not an earlier synth note
+          track.vol = cell.vol ?? MAX_VOLUME;
+          this.hitDrum(track);
           return;
         }
-        // One note per track: a new note cuts the previous one.
-        track.voice = createVoice(inst, this.sampleRate, this.song.samples);
-        track.voice?.noteOn(cell.note);
-        track.vol = MAX_VOLUME;
+        if (track.fx.slidesToNote && track.voice?.active && track.note !== null) {
+          // 3xx: the playing note slides to this one instead of starting over.
+          track.fx.slideTo(cell.note - track.note);
+        } else {
+          // One note per track: a new note cuts the previous one.
+          track.voice = createVoice(inst, this.sampleRate, this.song.samples);
+          track.voice?.noteOn(cell.note);
+          track.note = cell.note;
+          track.kitNote = null;
+          track.fx.noteStarted();
+          track.vol = MAX_VOLUME;
+        }
       }
       if (cell.vol !== null) track.vol = cell.vol;
     });
+  }
+
+  private hitDrum(track: TrackState): void {
+    const inst = track.inst === null ? null : this.song.instruments[track.inst];
+    if (inst?.kind !== 'kit' || track.kitNote === null) return;
+    const kit = findKit(inst.kit.id, inst.kit.version);
+    const rendered = renderedKit(inst.kit, this.sampleRate);
+    if (kit && rendered) track.kit.trigger(inst, kit, rendered, track.kitNote, track.vol);
+  }
+
+  /** Runs each track's effect for this tick. */
+  private runEffects(tick: number): void {
+    for (const track of this.tracks) {
+      const result = track.fx.tick(tick, track.vol);
+      track.vol = result.volume;
+      if (track.voice) track.voice.bend = result.bend;
+      if (!result.retrigger) continue;
+      if (track.note !== null) {
+        // The voice may have finished and been dropped; a retrigger starts it again.
+        track.voice ??= createVoice(track.inst === null ? null : this.song.instruments[track.inst], this.sampleRate, this.song.samples);
+        track.voice?.noteOn(track.note);
+        if (track.voice) track.voice.bend = result.bend;
+      } else {
+        this.hitDrum(track);
+      }
+    }
   }
 
   private mix(out: Float32Array, offset: number, frames: number): void {

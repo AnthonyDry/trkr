@@ -1,0 +1,178 @@
+// The help overlay: the global keys, the current screen's keys, and on the
+// pattern screen the effect commands. ? opens it; any key closes it.
+
+import { drawBox, type BoxRow } from './box';
+import { noteOffLabel, pianoKeyLabel } from './keymap';
+import type { Segment } from './painter';
+import type { CellBuffer } from './screen';
+import { theme as T } from './theme';
+
+export type HelpScreen = 'Pattern' | 'Instr' | 'Kits' | 'Song' | 'Config';
+
+type Section = { title: string; keys: [string, string][] };
+
+const GLOBAL: Section = {
+  title: 'EVERYWHERE',
+  keys: [
+    ['F1–F5 Tab', 'switch screen'],
+    ['Space', 'play / stop'],
+    ['Esc', 'stop'],
+    ['Ctrl+S', 'save'],
+    ['Ctrl+O', 'open'],
+    ['Ctrl+E', 'export WAV'],
+    ['Ctrl+Z / Y', 'undo / redo'],
+    ['Ctrl+F', 'follow playhead'],
+    ['Ctrl+Q', 'quit'],
+    ['?', 'this help'],
+  ],
+};
+
+/** What the effect commands do, for the help and the README. */
+export const EFFECT_HELP: [string, string][] = [
+  ['0xy', 'arpeggio: +x, +y semitones'],
+  ['1xx', 'slide up xx/16 semitone'],
+  ['2xx', 'slide down xx/16 semitone'],
+  ['3xx', 'slide to the row’s note'],
+  ['4xy', 'vibrato: speed x, depth y'],
+  ['Axy', 'volume slide: x up, y down'],
+  ['Rxy', 'retrigger every y, volume x'],
+];
+
+function screenSection(screen: HelpScreen): Section {
+  const piano = `${pianoKeyLabel(0)}–${pianoKeyLabel(11)} ${pianoKeyLabel(12)}–${pianoKeyLabel(28)}`;
+  switch (screen) {
+    case 'Pattern':
+      return {
+        title: 'PATTERN',
+        keys: [
+          [piano, 'notes'],
+          [noteOffLabel(), 'note off'],
+          ['+ − or * /', 'octave'],
+          ['[ ] or < >', 'instrument'],
+          ['Ctrl+↑↓', 'edit step'],
+          ['Shift+arrows', 'select'],
+          ['Ctrl+C X V', 'copy cut paste'],
+          ['Alt+↑↓', 'transpose'],
+          ['Del / Bksp', 'clear / pull up'],
+          ['Enter', 'play from here'],
+          ['F9 / F10', 'mute / solo'],
+        ],
+      };
+    case 'Instr':
+      return {
+        title: 'INSTRUMENTS',
+        keys: [
+          ['↑↓', 'setting'],
+          ['←→ Shift', 'adjust, fine'],
+          ['PgUp PgDn [ ]', 'slot'],
+          [`${pianoKeyLabel(0)} ${pianoKeyLabel(2)} ${pianoKeyLabel(4)}`, 'audition low, mid, high'],
+          ['Enter', 'audition or load'],
+          ['N', 'new instrument'],
+          ['Ctrl+D', 'duplicate'],
+          ['Del', 'delete'],
+        ],
+      };
+    case 'Kits':
+      return {
+        title: 'KITS',
+        keys: [
+          ['↑↓', 'drum'],
+          ['←→', 'adjust'],
+          ['PgUp PgDn', 'kit'],
+          ['[ ] or < >', 'kit instrument'],
+          [`${pianoKeyLabel(0)}–${pianoKeyLabel(11)}`, 'audition'],
+          ['Enter', 'use kit'],
+        ],
+      };
+    case 'Song':
+      return {
+        title: 'SONG',
+        keys: [
+          ['↑↓ PgUp PgDn', 'order'],
+          ['+ −', 'pattern'],
+          ['Ins / Del', 'add / remove'],
+          ['L', 'loop here'],
+          ['Enter', 'play from here'],
+          ['N R', 'pattern name, rows'],
+          ['T B', 'tempo, rows a beat'],
+          ['S', 'song name'],
+        ],
+      };
+    case 'Config':
+      return {
+        title: 'CONFIG',
+        keys: [
+          ['↑↓', 'setting'],
+          ['←→', 'change'],
+          ['Enter', 'apply or edit'],
+          ['Esc', 'back'],
+        ],
+      };
+  }
+}
+
+export function helpSections(screen: HelpScreen): Section[] {
+  const sections = [GLOBAL, screenSection(screen)];
+  if (screen === 'Pattern') sections.push({ title: 'EFFECTS · per tick · 00 = last', keys: EFFECT_HELP });
+  return sections;
+}
+
+const KEY_WIDTH = 14;
+const GAP = '   ';
+
+const width = (segs: Segment[]) => segs.reduce((n, [text]) => n + [...text].length, 0);
+
+/** Cuts segments down to `max` characters and pads them out to it. */
+function fit(segs: Segment[], max: number): Segment[] {
+  const out: Segment[] = [];
+  let left = max;
+  for (const [text, fg, bg, bold] of segs) {
+    const chars = [...text].slice(0, left);
+    if (chars.length) out.push([chars.join(''), fg, bg, bold]);
+    left -= chars.length;
+  }
+  if (left > 0) out.push([' '.repeat(left), T.text, T.bg]);
+  return out;
+}
+
+/** Draws the help in one box in the middle of the screen, in as many columns as the height needs. */
+export function drawHelp(buf: CellBuffer, screen: HelpScreen): void {
+  const sections = helpSections(screen).map((s): Segment[][] => [
+    [[s.title, T.label, T.bg, true]],
+    ...s.keys.map(([key, what]): Segment[] => [[key.padEnd(KEY_WIDTH), T.bright, T.bg, true], [what, T.text, T.bg]]),
+  ]);
+  const room = Math.max(1, buf.height - 3);
+  const columns = splitColumns(sections, room);
+  const content = Math.max(...sections.flat().map(width));
+  const colWidth = Math.max(8, Math.min(content, Math.floor((buf.width - 4 - GAP.length * (columns.length - 1)) / columns.length)));
+  const inner = colWidth * columns.length + GAP.length * (columns.length - 1);
+  const height = Math.max(...columns.map((c) => c.length));
+  const rows: BoxRow[] = Array.from({ length: height }, (_, r) => ({
+    segs: columns.flatMap((column, c) => [...(c ? [[GAP, T.text, T.bg] as Segment] : []), ...fit(column[r] ?? [], colWidth)]),
+  }));
+  const x = Math.max(0, Math.floor((buf.width - inner - 4) / 2));
+  const y = Math.max(0, Math.floor((buf.height - height - 2) / 2));
+  drawBox(buf, x, y, inner + 4, 'HELP · any key closes', T.accent, rows);
+}
+
+/** Sections into columns of at most `room` rows, keeping each section whole where it fits. */
+export function splitColumns(sections: Segment[][][], room: number): Segment[][][] {
+  const columns: Segment[][][] = [[]];
+  for (const section of sections) {
+    let column = columns.at(-1)!;
+    if (column.length && column.length + 1 + section.length > room) {
+      column = [];
+      columns.push(column);
+    } else if (column.length) {
+      column.push([]);
+    }
+    for (const line of section) {
+      if (column.length >= room) {
+        column = [];
+        columns.push(column);
+      }
+      column.push(line);
+    }
+  }
+  return columns;
+}

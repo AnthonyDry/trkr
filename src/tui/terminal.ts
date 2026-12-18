@@ -42,6 +42,7 @@ export async function runApp(app: App, term: Terminal, options: RunOptions = {})
   const parser = new InputParser();
   let kitty = false;
   let prev: CellBuffer | null = null;
+  let mode = app.colourMode;
   // In an object so TypeScript sees that the callbacks below change it.
   const pendingEscape: { cancel: (() => void) | null } = { cancel: null };
   let finish: () => void = () => {};
@@ -51,7 +52,12 @@ export async function runApp(app: App, term: Terminal, options: RunOptions = {})
     options.tick?.();
     const next = newFrame(term.columns, term.rows);
     app.draw(next);
-    const out = renderDiff(prev, next);
+    // A new colour mode changes every cell's colour codes: draw everything.
+    if (app.colourMode !== mode) {
+      mode = app.colourMode;
+      prev = null;
+    }
+    const out = renderDiff(prev, next, mode);
     if (out) term.write(out);
     prev = next;
     if (app.quit) finish();

@@ -20,7 +20,9 @@ export interface AudioConfig {
 
 export const THEMES = ['night', 'dusk', 'paper', '256'] as const;
 export type Theme = (typeof THEMES)[number];
-export const LAYOUTS = ['qwerty'] as const;
+export const COLOUR_MODES = ['auto', 'truecolor', '256'] as const;
+export type ColourSetting = (typeof COLOUR_MODES)[number];
+export const LAYOUTS = ['qwerty', 'swedish', 'azerty', 'dvorak'] as const;
 export type Layout = (typeof LAYOUTS)[number];
 export const EXPORT_RATES = [44100, 48000] as const;
 export const AUTOSAVE_MINUTES = [0, 1, 2, 5, 10] as const;
@@ -29,6 +31,8 @@ export interface DisplayConfig {
   theme: Theme;
   /** The pattern view follows the playhead. */
   follow: boolean;
+  /** auto: 24-bit colour where the terminal says it has it, else 256 colours. */
+  colours: ColourSetting;
 }
 
 export interface KeyboardConfig {
@@ -59,7 +63,7 @@ export interface Config {
 
 export const DEFAULT_CONFIG: Config = {
   audio: { backend: 'auto', device: null, sampleRate: 44100, bufferFrames: 2048 },
-  display: { theme: 'night', follow: true },
+  display: { theme: 'night', follow: true, colours: 'auto' },
   keyboard: { layout: 'qwerty', preview: true, editStep: 1 },
   files: { songs: '~/Music/trkr', exportRate: 44100, exportBits: 16, stems: false, autosaveMinutes: 2 },
 };
@@ -117,6 +121,7 @@ export function parseConfig(text: string, path = 'config'): Config {
   const display = section<DisplayConfig>('display');
   oneOf(display.theme, THEMES, 'display.theme');
   flag(display.follow, 'display.follow');
+  oneOf(display.colours, COLOUR_MODES, 'display.colours');
 
   const keyboard = section<KeyboardConfig>('keyboard');
   oneOf(keyboard.layout, LAYOUTS, 'keyboard.layout');

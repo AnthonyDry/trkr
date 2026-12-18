@@ -6,10 +6,11 @@ import { loadSample, setInstrument, type Command } from '../../core/commands';
 import { createInstrument, firstFreeSlot, patternsUsing, SYNTH_KINDS, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
 import type { Instrument, Sample, Song } from '../../core/song';
 import { drawBox, type BoxRow } from '../box';
+import { instrumentKey, pianoOffset } from '../keymap';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
-import { instrumentColour, NIGHT as T } from '../theme';
+import { instrumentColour, theme as T } from '../theme';
 import {
   controlsFor,
   ENV_STAGES,
@@ -92,7 +93,8 @@ export class InstrumentsScreen {
       }
     }
 
-    if (plain && (key.name === '[' || key.name === ']')) return this.selectSlot(this.slot + (key.name === ']' ? 1 : -1), act);
+    const slotStep = plain && key.text !== undefined ? instrumentKey(key.text) : null;
+    if (slotStep) return this.selectSlot(this.slot + slotStep, act);
     if (plain && (key.name === 'pageup' || key.name === 'pagedown')) return this.selectSlot(this.slot + (key.name === 'pagedown' ? PAGE : -PAGE), act);
     if (plain && (key.name === 'up' || key.name === 'down') && !key.shift) {
       const fields = this.fields();
@@ -132,7 +134,9 @@ export class InstrumentsScreen {
       this.tableStep = (this.tableStep + 1) % WAVE_STEPS;
       return true;
     }
-    const octaveShift = { z: -1, x: 0, c: 1 }[key.name];
+    // The first, third and fifth keys of the bottom piano row: Z X C on QWERTY.
+    const offset = key.text === undefined ? null : pianoOffset(key.text);
+    const octaveShift = offset === null ? undefined : ({ 0: -1, 2: 0, 4: 1 } as Record<number, number>)[offset];
     if (octaveShift !== undefined) {
       this.preview(octaveShift, act);
       return true;

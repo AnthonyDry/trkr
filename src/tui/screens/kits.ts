@@ -19,10 +19,10 @@ import {
 } from '../../engine/kits/registry';
 import { drawBox, type BoxRow } from '../box';
 import type { Key } from '../input';
-import { pianoOffset } from '../keymap';
+import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
-import { DRUM_COLOURS, instrumentColour, NIGHT as T } from '../theme';
+import { instrumentColour, theme as T } from '../theme';
 import { hex2 } from './instrument-params';
 import type { PatternScreen } from './pattern';
 
@@ -38,7 +38,6 @@ export type KitColumn = (typeof KIT_COLUMNS)[number];
 const LIST_WIDTH = 30;
 /** The rate drum shapes are measured at when no rendering exists yet; the shape doesn't depend on it. */
 const SHAPE_RATE = 44100;
-const KEYS = 'ZSXDCVGBHNJM';
 
 export class KitsScreen {
   /** The kit highlighted in the list, an index into builtInKits(). */
@@ -110,15 +109,16 @@ export class KitsScreen {
       case 'pagedown':
         this.kitCursor = Math.max(0, Math.min(this.kits.length - 1, this.kitCursor + (key.name === 'pagedown' ? 1 : -1)));
         return true;
-      case '[':
-      case ']':
-        this.nextKitInstrument(key.name === ']' ? 1 : -1, act);
-        return true;
       case 'enter':
         this.useKit(act);
         return true;
     }
     if (key.text === undefined) return false;
+    const step = instrumentKey(key.text);
+    if (step) {
+      this.nextKitInstrument(step, act);
+      return true;
+    }
     const offset = pianoOffset(key.text);
     if (offset === null || offset >= DRUM_COUNT) return false; // only the bottom row: Z to M
     this.drum = offset;
@@ -181,12 +181,12 @@ export class KitsScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [string, string][] {
-    return [['Tab', 'screens'], ['↑↓', 'slot'], ['←→', 'adjust'], ['Z–M', 'audition'], ['Enter', 'use kit']];
+    return [['Tab', 'screens'], ['↑↓', 'slot'], ['←→', 'adjust'], [`${pianoKeyLabel(0)}–${pianoKeyLabel(11)}`, 'audition'], ['Enter', 'use kit']];
   }
 
   statusChip(): Segment {
     const role = DRUM_ROLES[this.drum]!;
-    return [` ${KEYS[this.drum]} ${role} `, T.bg, DRUM_COLOURS[ROLE_CATEGORY[this.drum]!], true];
+    return [` ${pianoKeyLabel(this.drum)} ${role} `, T.bg, T.drums[ROLE_CATEGORY[this.drum]!], true];
   }
 
   draw(buf: CellBuffer, top: number): void {
@@ -241,14 +241,14 @@ export class KitsScreen {
     kit.drums.forEach((drum, i) => {
       const on = i === this.drum;
       const bg = on ? T.chip : T.bg;
-      const segs: Segment[] = [[` ${KEYS[i]} `, T.bright, T.meterOff, true], [' ', T.text, bg], [noteName(FIRST_DRUM_NOTE + i).padEnd(5), T.bright, bg, true]];
+      const segs: Segment[] = [[` ${pianoKeyLabel(i)} `, T.bright, T.meterOff, true], [' ', T.text, bg], [noteName(FIRST_DRUM_NOTE + i).padEnd(5), T.bright, bg, true]];
       if (!drum) {
         segs.push([DRUM_ROLES[i]!.padEnd(13), T.dim, bg], ['not in this kit', T.dim, bg]);
         rows.push({ bg, segs });
         return;
       }
       const s = drumSettings(drum, editing?.tweaks[i]);
-      const colour = DRUM_COLOURS[ROLE_CATEGORY[i]!];
+      const colour = T.drums[ROLE_CATEGORY[i]!];
       segs.push([DRUM_ROLES[i]!.padEnd(13), on ? T.bright : T.text, bg], [shapeText(rendered?.kit.drums[i] ?? null, rendered?.rate ?? SHAPE_RATE).padEnd(11), colour, bg], ['  ', T.text, bg]);
       const cell = (column: KitColumn, text: string, width: number, fg: string, bold = false) => {
         const focused = on && this.column === column;
@@ -271,15 +271,15 @@ export class KitsScreen {
       for (let c = 0; c < 4; c++) {
         const i = r * 4 + c;
         const lit = i === this.drum;
-        const colour = DRUM_COLOURS[ROLE_CATEGORY[i]!];
+        const colour = T.drums[ROLE_CATEGORY[i]!];
         const present = kit.drums[i] !== null;
         const border = lit && present ? colour : T.border;
         if (c) for (const line of [topLine, mid, bottom]) line.push([' ', T.text, T.bg]);
         topLine.push([`╭${'─'.repeat(11)}╮`, border, T.bg]);
         mid.push(['│', border, T.bg]);
         const label = present ? PAD_LABELS[i]!.padEnd(8) : '—'.padEnd(8);
-        if (lit && present) mid.push([` ${KEYS[i]} ${label}`, T.bg, colour, true]);
-        else mid.push([` ${KEYS[i]} `, present ? T.bright : T.dim, T.bg, true], [label, present ? colour : T.dim, T.bg]);
+        if (lit && present) mid.push([` ${pianoKeyLabel(i)} ${label}`, T.bg, colour, true]);
+        else mid.push([` ${pianoKeyLabel(i)} `, present ? T.bright : T.dim, T.bg, true], [label, present ? colour : T.dim, T.bg]);
         mid.push(['│', border, T.bg]);
         bottom.push([`╰${'─'.repeat(11)}╯`, border, T.bg]);
       }

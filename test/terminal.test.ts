@@ -78,6 +78,21 @@ function start(term = new FakeTerminal()) {
   return { app, term, done };
 }
 
+describe('runApp colours', () => {
+  it('draws the whole screen again in 256 colours when the colour mode changes', async () => {
+    const { app, term, done } = start();
+    expect(term.output).toContain('38;2;');
+    term.output = '';
+    app.config.display.colours = '256';
+    term.advance(FRAME_MS * 2);
+    expect(term.output).not.toContain('38;2;');
+    expect(term.output).toContain('38;5;');
+    expect(term.output).toContain('1 Pattern'); // everything, not only what changed
+    term.type('\x11');
+    await done;
+  });
+});
+
 describe('runApp', () => {
   it('takes over the terminal, draws the screen, and gives it back on quit', async () => {
     const { app, term, done } = start();

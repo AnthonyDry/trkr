@@ -48,7 +48,15 @@ describe('InputParser', () => {
     expect(p.feed('\x1b')).toEqual([]);
     expect(p.flush()).toEqual([key('escape')]);
     expect(p.flush()).toEqual([]);
-    expect(parse('\x1b\x1b')).toEqual([key('escape')]);
+    // Two ESCs may start an Alt+arrow sequence, so they too wait for the pause.
+    expect(p.feed('\x1b\x1b')).toEqual([]);
+    expect(p.flush()).toEqual([key('escape'), key('escape')]);
+  });
+
+  it('reads ESC before an escape sequence as Alt, as terminals that send Alt as a prefix do', () => {
+    expect(parse('\x1b\x1b[A')).toEqual([key('up', { alt: true })]);
+    expect(parse('\x1b\x1bOB')).toEqual([key('down', { alt: true })]);
+    expect(parse('\x1b\x1b[1;2C')).toEqual([key('right', { alt: true, shift: true })]);
   });
 
   it('reads kitty keyboard protocol keys', () => {

@@ -116,6 +116,17 @@ export function setCell(song: Song, pattern: number, row: number, track: number,
   };
 }
 
+/** Writes several cells of one pattern as one undo step. */
+export function setCells(song: Song, pattern: number, cells: { row: number; track: number; cell: Cell }[], mergeKey?: string): Command {
+  const rows = song.patterns[pattern]?.rows ?? [];
+  return {
+    edits: cells.map(({ row, track, cell }) => ({ kind: 'setCell', pattern, row, track, cell: { ...cell } })),
+    inverse: cells.map(({ row, track }) => ({ kind: 'setCell', pattern, row, track, cell: { ...(rows[row]?.[track] ?? createEmptyCell()) } })),
+    undoable: true,
+    mergeKey,
+  };
+}
+
 /** Removes one track's cell at `row` and pulls the cells below it up one row. */
 export function pullUp(song: Song, pattern: number, row: number, track: number): Command {
   const rows = song.patterns[pattern]?.rows ?? [];

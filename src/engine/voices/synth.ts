@@ -16,6 +16,7 @@ export abstract class SynthVoice implements Voice {
   protected readonly maxFreq: number;
   /** The note's frequency before vibrato; subclasses may move it (pulse sweep). */
   protected freq = 0;
+  bend = 0;
   private readonly gain: number;
   private readonly pitchOffset: number;
   private readonly vibratoDepth: number;
@@ -51,8 +52,9 @@ export abstract class SynthVoice implements Voice {
 
   render(out: Float32Array, offset: number, frames: number): void {
     const vibrato = this.vibratoDepth > 0;
+    const bend = this.bend === 0 ? 1 : 2 ** (this.bend / 12);
     for (let i = 0; i < frames; i++) {
-      let freq = this.freq;
+      let freq = this.freq * bend;
       if (vibrato) {
         freq *= 2 ** ((this.vibratoDepth * Math.sin(2 * Math.PI * this.vibratoPhase)) / 12);
         this.vibratoPhase = (this.vibratoPhase + this.vibratoStep) % 1;

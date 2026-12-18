@@ -117,7 +117,7 @@ function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y:
 }
 
 // The mockups' hint bar shows "F1 help", but the design's key map uses F1–F5
-// to switch screens and help is a later phase, so that hint is "Ctrl+Q quit".
+// to switch screens, so help is on ? and the hint says "? help".
 const HINT_SWAP = (x: number, y: number) => y === 33 && x >= 63 && x < 78;
 
 describe('pattern screen against the mockups', () => {
@@ -128,7 +128,7 @@ describe('pattern screen against the mockups', () => {
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
     expect(differences(buf, expected, HINT_SWAP)).toEqual([]);
-    expect(buf.lines()[33]!.slice(63, 78)).toBe(' Ctrl+Q  quit  ');
+    expect(buf.lines()[33]!.slice(63, 78)).toBe(' ?  help       ');
   });
 
   it('matches the Playing mockup, following the playhead with track 2 muted', () => {
@@ -264,6 +264,7 @@ describe('config screen against the mockup', () => {
     const config = structuredClone(DEFAULT_CONFIG);
     config.audio = { ...config.audio, device: 'MacBook Pro Speakers', bufferFrames: 256 };
     config.files.songs = '~/music/trkr';
+    config.keyboard.layout = 'swedish';
     const player = { ...fakePlayer, output: 'webaudio (MacBook Pro Speakers)' };
     const app = new App({ song: mockupSong(), path: null, player, writeFile: async () => {}, config, configPath: '/Users/me/.config/trkr/config.json', trueColour: true });
     app.kitty = true;
@@ -277,7 +278,5 @@ describe('config screen against the mockup', () => {
   });
 });
 
-// Where the Config screen differs from its mockup on purpose:
-// - Only the QWERTY layout exists until the polish phase, so the layout
-//   picker says QWERTY, not Swedish QWERTY (row 13).
-const CONFIG_DIFFERENCES = (x: number, y: number) => y === 13 && x >= 16 && x < 44;
+// The Config screen matches its mockup exactly.
+const CONFIG_DIFFERENCES = () => false;

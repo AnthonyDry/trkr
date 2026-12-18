@@ -2,12 +2,13 @@
 // & Export), saved to the config file as they change. Layout and colours
 // follow the Config mockup.
 
-import { AUTOSAVE_MINUTES, BACKENDS, EXPORT_RATES, type Config } from '../../config';
+import { AUTOSAVE_MINUTES, BACKENDS, COLOUR_MODES, EXPORT_RATES, LAYOUTS, THEMES, type Config } from '../../config';
+import { LAYOUT_NAMES, pianoKeyLabel, setKeyLayout } from '../keymap';
 import { drawBox, type BoxRow } from '../box';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
-import { instrumentColour, NIGHT as T } from '../theme';
+import { applyTheme, instrumentColour, theme as T } from '../theme';
 
 /** What the Config screen needs from the app. */
 export interface ConfigHost {
@@ -37,7 +38,6 @@ const BUFFER_MAX = 16384;
 const EXPORT_FORMATS = EXPORT_RATES.flatMap((rate) => [16, 24].map((bits) => ({ rate, bits: bits as 16 | 24 })));
 const THEME_NAMES = ['Night', 'Dusk', 'Paper', '256'];
 const BACKEND_NAMES: Record<string, string> = { webaudio: 'node-web-audio-api', sox: 'sox', aplay: 'aplay', none: 'no sound card' };
-const LATER = 'arrive with the polish phase';
 
 interface Setting {
   id: string;
@@ -126,11 +126,15 @@ export class ConfigScreen {
             id: 'theme',
             label: 'Theme',
             value: () =>
-              THEME_NAMES.flatMap((name, i): Segment[] => [
+              THEMES.flatMap((name, i): Segment[] => [
                 ...(i ? [[' ', T.text, T.bg] as Segment] : []),
-                i === 0 ? [` ${name} `, T.bg, T.accent, true] : [` ${name} `, T.label, T.chip],
+                name === h.config.display.theme ? [` ${THEME_NAMES[i]} `, T.bg, T.accent, true] : [` ${THEME_NAMES[i]} `, T.label, T.chip],
               ]),
-            fixed: `The Dusk, Paper and 256-colour themes ${LATER}`,
+            change: (dir) =>
+              h.changeConfig((c) => {
+                c.display.theme = step(THEMES, c.display.theme, dir);
+                applyTheme(c.display.theme);
+              }),
           },
           {
             id: 'palette',
@@ -141,8 +145,12 @@ export class ConfigScreen {
           {
             id: 'colours',
             label: 'Colours',
-            value: () => (h.trueColour ? [['truecolor (24-bit) ', T.text, T.bg], dot(true)] : [['256 colours ', T.text, T.bg], ['●', T.amber, T.bg]]),
-            fixed: 'Colour support comes from the terminal',
+            value: () => {
+              const setting = h.config.display.colours;
+              if (setting !== 'auto') return [...picker(setting === 'truecolor' ? 'truecolor' : '256 colours'), [' not auto', T.label, T.bg]];
+              return [[h.trueColour ? 'truecolor (24-bit) ' : '256 colours ', T.text, T.bg], h.trueColour ? dot(true) : ['●', T.amber, T.bg]];
+            },
+            change: (dir) => h.changeConfig((c) => (c.display.colours = step(COLOUR_MODES, c.display.colours, dir))),
           },
           {
             id: 'follow',
@@ -162,8 +170,22 @@ export class ConfigScreen {
       {
         title: 'KEYBOARD',
         settings: [
-          { id: 'layout', label: 'Layout', value: () => picker('QWERTY'), fixed: `Swedish QWERTY, AZERTY and Dvorak layouts ${LATER}` },
-          { id: 'notes', label: 'Note keys', value: () => [['FT2 · Z–M and Q–P', T.text, T.bg]], fixed: 'Note keys follow the layout' },
+          {
+            id: 'layout',
+            label: 'Layout',
+            value: () => picker(LAYOUT_NAMES[h.config.keyboard.layout]),
+            change: (dir) =>
+              h.changeConfig((c) => {
+                c.keyboard.layout = step(LAYOUTS, c.keyboard.layout, dir);
+                setKeyLayout(c.keyboard.layout);
+              }),
+          },
+          {
+            id: 'notes',
+            label: 'Note keys',
+            value: () => [[`FT2 · ${pianoKeyLabel(0)}–${pianoKeyLabel(11)} and ${pianoKeyLabel(12)}–${pianoKeyLabel(28)}`, T.text, T.bg]],
+            fixed: 'Note keys follow the layout',
+          },
           {
             id: 'preview',
             label: 'Preview',

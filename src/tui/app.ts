@@ -16,13 +16,15 @@ import type { Instrument, Song } from '../core/song';
 import type { SongPosition } from '../engine/sequencer';
 import type { Key } from './input';
 import { Painter, type Segment } from './painter';
-import { CellBuffer } from './screen';
+import { CellBuffer, type ColourMode } from './screen';
 import { ConfigScreen, type ConfigHost } from './screens/config';
 import { InstrumentsScreen, type InstrumentsAction } from './screens/instruments';
 import { KitsScreen, type KitsAction } from './screens/kits';
 import { hex2, PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
 import { SongScreen, type SongAction } from './screens/song';
-import { NIGHT as T } from './theme';
+import { applyTheme, theme as T } from './theme';
+import { setKeyLayout } from './keymap';
+import { drawHelp } from './help';
 
 export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config'] as const;
 export const MIN_WIDTH = PANEL_WIDTH + 1;
@@ -107,6 +109,8 @@ export class App implements ConfigHost {
   private confirmQuit = false;
   private message: { text: string; error: boolean; until: number } | null = null;
   private prompt: Prompt | null = null;
+  /** The ? help overlay is showing. */
+  helpOpen = false;
   private readonly now: () => number;
   /** Counts content changes, so autosave writes only when something changed. */
   private changes = 0;
@@ -119,6 +123,8 @@ export class App implements ConfigHost {
     this.audioError = options.audioError;
     this.config = options.config ?? structuredClone(DEFAULT_CONFIG);
     this.follow = this.config.display.follow;
+    applyTheme(this.config.display.theme);
+    setKeyLayout(this.config.keyboard.layout);
     this.pattern = new PatternScreen(this.song);
     this.pattern.step = this.config.keyboard.editStep;
     this.instruments = new InstrumentsScreen(this.song, this.pattern);
@@ -151,9 +157,17 @@ export class App implements ConfigHost {
       this.promptKey(key);
       return;
     }
+    if (this.helpOpen) {
+      this.helpOpen = false; // any key closes the help, and does nothing else
+      return;
+    }
     // Text fields get typed characters, Space and Escape before the global keys.
     if (this.screenName === 'Instr' && this.instruments.capturesText && !key.ctrl) {
       if (this.instruments.handleKey(key, (a) => this.performInstruments(a))) return;
+    }
+    if (key.text === '?' && !key.ctrl && !key.alt) {
+      this.helpOpen = true;
+      return;
     }
     if (key.ctrl && key.name === 'q') {
       if (this.dirty && !this.confirmQuit) {
@@ -266,6 +280,10 @@ export class App implements ConfigHost {
   private perform(action: PatternAction): void {
     if (action.type === 'play') {
       this.play(action.from, action.patternLoop);
+      return;
+    }
+    if (action.type === 'message') {
+      this.showMessage(action.text, action.error);
       return;
     }
     this.execute(action.command);
@@ -499,6 +517,14 @@ export class App implements ConfigHost {
     return this.options.trueColour ?? true;
   }
 
+  /** How colours are sent to the terminal. */
+  get colourMode(): ColourMode {
+    const { theme, colours } = this.config.display;
+    if (theme === '256') return '256';
+    if (colours === 'auto') return this.trueColour ? 'truecolor' : '256';
+    return colours;
+  }
+
   get editStep(): number {
     return this.pattern.step;
   }
@@ -605,6 +631,7 @@ export class App implements ConfigHost {
         break;
     }
     this.drawStatusBar(new Painter(buf, buf.height - 1, T.text, T.bg), hints, chip);
+    if (this.helpOpen) drawHelp(buf, this.screenName);
   }
 
   private drawTabBar(p: Painter): void {

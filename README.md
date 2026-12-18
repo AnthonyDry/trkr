@@ -1,0 +1,156 @@
+# trkr
+
+A 4-track, keyboard-first music tracker for the terminal. You write notes
+in patterns, chain the patterns into a song, and play it live while you
+edit. Instruments are built-in synths (pulse, wave, noise, FM), WAV samples
+and drum kits. Songs export to WAV.
+
+<!-- Screen recording goes here. -->
+
+## Install
+
+```sh
+npx trkr
+```
+
+That opens the tracker with a new song. You need Node.js 20 or newer and
+a terminal at least 70×14. A truecolor terminal looks best; trkr falls back
+to 256 colours by itself.
+
+To keep it installed:
+
+```sh
+npm install -g trkr
+```
+
+## Use
+
+```sh
+trkr [song.json]                 # open the tracker
+trkr play song.json [--once]     # play a song without the editor
+trkr render song.json out.wav    # render a song to a WAV file
+trkr devices                     # list audio outputs
+```
+
+Sound goes through `node-web-audio-api`. If that can't start, trkr pipes
+audio into `sox` or, on Linux, `aplay`. `--backend webaudio|sox|aplay|none`
+picks one (`none` runs without sound), and `--device <name>` picks an
+output.
+
+Settings are kept in `~/.config/trkr/config.json`, or under
+`$XDG_CONFIG_HOME`. Change them on the Config screen (F5).
+
+## Keys
+
+Press `?` on any screen to see its keys.
+
+### Everywhere
+
+| Key | Does |
+| --- | --- |
+| F1–F5, Tab, Shift+Tab | switch screen: Pattern, Instr, Kits, Song, Config |
+| Space | play the song from the current pattern, or stop |
+| Esc | stop |
+| Ctrl+S / Ctrl+O | save / open |
+| Ctrl+E | export WAV (with stems, if set on Config) |
+| Ctrl+Z / Ctrl+Y | undo / redo |
+| Ctrl+F | follow the playhead |
+| Ctrl+Q | quit (press twice to quit without saving) |
+| ? | help |
+
+### Pattern
+
+Notes go in as in FastTracker 2: the bottom two rows of letters are a
+piano. On US QWERTY, Z S X D C V G B H N J M play C to B in the current
+octave, and Q 2 W 3 E R 5 T 6 Y 7 U I 9 O 0 P play the next octave and a
+bit more. Swedish QWERTY, AZERTY and Dvorak use the same key positions;
+pick yours on the Config screen.
+
+| Key | Does |
+| --- | --- |
+| piano keys | enter a note with the current instrument |
+| 1 (§ on Swedish, & on AZERTY) | note off |
+| 0–9, A–F | type into the instrument, volume and effect columns |
+| + − (or * /) | octave up / down |
+| [ ] (or < >) | previous / next instrument |
+| Ctrl+↑ / Ctrl+↓ | edit step: rows to move after each note |
+| arrows, PgUp, PgDn, Home, End | move |
+| Shift+arrows | select a block |
+| Ctrl+C / Ctrl+X / Ctrl+V | copy / cut / paste the block (or the cell) |
+| Alt+↑ / Alt+↓ | transpose the block a semitone |
+| Delete | clear the cell |
+| Backspace | delete the cell above and pull the track up |
+| Enter | play from this row, looping the pattern |
+| F9 / F10 | mute / solo the track |
+
+### Instr, Kits, Song and Config
+
+| Screen | Keys |
+| --- | --- |
+| Instr | ↑↓ setting, ←→ adjust (Shift for fine), PgUp/PgDn or [ ] slot, Z X C audition low/mid/high, N new, Ctrl+D duplicate, Del delete |
+| Kits | ↑↓ drum, ←→ adjust pitch, volume, pan and choke, PgUp/PgDn kit, Z–M audition, Enter use kit |
+| Song | ↑↓ order, + − pattern, Ins/Del add/remove, L loop, Enter play here, N name, R rows, T tempo, B rows a beat, S song name |
+| Config | ↑↓ setting, ←→ change, Enter apply or edit, Esc back |
+
+## Effects
+
+The effect column holds a command and a two-digit hex value. Each row is
+split into ticks (6 by default); slides move on every tick after the first.
+A value of `00` repeats the last value that command had on the track.
+
+| Effect | Does |
+| --- | --- |
+| `0xy` | arpeggio: plays the note, then +x, then +y semitones, a tick each |
+| `1xx` | slide up xx/16 semitone a tick |
+| `2xx` | slide down xx/16 semitone a tick |
+| `3xx` | slide to the row's note at xx/16 semitone a tick, without restarting it |
+| `4xy` | vibrato: speed x, depth y eighths of a semitone |
+| `Axy` | volume slide: up x or down y a tick |
+| `Rxy` | retrigger every y ticks; x changes the volume each time, as in FastTracker 2 (1–5 down by 1 to 16, 6 ×⅔, 7 ×½, 9–D up by 1 to 16, E ×1.5, F ×2) |
+
+## Song format
+
+A song is one JSON file, samples included, so it can be shared as is.
+
+```jsonc
+{
+  "version": 1,
+  "name": "demo",
+  "bpm": 125,                // 32–300
+  "rowsPerBeat": 4,
+  "ticksPerRow": 6,
+  "tracks": [{ "name": "1", "volume": 64, "pan": 0, "mute": false, "solo": false }, …],   // 4 tracks
+  "order": [0, 0, 1],        // patterns in playing order
+  "loop": [0, 2],            // order entries to loop, or null
+  "patterns": [
+    {
+      "name": "intro",
+      "length": 64,          // 1–256 rows
+      "rows": [
+        // one cell per track
+        [{ "note": 60, "inst": 1, "vol": 48, "fx": { "cmd": "4", "arg": 68 } }, …],
+        …
+      ]
+    }
+  ],
+  "instruments": [null, { "kind": "pulse", "name": "lead", … }, …],   // 256 slots, 00–FF
+  "samples": [{ "name": "kick.wav", "rate": 44100, "data": "<base64 16-bit PCM>" }]
+}
+```
+
+In a cell, `note` is a MIDI note (60 is C-4), `-1` for note off, or
+`null`. `inst` of `null` keeps the track's last instrument. `vol` runs
+from 0 to 64 (hex 00–40). Any field of a cell can be `null`.
+
+## Develop
+
+```sh
+npm install
+npm run check    # typecheck, lint, unit and end-to-end tests
+npm run build    # dist/cli.js
+node dist/cli.js
+```
+
+## Licence
+
+MIT

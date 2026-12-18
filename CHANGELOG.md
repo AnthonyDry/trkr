@@ -1,0 +1,25 @@
+# Changelog
+
+## Unreleased
+
+The first release.
+
+- Pattern editor: 4 tracks, FastTracker 2 note entry, instrument, volume
+  and effect columns, edit step, block selection with copy, cut, paste
+  and transpose, mute and solo, and undo and redo for every edit.
+- Effects: arpeggio (0), slide up and down (1, 2), slide to note (3),
+  vibrato (4), volume slide (A) and retrigger (R).
+- Instruments: pulse, wave, noise and FM synths, WAV samples, envelopes
+  and modulation, auditioned as you edit.
+- Drum kits: 808, 909, chip and lo-fi, with pitch, volume, pan and choke
+  groups for every drum.
+- Song screen: order list, loop range, pattern names and lengths, tempo.
+- Files: songs as single JSON files with samples inside, autosave, and
+  WAV export at 44.1 or 48 kHz, 16 or 24 bit, with stems per track.
+- Config screen: audio output, buffer and backend, theme, colours,
+  keyboard layout, note preview, edit step, folders and export settings.
+- Themes: Night, Dusk, Paper (light) and 256 colours, with 256 colours
+  picked by itself on terminals without truecolor.
+- Keyboard layouts: US QWERTY, Swedish QWERTY, AZERTY and Dvorak.
+- Help on every screen with `?`.
+- `trkr play`, `trkr render` and `trkr devices` on the command line.

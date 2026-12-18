@@ -49,14 +49,15 @@ export class InputParser {
 
   /** Called after a short pause: a lone ESC that nothing followed is the Escape key. */
   flush(): InputEvent[] {
-    if (!this.buffer) return [];
-    const rest = this.buffer;
-    this.buffer = '';
     const events: InputEvent[] = [];
-    if (rest.startsWith('\x1b')) {
+    // Each ESC that nothing completed is an Escape press; whatever follows it is read again.
+    while (this.buffer.startsWith('\x1b')) {
+      const rest = this.buffer.slice(1);
+      this.buffer = '';
       events.push(key('escape'));
-      events.push(...this.feed(rest.slice(1)));
+      events.push(...this.feed(rest));
     }
+    this.buffer = '';
     return events;
   }
 
@@ -70,7 +71,17 @@ export class InputParser {
       const name = CSI_LETTER[s[2]!];
       return { length: 3, event: name ? key(name) : undefined };
     }
-    if (s[1] === '\x1b') return { length: 1, event: key('escape') };
+    if (s[1] === '\x1b') {
+      // ESC + an escape sequence: Alt held, as terminals that send Alt as an ESC prefix do.
+      if (s.length === 2) return null;
+      if (s[2] === '[' || s[2] === 'O') {
+        const inner = this.parseOne(s.slice(1));
+        if (!inner) return null;
+        const event = inner.event && isKey(inner.event) ? { ...inner.event, alt: true } : inner.event;
+        return { length: 1 + inner.length, event };
+      }
+      return { length: 1, event: key('escape') };
+    }
     // ESC + key: Alt held.
     const inner = plainKey(s.codePointAt(1)!);
     const length = 1 + String.fromCodePoint(s.codePointAt(1)!).length;

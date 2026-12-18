@@ -2,16 +2,17 @@
 // selection, and the playhead, plus the info line and sidebar around it.
 // Layout and colours follow the Editing and Playing mockups.
 
-import { pullUp, setCell, setTrack, type Command } from '../../core/commands';
+import { pullUp, setCell, setCells, setTrack, type Command } from '../../core/commands';
 import { noteName } from '../../core/notes';
 import { createEmptyCell, MAX_VOLUME, NOTE_OFF, TRACK_COUNT, type Cell, type Pattern, type Song } from '../../core/song';
+import { EFFECT_NAMES } from '../../engine/effects';
 import type { SongPosition } from '../../engine/sequencer';
 import type { EngineStatus } from '../../audio/protocol';
-import { hexDigit, isNoteOffKey, pianoOffset } from '../keymap';
+import { hexDigit, instrumentKey, isNoteOffKey, octaveKey, pianoOffset } from '../keymap';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
-import { instrumentColour, NIGHT as T } from '../theme';
+import { instrumentColour, theme as T } from '../theme';
 
 export const FIELDS = ['note', 'inst', 'vol', 'fx'] as const;
 export type Field = (typeof FIELDS)[number];
@@ -27,7 +28,11 @@ const MAX_STEP = 16;
 
 export type PatternAction =
   | { type: 'command'; command: Command }
-  | { type: 'play'; from: SongPosition; patternLoop: boolean };
+  | { type: 'play'; from: SongPosition; patternLoop: boolean }
+  | { type: 'message'; text: string; error?: boolean };
+
+/** Copied cells, rows[row][track]; kept across patterns. */
+export type Block = Cell[][];
 
 /** What the pattern screen needs to know about the rest of the app to draw itself. */
 export interface PatternView {
@@ -45,6 +50,7 @@ export class PatternScreen {
   octave = 4;
   step = 1;
   instrument = 1;
+  clipboard: Block | null = null;
   /** The other corner of the selection; the cursor is the first. */
   anchor: { row: number; track: number } | null = null;
   /** Which of the effect field's three characters the next key types. */
@@ -85,6 +91,15 @@ export class PatternScreen {
       if (key.name === 'down') this.row = Math.min(len - 1, this.row + 1);
       if (key.name === 'left') this.track = Math.max(0, this.track - 1);
       if (key.name === 'right') this.track = Math.min(TRACK_COUNT - 1, this.track + 1);
+      return true;
+    }
+    if (key.alt && !key.ctrl && (key.name === 'up' || key.name === 'down')) {
+      this.transpose(key.name === 'up' ? 1 : -1, act);
+      return true;
+    }
+    if (key.ctrl && !key.alt && (key.name === 'c' || key.name === 'x' || key.name === 'v')) {
+      if (key.name === 'v') this.paste(act);
+      else this.copy(key.name === 'x', act);
       return true;
     }
     if (key.ctrl && (key.name === 'up' || key.name === 'down')) {
@@ -130,13 +145,70 @@ export class PatternScreen {
     if (key.ctrl || key.alt || key.text === undefined) return false;
 
     const ch = key.text;
-    if (ch === '+' || ch === '=') return ((this.octave = Math.min(MAX_OCTAVE, this.octave + 1)), true);
-    if (ch === '-') return ((this.octave = Math.max(0, this.octave - 1)), true);
-    if (ch === '[' || ch === ']') {
-      this.cycleInstrument(ch === ']' ? 1 : -1, act);
+    // In the note column piano keys come first: on AZERTY, - is one.
+    if (this.field === 'note' && this.typeNote(ch, act)) return true;
+    const octave = octaveKey(ch);
+    if (octave) return ((this.octave = clamp(this.octave + octave, 0, MAX_OCTAVE)), true);
+    const instrument = instrumentKey(ch);
+    if (instrument) {
+      this.cycleInstrument(instrument, act);
       return true;
     }
-    return this.field === 'note' ? this.typeNote(ch, act) : this.typeHex(ch, act);
+    return this.field === 'note' ? false : this.typeHex(ch, act);
+  }
+
+  /** The selection, or the cell under the cursor when nothing is selected. */
+  private get block(): { rows: [number, number]; tracks: [number, number] } {
+    return this.selection ?? { rows: [this.row, this.row], tracks: [this.track, this.track] };
+  }
+
+  private blockCells(): { row: number; track: number; cell: Cell }[] {
+    const { rows, tracks } = this.block;
+    const cells = [];
+    for (let row = rows[0]; row <= rows[1]; row++) {
+      for (let track = tracks[0]; track <= tracks[1]; track++) cells.push({ row, track, cell: this.pattern.rows[row]?.[track] ?? createEmptyCell() });
+    }
+    return cells;
+  }
+
+  private copy(cut: boolean, act: (action: PatternAction) => void): void {
+    const { rows, tracks } = this.block;
+    this.clipboard = [];
+    for (let row = rows[0]; row <= rows[1]; row++) {
+      this.clipboard.push((this.pattern.rows[row] ?? []).slice(tracks[0], tracks[1] + 1).map((c) => ({ ...c, fx: c.fx && { ...c.fx } })));
+    }
+    if (cut) act({ type: 'command', command: setCells(this.song, this.patternIndex, this.blockCells().map((c) => ({ ...c, cell: createEmptyCell() }))) });
+    act({ type: 'message', text: `${cut ? 'Cut' : 'Copied'} ${describeBlock(rows, tracks)}` });
+  }
+
+  /** Pastes the copied block with its top left corner at the cursor; what doesn't fit is left out. */
+  private paste(act: (action: PatternAction) => void): void {
+    const block = this.clipboard;
+    if (!block) {
+      act({ type: 'message', text: 'Nothing copied yet: select with Shift+arrows, then Ctrl+C', error: true });
+      return;
+    }
+    const cells: { row: number; track: number; cell: Cell }[] = [];
+    block.forEach((line, r) =>
+      line.forEach((cell, t) => {
+        const row = this.row + r;
+        const track = this.track + t;
+        if (row < this.pattern.length && track < TRACK_COUNT) cells.push({ row, track, cell });
+      }),
+    );
+    act({ type: 'command', command: setCells(this.song, this.patternIndex, cells) });
+    this.anchor = null;
+  }
+
+  /** Moves the notes in the block up or down a semitone; note-offs and empty cells stay. */
+  private transpose(dir: 1 | -1, act: (action: PatternAction) => void): void {
+    const { rows, tracks } = this.block;
+    const cells = this.blockCells()
+      .filter(({ cell }) => cell.note !== null && cell.note >= 0 && cell.note + dir >= 0 && cell.note + dir <= 127)
+      .map(({ row, track, cell }) => ({ row, track, cell: { ...cell, note: cell.note! + dir } }));
+    if (cells.length === 0) return;
+    const key = `transpose:${this.patternIndex}:${rows.join('-')}:${tracks.join('-')}`;
+    act({ type: 'command', command: setCells(this.song, this.patternIndex, cells, key) });
   }
 
   private moveField(delta: number): void {
@@ -221,7 +293,7 @@ export class PatternScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [key: string, label: string][] {
-    return [['Space', 'play'], ['Enter', 'play here'], ['Tab', 'screens'], ['Ctrl+S', 'save'], ['Ctrl+Q', 'quit']];
+    return [['Space', 'play'], ['Enter', 'play here'], ['Tab', 'screens'], ['Ctrl+S', 'save'], ['?', 'help']];
   }
 
   /** The chip at the right of the status bar. */
@@ -393,6 +465,11 @@ export class PatternScreen {
       add([` ord ${hex2(where.order)} · pat ${hex2(song.order[where.order] ?? 0)}`, T.text, T.bg]);
       add([` row ${hex2(where.row)} · bar ${barBeat(where.row, song.rowsPerBeat)}`, T.text, T.bg]);
       add(mutedLine);
+      const fx = editing && this.field === 'fx' ? this.cell.fx : null;
+      if (fx) {
+        const name = EFFECT_NAMES[fx.cmd];
+        add([` ${fx.cmd}${hex2(fx.arg)} `, T.fx, T.bg, true], [name ?? 'not an effect', name ? T.fxArg : T.red, T.bg]);
+      }
     }
 
     lines.slice(0, bottom - top).forEach((segments, i) => {
@@ -401,6 +478,12 @@ export class PatternScreen {
       for (const [text, fg, bg, bold] of segments) p.put(text, fg, bg, bold);
     });
   }
+}
+
+function describeBlock(rows: [number, number], tracks: [number, number]): string {
+  const r = rows[1] - rows[0] + 1;
+  const t = tracks[1] - tracks[0] + 1;
+  return `${r} row${r > 1 ? 's' : ''} × ${t} track${t > 1 ? 's' : ''}`;
 }
 
 export function hex2(n: number): string {

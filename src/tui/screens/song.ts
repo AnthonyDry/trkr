@@ -11,7 +11,7 @@ import { drawBox, type BoxRow } from '../box';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
-import { instrumentColour, NIGHT as T } from '../theme';
+import { instrumentColour, theme as T } from '../theme';
 import { hex2 } from './instrument-params';
 import type { PatternScreen } from './pattern';
 
