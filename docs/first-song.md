@@ -1,0 +1,162 @@
+# Your first song
+
+This walks through a short loop with drums, a bass line and a melody. It
+takes about ten minutes. The keys are for US QWERTY. On another layout,
+use the keys in the same places, and press `?` at any time to see the
+keys for your layout.
+
+Start trkr with a name for the song:
+
+```sh
+npx trkr my-song.json
+```
+
+If the file doesn't exist yet, trkr makes it the first time you save.
+
+## 1. Get to know the pattern
+
+You start on the **Pattern** screen (F1). The grid has four tracks side
+by side, and time runs downwards, one row at a time. Each track's cell
+has four columns:
+
+```
+C-4 01 .. ...
+│   │  │  └── effect
+│   │  └───── volume, 00–40
+│   └──────── instrument
+└──────────── note
+```
+
+The line above the grid shows the pattern number (`PAT`), its length
+(`LEN 40` is 64 rows in hex), the octave (`OCT`), the edit step (`STEP`)
+and the instrument new notes get (`INST`).
+
+New songs come with four instruments: `01` lead, `02` thin lead, `03` sub
+bass and `08` blip kick.
+
+## 2. Play some notes
+
+The bottom row of letters is a piano: `Z` is C, `S` is C♯, `X` is D, and
+so on up to `M` for B. The row above, from `Q`, is the next octave up.
+
+Type `Z`, `C` and `B`. Each key writes a note, plays it, and moves the
+cursor down a row. Press `Backspace` to take a note back out and pull the
+rest of the track up, or `Delete` to clear a cell.
+
+`+` and `−` change the octave. `[` and `]` change the instrument.
+
+Press `Space` to play and again to stop. `Enter` plays from the cursor's
+row and loops the pattern, which is handy while you work on one part.
+
+Clear what you typed before going on: hold `Shift` and press `↓` to
+select the notes, then `Ctrl+X`.
+
+## 3. Make a drum kit
+
+Drums are kit instruments. Pick an empty slot to hold the kit:
+
+1. Press **F2** for the Instruments screen. It shows the current
+   instrument, `01 lead`.
+2. Press `]` three times to get to slot `04`, which is empty.
+3. Press **F3** for the Kits screen. `PgUp` and `PgDn` pick a kit: try
+   the 808. The bottom-row keys play its drums, so you can listen first.
+4. Press `Enter`. Slot `04` now plays the 808 kit.
+
+The Kits screen also lets you change each drum's pitch, volume, pan and
+choke group with the arrow keys.
+
+## 4. Write a beat
+
+Go back to the Pattern screen (F1) with the cursor on row `00` of track 1.
+The kit is the current instrument, and on a kit each piano key plays one
+drum: `Z` kick, `X` snare, `G` closed hat, `J` open hat, `M` cymbal.
+
+1. Set the edit step to 4 with `Ctrl+↑` (watch `STEP`). Each note now
+   moves the cursor four rows: one beat.
+2. Type `Z` 16 times: a kick on every beat of the pattern.
+
+Drums on one track ring over each other, so you could add hats on the
+same track. To keep things tidy, put the snare on its own track instead:
+
+3. Press `→` four times to move through the note, instrument, volume and
+   effect columns to track 2. Then press `↑` or `↓` to get to row `04`.
+4. Set the step to 8 (`Ctrl+↑` four more times) and type `X` 8 times: a
+   snare on beats 2 and 4.
+
+Press `Enter` on row `00` to hear it loop.
+
+## 5. Add a bass line
+
+1. Move to track 3, row `00`, and set the step back to 4.
+2. Press `[` until `INST` says `03 sub bass`.
+3. Press `−` to drop an octave, then type a line, one note a beat. For
+   example `Z Z V V B B N N` (C, F, G, A) or whatever sounds good to you.
+
+To make one note quieter, move to its volume column (`→` once from the
+note) and type two hex digits: `20` is half volume.
+
+## 6. Add a melody with an effect
+
+1. Move to track 4 and choose `01 lead` with `[` or `]`. Press `+` to
+   go back to octave 4.
+2. Set the step to 2 and type a short tune on the top row, an octave
+   above the bass: start with `Q W E R`.
+3. Pick a note to decorate. Move to its effect column (`→` three times
+   from the note) and type `047`. That's an arpeggio: the note, then 4
+   and 7 semitones above it, cycling fast enough to sound like a chord.
+
+Some other effects to try:
+
+| Type | You get |
+| --- | --- |
+| `448` | vibrato |
+| `310` with a new note | the old note slides up or down into it |
+| `A04` | the note fades out |
+| `R03` | the note repeats every 3 ticks: a quick roll |
+
+The sidebar names the effect under the cursor, and the README lists them
+all.
+
+## 7. Turn the pattern into a song
+
+A song plays patterns in the order you list them on the **Song** screen
+(F4).
+
+1. Press `Ins` to add a second entry. It plays the same pattern, `00`.
+2. Press `+` on the new entry to change it to pattern `01`. trkr makes a
+   new, empty pattern.
+3. Press **F1**. You're editing pattern `01` now. Copy your drums and
+   bass over: go back to pattern `00` through the Song screen, select
+   tracks 1–3 with `Shift`+arrows, press `Ctrl+C`, come back to `01`, put
+   the cursor on row `00` of track 1 and press `Ctrl+V`.
+4. Write a different melody on track 4 of pattern `01`.
+
+On the Song screen, press `L` on an entry to start the loop there, and
+`T` to change the tempo. Press `Space` to play the whole song.
+
+Mac keyboards without an `Ins` key: the order list needs `Ins` for now,
+so plug in a full keyboard, or use a terminal that can send Insert
+(often `fn+Return`).
+
+## 8. Save and export
+
+- `Ctrl+S` saves to `my-song.json`. trkr also autosaves every couple of
+  minutes into `my-song.autosave.json`, and removes that file when you
+  save.
+- `Ctrl+E` exports a WAV. Press `Enter` to accept the suggested name, or
+  type another first. To get one file per track, turn on **Stems** on the
+  Config screen (F5).
+- `Ctrl+Q` quits. With unsaved changes, press it twice.
+
+Made a mistake somewhere? `Ctrl+Z` undoes and `Ctrl+Y` redoes, back to
+the start of the session.
+
+## Next
+
+- Shape your own sounds on the **Instruments** screen: `N` makes a new
+  instrument, and `←` and `→` on its type choose pulse, wave, noise, FM or
+  a WAV sample. `Z`, `X` and `C` play it low, middle and high while you
+  change it.
+- Choose a theme or your keyboard layout on the **Config** screen.
+- Render a song without opening the editor: `trkr render my-song.json
+  out.wav`.

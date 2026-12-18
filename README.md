@@ -13,7 +13,9 @@ and drum kits. Songs export to WAV.
 npx trkr
 ```
 
-That opens the tracker with a new song. You need Node.js 20 or newer and
+That opens the tracker with a new song. New to trackers? Start with
+[Your first song](docs/first-song.md), a ten-minute walk through a short
+loop with drums, bass and a melody. You need Node.js 20 or newer and
 a terminal at least 70×14. A truecolor terminal looks best; trkr falls back
 to 256 colours by itself.
 
@@ -42,7 +44,8 @@ Settings are kept in `~/.config/trkr/config.json`, or under
 
 ## Keys
 
-Press `?` on any screen to see its keys.
+Press `?` on any screen to see its keys. The
+[tutorial](docs/first-song.md) shows them in use.
 
 ### Everywhere
 
