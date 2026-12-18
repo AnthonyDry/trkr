@@ -23,6 +23,10 @@ class FakePlayer implements PlaybackControl {
   edit(edit: SongEdit) {
     this.edits.push(edit);
   }
+  previews: [number, number][] = [];
+  preview(slot: number, note: number) {
+    this.previews.push([slot, note]);
+  }
 }
 
 function setup(options: { path?: string | null; player?: FakePlayer | null; writeFile?: (p: string, t: string) => Promise<void> } = {}) {
@@ -272,7 +276,10 @@ describe('the app', () => {
     const { app } = setup();
     type(app, '\t');
     expect(app.screen).toBe(1);
-    expect(screenText(app).lines()[2]).toContain('phase 4');
+    expect(screenText(app).lines()[4]).toContain('INSTRUMENTS');
+    type(app, '\t');
+    expect(screenText(app).lines()[2]).toContain('phase 5');
+    type(app, '\x1b[Z');
     type(app, '\x1b[Z\x1b[Z');
     expect(app.screen).toBe(4);
     type(app, '\x1bOP');

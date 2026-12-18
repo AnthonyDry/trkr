@@ -2,7 +2,8 @@
 // carries a meaning; see "Look and colour" in the design doc.
 
 export const NIGHT = {
-  bg: '#0f1117', // panel background
+  bg: '#0f1117', // background
+  panel: '#141824', // graph areas
   row: '#12151d',
   beat: '#171b26', // every 4 rows
   bar: '#1e2333', // every 16 rows

@@ -101,7 +101,7 @@ export class Engine {
       } else if (cell.note !== null) {
         // One note per track: a new note cuts the previous one.
         const inst = track.inst === null ? null : this.song.instruments[track.inst];
-        track.voice = createVoice(inst, this.sampleRate);
+        track.voice = createVoice(inst, this.sampleRate, this.song.samples);
         track.voice?.noteOn(cell.note);
         track.vol = MAX_VOLUME;
       }

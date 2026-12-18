@@ -1,0 +1,70 @@
+// What every synth voice shares: the volume envelope, the instrument's
+// volume, transpose, detune and vibrato. Subclasses produce one sample of
+// raw waveform at a time.
+
+import { noteFrequency } from '../../core/notes';
+import { MAX_VOLUME, type Envelope, type SynthSettings } from '../../core/song';
+import { EnvelopeGenerator } from '../envelope';
+import type { Voice } from './voice';
+
+export const VIBRATO_HZ = 6;
+/** Vibrato depth per step, in semitones. */
+export const VIBRATO_STEP = 1 / 8;
+
+export abstract class SynthVoice implements Voice {
+  protected readonly env: EnvelopeGenerator;
+  protected readonly maxFreq: number;
+  /** The note's frequency before vibrato; subclasses may move it (pulse sweep). */
+  protected freq = 0;
+  private readonly gain: number;
+  private readonly pitchOffset: number;
+  private readonly vibratoDepth: number;
+  private readonly vibratoStep: number;
+  private vibratoPhase = 0;
+
+  constructor(
+    settings: SynthSettings & { env: Envelope },
+    protected readonly sampleRate: number,
+  ) {
+    this.env = new EnvelopeGenerator(settings.env, sampleRate);
+    this.gain = (settings.volume ?? MAX_VOLUME) / MAX_VOLUME;
+    this.pitchOffset = (settings.transpose ?? 0) + (settings.detune ?? 0) / 100;
+    this.vibratoDepth = (settings.vibrato ?? 0) * VIBRATO_STEP;
+    this.vibratoStep = VIBRATO_HZ / sampleRate;
+    this.maxFreq = sampleRate * 0.45;
+  }
+
+  get active(): boolean {
+    return this.env.active;
+  }
+
+  noteOn(note: number): void {
+    this.freq = noteFrequency(note + this.pitchOffset);
+    this.vibratoPhase = 0;
+    this.start(note + this.pitchOffset);
+    this.env.gateOn();
+  }
+
+  noteOff(): void {
+    this.env.gateOff();
+  }
+
+  render(out: Float32Array, offset: number, frames: number): void {
+    const vibrato = this.vibratoDepth > 0;
+    for (let i = 0; i < frames; i++) {
+      let freq = this.freq;
+      if (vibrato) {
+        freq *= 2 ** ((this.vibratoDepth * Math.sin(2 * Math.PI * this.vibratoPhase)) / 12);
+        this.vibratoPhase = (this.vibratoPhase + this.vibratoStep) % 1;
+      }
+      const v = this.oscillate(Math.min(freq, this.maxFreq) / this.sampleRate);
+      out[offset + i] = v * this.env.next() * this.gain;
+    }
+  }
+
+  /** Called on each note before the first sample; `pitch` is in semitones and may be fractional. */
+  protected abstract start(pitch: number): void;
+
+  /** The next sample of the waveform, at `dt` cycles per sample. */
+  protected abstract oscillate(dt: number): number;
+}

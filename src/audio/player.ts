@@ -103,6 +103,11 @@ export class Player {
   }
 
   /** Apply the same edit to the UI's own song; the worker keeps a copy. */
+  /** Plays one note on the instrument in `slot`, for previewing it. */
+  preview(slot: number, note: number): void {
+    this.send({ type: 'preview', slot, note });
+  }
+
   edit(edit: SongEdit): void {
     this.send({ type: 'edit', edit });
   }

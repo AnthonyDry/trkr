@@ -1,13 +1,15 @@
 // Edits are plain data, so the UI can apply one to its song and send the
 // same object to the audio worker, which applies it to its own copy.
 
-import { createEmptyCell, type Cell, type Instrument, type Song, type TrackSettings } from './song';
+import { createEmptyCell, type Cell, type Instrument, type Sample, type Song, type TrackSettings } from './song';
 
 export type SongEdit =
   | { kind: 'setCell'; pattern: number; row: number; track: number; cell: Cell }
   | { kind: 'setTrack'; track: number; settings: Partial<TrackSettings> }
   | { kind: 'setInstrument'; slot: number; instrument: Instrument | null }
-  | { kind: 'setBpm'; bpm: number };
+  | { kind: 'setBpm'; bpm: number }
+  // Samples are only ever added; `index` must be the next free index.
+  | { kind: 'addSample'; index: number; sample: Sample };
 
 export function applyEdit(song: Song, edit: SongEdit): void {
   switch (edit.kind) {
@@ -26,6 +28,9 @@ export function applyEdit(song: Song, edit: SongEdit): void {
       break;
     case 'setBpm':
       song.bpm = edit.bpm;
+      break;
+    case 'addSample':
+      if (edit.index === song.samples.length) song.samples.push(edit.sample);
       break;
   }
 }

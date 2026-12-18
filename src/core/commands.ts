@@ -3,13 +3,45 @@
 // and sends the same edits to the audio worker.
 
 import { applyEdit, type SongEdit } from './edits';
-import { createEmptyCell, type Cell, type Song, type TrackSettings } from './song';
+import { createEmptyCell, type Cell, type Instrument, type Sample, type Song, type TrackSettings } from './song';
 
 export interface Command {
   edits: SongEdit[];
   inverse: SongEdit[];
   /** False for changes such as mute and solo, which are not content edits. */
   undoable: boolean;
+  /**
+   * Commands with the same key in a row become one undo step, so holding an
+   * arrow key on a slider undoes in one go. Only for commands whose edits
+   * replace the whole target, so the newest edits stand for all of them.
+   */
+  mergeKey?: string;
+}
+
+export function setInstrument(song: Song, slot: number, instrument: Instrument | null, mergeKey?: string): Command {
+  const old = song.instruments[slot] ?? null;
+  return {
+    edits: [{ kind: 'setInstrument', slot, instrument: structuredClone(instrument) }],
+    inverse: [{ kind: 'setInstrument', slot, instrument: structuredClone(old) }],
+    undoable: true,
+    mergeKey,
+  };
+}
+
+/**
+ * Adds a sample and points the instrument in `slot` at it. Undo points the
+ * instrument back; the sample itself stays in the song, unused.
+ */
+export function loadSample(song: Song, slot: number, sample: Sample, instrument: Instrument): Command {
+  const index = song.samples.length;
+  return {
+    edits: [
+      { kind: 'addSample', index, sample },
+      { kind: 'setInstrument', slot, instrument: structuredClone({ ...instrument, sample: index }) as Instrument },
+    ],
+    inverse: [{ kind: 'setInstrument', slot, instrument: structuredClone(song.instruments[slot] ?? null) }],
+    undoable: true,
+  };
 }
 
 export function setCell(song: Song, pattern: number, row: number, track: number, cell: Cell): Command {
@@ -56,10 +88,21 @@ export class History {
   execute(song: Song, command: Command): SongEdit[] {
     command.edits.forEach((e) => applyEdit(song, e));
     if (command.undoable) {
-      this.done.push(command);
+      const last = this.done.at(-1);
+      if (command.mergeKey !== undefined && last?.mergeKey === command.mergeKey && this.undone.length === 0) {
+        this.done[this.done.length - 1] = { ...command, inverse: last.inverse };
+      } else {
+        this.done.push(command);
+      }
       this.undone = [];
     }
     return command.edits;
+  }
+
+  /** Ends any run of merging commands, so the next one is its own undo step. */
+  seal(): void {
+    const last = this.done.at(-1);
+    if (last) last.mergeKey = undefined;
   }
 
   undo(song: Song): SongEdit[] | null {

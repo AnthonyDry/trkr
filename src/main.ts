@@ -1,4 +1,5 @@
 import { readFile, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import pkg from '../package.json';
 import { AudioOutputError, Player } from './audio/player';
@@ -262,7 +263,15 @@ async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
     audioError = err.message;
   }
 
-  app = new App({ song, path, player, audioError, writeFile: (p, text) => writeFile(p, text) });
+  app = new App({
+    song,
+    path,
+    player,
+    audioError,
+    writeFile: (p, text) => writeFile(p, text),
+    readFile: (p) => readFile(p),
+    home: homedir(),
+  });
   if (audioError) app.showMessage(`No audio: ${audioError}`, true);
   try {
     await runApp(app, term);

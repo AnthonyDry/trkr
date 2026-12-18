@@ -9,7 +9,10 @@ export type ToEngine =
   | { type: 'load'; song: Song }
   | { type: 'edit'; edit: SongEdit }
   | { type: 'play'; from?: SongPosition; loop?: boolean; patternLoop?: boolean }
+  /** Stops the song and any preview note. */
   | { type: 'stop' }
+  /** Plays one note on an instrument, on top of whatever is playing. */
+  | { type: 'preview'; slot: number; note: number }
   | { type: 'seek'; to: SongPosition }
   | { type: 'close' };
 

@@ -1,0 +1,268 @@
+// The controls on the Instruments screen for each kind of instrument, and
+// how their on-screen values map to the song's units.
+
+import { MAX_DETUNE, MAX_TRANSPOSE, MAX_VIBRATO, WAVE_PRESETS } from '../../core/instruments';
+import { noteName } from '../../core/notes';
+import { MAX_VOLUME, type Envelope, type Instrument } from '../../core/song';
+
+export interface Control {
+  id: string;
+  label: string;
+  /** What the value column shows. Sliders show 3 characters; others up to 16. */
+  value(inst: Instrument): string;
+  /** 0–1 for a slider's bar; absent for controls without one. */
+  fraction?(inst: Instrument): number;
+  /** The instrument after one step left or right, or null if nothing changes. */
+  adjust?(inst: Instrument, dir: -1 | 1, fine: boolean): Instrument | null;
+}
+
+/** The sweep slider's unit, in semitones per second. */
+export const SWEEP_UNIT = 15;
+export const MAX_SWEEP_STEPS = 12;
+/** Envelope times: a value of 40 is this many seconds; smaller values fall off with the square. */
+export const MAX_ENV_SECONDS = 4;
+export const FM_RATIOS = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16];
+const INDEX_UNIT = 8; // FM index = value / 8, so 40 is an index of 8
+
+export function hex2(n: number): string {
+  return Math.round(n).toString(16).toUpperCase().padStart(2, '0');
+}
+
+function signed(n: number, toText: (n: number) => string = (v) => String(v).padStart(2, '0')): string {
+  return `${n < 0 ? '-' : '+'}${toText(Math.abs(n))}`;
+}
+
+const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+
+/** A numeric slider over whole steps from `min` to `max`. */
+function slider(
+  id: string,
+  label: string,
+  o: {
+    get: (inst: Instrument) => number;
+    set: (inst: Instrument, v: number) => Instrument;
+    min: number;
+    max: number;
+    format: (v: number) => string;
+    coarse?: number;
+  },
+): Control {
+  return {
+    id,
+    label,
+    value: (inst) => o.format(o.get(inst)),
+    fraction: (inst) => (o.get(inst) - o.min) / (o.max - o.min),
+    adjust(inst, dir, fine) {
+      const step = fine ? 1 : (o.coarse ?? 1);
+      const now = o.get(inst);
+      const next = clamp(now + dir * step, o.min, o.max);
+      return next === now ? null : o.set(inst, next);
+    },
+  };
+}
+
+type Synth = Exclude<Instrument, { kind: 'kit' }>;
+const synth = (inst: Instrument) => inst as Synth;
+
+const volume = slider('volume', 'VOLUME', {
+  get: (i) => synth(i).volume ?? MAX_VOLUME,
+  set: (i, v) => ({ ...synth(i), volume: v }),
+  min: 0,
+  max: MAX_VOLUME,
+  coarse: 4,
+  format: hex2,
+});
+const transpose = slider('transpose', 'TRANSPOSE', {
+  get: (i) => synth(i).transpose ?? 0,
+  set: (i, v) => ({ ...synth(i), transpose: v }),
+  min: -MAX_TRANSPOSE,
+  max: MAX_TRANSPOSE,
+  format: (v) => signed(v),
+});
+const detune = slider('detune', 'DETUNE', {
+  get: (i) => synth(i).detune ?? 0,
+  set: (i, v) => ({ ...synth(i), detune: v }),
+  min: -MAX_DETUNE,
+  max: MAX_DETUNE,
+  coarse: 5,
+  format: (v) => (v === 0 ? '00' : signed(v)),
+});
+const vibrato = slider('vibrato', 'VIBRATO', {
+  get: (i) => synth(i).vibrato ?? 0,
+  set: (i, v) => ({ ...synth(i), vibrato: v }),
+  min: 0,
+  max: MAX_VIBRATO,
+  format: hex2,
+});
+
+const width = slider('width', 'WIDTH', {
+  get: (i) => clamp(Math.round((i.kind === 'pulse' ? i.width : 0.5) * 64), 1, 63),
+  set: (i, v) => ({ ...(i as Extract<Instrument, { kind: 'pulse' }>), width: v / 64 }),
+  min: 1,
+  max: 63,
+  coarse: 4,
+  format: hex2,
+});
+const sweep = slider('sweep', 'SWEEP', {
+  get: (i) => clamp(Math.round((i.kind === 'pulse' ? i.sweep : 0) / SWEEP_UNIT), -MAX_SWEEP_STEPS, MAX_SWEEP_STEPS),
+  set: (i, v) => ({ ...(i as Extract<Instrument, { kind: 'pulse' }>), sweep: v * SWEEP_UNIT }),
+  min: -MAX_SWEEP_STEPS,
+  max: MAX_SWEEP_STEPS,
+  format: (v) => signed(v, hex2),
+});
+
+function presetIndex(table: number[]): number {
+  return WAVE_PRESETS.findIndex((p) => p.table.every((v, i) => v === table[i]));
+}
+const shape: Control = {
+  id: 'shape',
+  label: 'SHAPE',
+  value: (i) => (i.kind === 'wave' ? WAVE_PRESETS[presetIndex(i.table)]?.name ?? 'custom' : ''),
+  adjust(i, dir) {
+    if (i.kind !== 'wave') return null;
+    const at = presetIndex(i.table);
+    const next = at < 0 ? (dir > 0 ? 0 : WAVE_PRESETS.length - 1) : (at + dir + WAVE_PRESETS.length) % WAVE_PRESETS.length;
+    return { ...i, table: [...WAVE_PRESETS[next]!.table] };
+  },
+};
+const BLOCKS = '▁▂▃▄▅▆▇█';
+/** Edited step by step in the graph area; its row shows a small picture of the table. */
+const table: Control = {
+  id: 'table',
+  label: 'TABLE',
+  value: (i) => (i.kind === 'wave' ? i.table.filter((_, k) => k % 2 === 0).map((v) => BLOCKS[Math.min(7, Math.floor(v / 2))]).join('') : ''),
+};
+const mode: Control = {
+  id: 'mode',
+  label: 'MODE',
+  value: (i) => (i.kind === 'noise' ? (i.short ? 'short (metal)' : 'long (hiss)') : ''),
+  adjust: (i) => (i.kind === 'noise' ? { ...i, short: !i.short } : null),
+};
+const ratio = slider('ratio', 'RATIO', {
+  get: (i) => {
+    const r = i.kind === 'fm' ? i.ratio : 1;
+    let best = 0;
+    FM_RATIOS.forEach((v, k) => (Math.abs(v - r) < Math.abs(FM_RATIOS[best]! - r) ? (best = k) : 0));
+    return best;
+  },
+  set: (i, k) => ({ ...(i as Extract<Instrument, { kind: 'fm' }>), ratio: FM_RATIOS[k]! }),
+  min: 0,
+  max: FM_RATIOS.length - 1,
+  format: (k) => {
+    const r = FM_RATIOS[k]!;
+    return (r < 1 ? String(r).slice(1) : String(r)).padStart(3);
+  },
+});
+const index = slider('index', 'INDEX', {
+  get: (i) => clamp(Math.round((i.kind === 'fm' ? i.index : 0) * INDEX_UNIT), 0, MAX_VOLUME),
+  set: (i, v) => ({ ...(i as Extract<Instrument, { kind: 'fm' }>), index: v / INDEX_UNIT }),
+  min: 0,
+  max: MAX_VOLUME,
+  coarse: 4,
+  format: hex2,
+});
+/** Activated with Enter, which asks for a WAV file. */
+export const sampleFile: Control = {
+  id: 'sample',
+  label: 'SAMPLE',
+  value: () => '',
+};
+const root = slider('root', 'ROOT', {
+  get: (i) => (i.kind === 'sample' ? i.rootNote : 60),
+  set: (i, v) => ({ ...(i as Extract<Instrument, { kind: 'sample' }>), rootNote: v }),
+  min: 0,
+  max: 127,
+  coarse: 12,
+  format: noteName,
+});
+const loop: Control = {
+  id: 'loop',
+  label: 'LOOP',
+  value: (i) => (i.kind === 'sample' && i.loop ? 'on' : 'off'),
+  adjust: (i) => {
+    if (i.kind !== 'sample') return null;
+    if (i.loop) {
+      const rest = { ...i };
+      delete rest.loop;
+      return rest;
+    }
+    return null; // turning it on needs the sample's length; the screen does that
+  },
+};
+
+/** The slider grid for an instrument: rows of [left, right]. */
+export function controlsFor(inst: Instrument): [Control | null, Control | null][] {
+  switch (inst.kind) {
+    case 'pulse':
+      return [[width, volume], [sweep, transpose], [vibrato, detune]];
+    case 'wave':
+      return [[shape, volume], [table, transpose], [vibrato, detune]];
+    case 'noise':
+      return [[mode, volume], [null, transpose], [vibrato, detune]];
+    case 'fm':
+      return [[ratio, volume], [index, transpose], [vibrato, detune]];
+    case 'sample':
+      return [[sampleFile, volume], [root, transpose], [loop, detune]];
+    case 'kit':
+      return [];
+  }
+}
+
+// --- Envelopes ---------------------------------------------------------------
+
+export const ENV_STAGES = ['attack', 'decay', 'sustain', 'release'] as const;
+export type EnvStage = (typeof ENV_STAGES)[number];
+
+/** The 00–40 value shown for an envelope stage. */
+export function envValue(env: Envelope, stage: EnvStage): number {
+  if (stage === 'sustain') return clamp(Math.round(env.sustain * MAX_VOLUME), 0, MAX_VOLUME);
+  return clamp(Math.round(Math.sqrt(env[stage] / MAX_ENV_SECONDS) * MAX_VOLUME), 0, MAX_VOLUME);
+}
+
+export function withEnvValue(env: Envelope, stage: EnvStage, v: number): Envelope {
+  const value = stage === 'sustain' ? v / MAX_VOLUME : (v / MAX_VOLUME) ** 2 * MAX_ENV_SECONDS;
+  return { ...env, [stage]: value };
+}
+
+const GRAPH_LEVELS = 48; // 6 rows of 8
+
+/**
+ * Column heights (0–48) of an envelope graph `width` columns wide, and where
+ * each stage starts. Attack, decay and release take up to 14 columns each,
+ * in proportion to their value; sustain fills the middle.
+ */
+export function envelopeShape(env: Envelope, width: number): { heights: number[]; marks: Record<'A' | 'D' | 'S' | 'R', number> } {
+  const span = (stage: EnvStage) => Math.round((envValue(env, stage) / MAX_VOLUME) * 14);
+  const a = span('attack');
+  const d = span('decay');
+  const r = span('release');
+  const tail = 3;
+  const s = Math.max(1, width - a - d - r - tail);
+  const top = GRAPH_LEVELS;
+  const sus = env.sustain * top;
+  const heights: number[] = [];
+  for (let x = 0; x < width; x++) {
+    let h: number;
+    if (x < a) h = ((x + 1) / a) * top;
+    else if (x < a + d) h = top - ((x - a + 1) / d) * (top - sus);
+    else if (x < a + d + s) h = sus;
+    else if (x < a + d + s + r) h = sus * (1 - (x - a - d - s + 1) / r);
+    else h = 0;
+    heights.push(h);
+  }
+  const marks = { A: 0, D: a, S: a + d, R: a + d + s };
+  // Keep the letters apart when stages are too short to show.
+  if (marks.D <= marks.A) marks.D = marks.A + 1;
+  if (marks.S <= marks.D) marks.S = marks.D + 1;
+  if (marks.R <= marks.S) marks.R = marks.S + 1;
+  return { heights, marks };
+}
+
+/** One text row of a filled graph, from the top (row 0) to the bottom (row rows-1). */
+export function graphRow(heights: number[], row: number, rows: number): string {
+  const base = (rows - 1 - row) * 8;
+  return heights.map((h) => {
+    const level = Math.round(Math.max(0, Math.min(8, h - base)));
+    return level === 0 ? ' ' : BLOCKS[level - 1];
+  }).join('');
+}

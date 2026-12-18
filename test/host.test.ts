@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK_FRAMES, EngineHost } from '../src/audio/host';
+import { BLOCK_FRAMES, EngineHost, PREVIEW_SECONDS } from '../src/audio/host';
 import type { Sink } from '../src/audio/sinks';
 import { NOTE_OFF, type Song } from '../src/core/song';
 import { tickBoundary } from '../src/engine/sequencer';
@@ -185,5 +185,53 @@ describe('EngineHost', () => {
     const { sink, host } = setup();
     host.handle({ type: 'close' });
     expect(sink.closed).toBe(true);
+  });
+});
+
+describe('EngineHost preview notes', () => {
+  it('plays a preview note while stopped, releases it, and goes quiet', () => {
+    const sink = new FakeSink(BLOCK_FRAMES * 8);
+    const host = new EngineHost(sink, RATE);
+    const song = songWithSquare();
+    song.instruments[1] = { ...song.instruments[1]!, env: { attack: 0, decay: 0, sustain: 1, release: 0.05 } } as never;
+    host.handle({ type: 'load', song });
+    host.handle({ type: 'preview', slot: 1, note: 60 });
+    const frames = Math.round((PREVIEW_SECONDS + 0.2) * RATE);
+    const out: Float32Array[] = [];
+    while (sink.total < frames) {
+      host.pump();
+      sink.played = sink.total;
+      out.push(sink.take());
+    }
+    const all = Float32Array.from(out.flatMap((c) => Array.from(c)));
+    const at = (s: number) => Math.round(s * RATE) * 2;
+    expect(peak(all, 0, at(0.1))).toBeGreaterThan(0.2);
+    expect(peak(all, at(PREVIEW_SECONDS - 0.05), at(PREVIEW_SECONDS))).toBeGreaterThan(0.2);
+    expect(peak(all, at(PREVIEW_SECONDS + 0.06), at(PREVIEW_SECONDS + 0.2))).toBe(0);
+    expect(host.status().playing).toBe(false);
+  });
+
+  it('plays over the song, and stop cuts both', () => {
+    const { song, sink, host } = setup();
+    song.instruments[2] = song.instruments[1]!;
+    host.handle({ type: 'play' });
+    host.pump();
+    sink.played = sink.total;
+    const songOnly = peak(sink.take());
+    host.handle({ type: 'preview', slot: 2, note: 72 });
+    host.pump();
+    sink.played = sink.total;
+    expect(peak(sink.take())).toBeGreaterThan(songOnly);
+    host.handle({ type: 'stop' });
+    host.pump();
+    sink.played = sink.total;
+    expect(peak(sink.take())).toBe(0);
+  });
+
+  it('ignores a preview of an empty slot', () => {
+    const { sink, host } = setup();
+    host.handle({ type: 'preview', slot: 200, note: 60 });
+    host.pump();
+    expect(peak(sink.take())).toBe(0);
   });
 });

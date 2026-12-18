@@ -1,0 +1,445 @@
+import { describe, expect, it } from 'vitest';
+import { BLOCK_FRAMES, EngineHost } from '../src/audio/host';
+import type { Sink } from '../src/audio/sinks';
+import { encodeWav } from '../src/audio/wav';
+import { createStarterSong } from '../src/core/demo';
+import type { SongEdit } from '../src/core/edits';
+import { SYNTH_KINDS } from '../src/core/instruments';
+import type { Instrument } from '../src/core/song';
+import { App, cleanPath, newFrame, type PlaybackControl } from '../src/tui/app';
+import { InputParser, isKey } from '../src/tui/input';
+import { envelopeShape, envValue, graphRow, MAX_ENV_SECONDS, withEnvValue } from '../src/tui/screens/instrument-params';
+import { NIGHT } from '../src/tui/theme';
+
+class FakePlayer implements PlaybackControl {
+  edits: SongEdit[] = [];
+  previews: [number, number][] = [];
+  play() {}
+  stop() {}
+  edit(edit: SongEdit) {
+    this.edits.push(edit);
+  }
+  preview(slot: number, note: number) {
+    this.previews.push([slot, note]);
+  }
+}
+
+function setup(files: Record<string, Buffer> = {}) {
+  const player = new FakePlayer();
+  const app = new App({
+    song: createStarterSong(),
+    path: '/songs/s.json',
+    player,
+    writeFile: async () => {},
+    readFile: async (p) => {
+      const file = files[p];
+      if (!file) throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+      return file;
+    },
+    home: '/home/me',
+  });
+  app.screen = 1;
+  return { app, player };
+}
+
+function type(app: App, data: string): void {
+  const parser = new InputParser();
+  for (const e of [...parser.feed(data), ...parser.flush()]) if (isKey(e)) app.handleKey(e);
+}
+
+const UP = '\x1b[A';
+const DOWN = '\x1b[B';
+const LEFT = '\x1b[D';
+const RIGHT = '\x1b[C';
+const SHIFT_RIGHT = '\x1b[1;2C';
+const DEL = '\x1b[3~';
+const focusOn = (app: App, field: string) => {
+  type(app, UP.repeat(30));
+  for (let i = 0; i < 30 && app.instruments.focus !== field; i++) type(app, DOWN);
+  expect(app.instruments.focus).toBe(field);
+};
+const inst = (app: App, slot = app.pattern.instrument): Instrument | null => app.song.instruments[slot] ?? null;
+const lines = (app: App) => {
+  const buf = newFrame(92, 26);
+  app.draw(buf);
+  return buf;
+};
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+describe('choosing slots', () => {
+  it('starts on the pattern screen’s instrument, and [ ] PgUp PgDn move through all 256 slots', () => {
+    const { app } = setup();
+    expect(app.instruments.slot).toBe(1);
+    type(app, ']]]');
+    expect(app.pattern.instrument).toBe(4); // empty slots too, unlike the pattern screen
+    type(app, '[[[[[');
+    expect(app.pattern.instrument).toBe(255);
+    type(app, '\x1b[6~');
+    expect(app.pattern.instrument).toBe(15);
+    type(app, '\x1b[5~');
+    expect(app.pattern.instrument).toBe(255);
+  });
+
+  it('scrolls the list to keep the selected slot in view', () => {
+    const { app } = setup();
+    app.pattern.instrument = 0x40;
+    const text = lines(app).lines().join('\n');
+    expect(text).toContain('▸40 ·');
+    expect(text).not.toContain(' 01 lead');
+  });
+});
+
+describe('making instruments', () => {
+  it('N makes a pulse in an empty slot, or in the next free slot after a used one', () => {
+    const { app } = setup();
+    type(app, 'n');
+    expect(app.pattern.instrument).toBe(4);
+    expect(inst(app)).toMatchObject({ kind: 'pulse', name: 'pulse' });
+    app.pattern.instrument = 0x20;
+    type(app, 'n');
+    expect(app.pattern.instrument).toBe(0x20);
+    expect(inst(app)?.kind).toBe('pulse');
+  });
+
+  it('←→ on TYPE makes an instrument in an empty slot, and changes the kind of a full one', () => {
+    const { app } = setup();
+    app.pattern.instrument = 9;
+    type(app, RIGHT);
+    expect(inst(app)?.kind).toBe('pulse');
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ kind: 'wave', name: 'wave' }); // a default name follows the kind
+    type(app, LEFT + LEFT);
+    expect(inst(app)?.kind).toBe('sample'); // wraps, and skips kit
+
+    app.pattern.instrument = 3; // "sub bass" keeps its name
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ kind: 'wave', name: 'sub bass' });
+  });
+
+  it('changing kind several times is one undo step', () => {
+    const { app } = setup();
+    type(app, RIGHT + RIGHT + RIGHT);
+    expect(inst(app)?.kind).toBe('fm');
+    type(app, '\x1a');
+    expect(inst(app)?.kind).toBe('pulse');
+  });
+
+  it('Ctrl+D copies to the next free slot; Delete clears the slot', () => {
+    const { app } = setup();
+    type(app, '\x04');
+    expect(app.pattern.instrument).toBe(4);
+    expect(inst(app)).toEqual(inst(app, 1));
+    expect(inst(app)).not.toBe(inst(app, 1));
+    type(app, DEL);
+    expect(inst(app)).toBeNull();
+    expect(app.instruments.focus).toBe('type');
+  });
+});
+
+describe('editing', () => {
+  it('renames on the NAME field, where letters, Space and Backspace type instead of acting', () => {
+    const { app, player } = setup();
+    focusOn(app, 'name');
+    type(app, '\x7f'.repeat(4) + ' zx\x7f'); // "lead" → " z"
+    expect(inst(app)?.name).toBe(' z');
+    expect(player.previews).toEqual([]);
+    expect(app.playing).toBe(false);
+    type(app, 'a'.repeat(30));
+    expect(inst(app)?.name).toHaveLength(16);
+    type(app, '\x1a'); // the whole rename is one undo step
+    expect(inst(app)?.name).toBe('lead');
+  });
+
+  it('moves through fields with ↑↓ and adjusts with ←→, Shift for fine steps', () => {
+    const { app } = setup();
+    focusOn(app, 'volume');
+    type(app, LEFT);
+    expect(inst(app)).toMatchObject({ volume: 0x3c });
+    type(app, '\x1b[1;2D');
+    expect(inst(app)).toMatchObject({ volume: 0x3b });
+    type(app, RIGHT.repeat(10));
+    expect(inst(app)).toMatchObject({ volume: 0x40 });
+    focusOn(app, 'width');
+    type(app, LEFT.repeat(3));
+    expect(inst(app)).toMatchObject({ width: 20 / 64 });
+    focusOn(app, 'sweep');
+    type(app, LEFT);
+    expect(inst(app)).toMatchObject({ sweep: -15 });
+  });
+
+  it('edits the envelope stages', () => {
+    const { app } = setup();
+    focusOn(app, 'env.sustain');
+    const envOf = () => (inst(app) as Extract<Instrument, { kind: 'pulse' }>).env;
+    const before = envValue(envOf(), 'sustain');
+    type(app, SHIFT_RIGHT);
+    expect(envOf().sustain).toBeCloseTo((before + 1) / 64, 6);
+  });
+
+  it('steps through wave presets, and edits the table step by step with hex digits', () => {
+    const { app } = setup();
+    type(app, RIGHT); // lead becomes a wave
+    focusOn(app, 'shape');
+    expect(lines(app).lines().join('\n')).toContain('SHAPE     sine');
+    type(app, RIGHT);
+    expect(lines(app).lines().join('\n')).toContain('SHAPE     triangle');
+    focusOn(app, 'table');
+    type(app, 'f0a');
+    const table = (inst(app) as { table: number[] }).table;
+    expect(table.slice(0, 3)).toEqual([15, 0, 10]);
+    expect(app.instruments.tableStep).toBe(3);
+    type(app, LEFT.repeat(4));
+    expect(app.instruments.tableStep).toBe(31);
+    const buf = lines(app);
+    expect(buf.lines().join('\n')).toContain('WAVE TABLE');
+    expect(buf.lines().join('\n')).toContain('SHAPE     custom');
+    type(app, '\x1a'); // typing into the table is one undo step
+    expect((inst(app) as { table: number[] }).table.slice(0, 3)).not.toEqual([15, 0, 10]);
+  });
+
+  it('switches noise between long and short, and edits FM ratio, index and the modulator envelope', () => {
+    const { app } = setup();
+    type(app, RIGHT + RIGHT); // noise
+    focusOn(app, 'mode');
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ kind: 'noise', short: true });
+    focusOn(app, 'type');
+    type(app, RIGHT); // fm
+    focusOn(app, 'ratio');
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ kind: 'fm', ratio: 2.5 });
+    focusOn(app, 'index');
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ index: 20 / 8 });
+    focusOn(app, 'mod.decay');
+    type(app, RIGHT);
+    const modEnv = (inst(app) as { modEnv: { decay: number } }).modEnv;
+    expect(envValue(modEnv as never, 'decay')).toBe(0x12 + 4);
+    expect(lines(app).lines().join('\n')).toContain('MOD  A 00 D 16');
+  });
+
+  it('shows the focused slider value inverted and its bar in the instrument colour', () => {
+    const { app } = setup();
+    focusOn(app, 'volume');
+    const buf = lines(app);
+    const y = buf.lines().findIndex((l) => l.includes('VOLUME'));
+    const x = buf.lines()[y]!.indexOf('VOLUME') + 11;
+    expect(buf.get(x, y)).toMatchObject({ ch: '4', fg: NIGHT.bg, bg: NIGHT.bright });
+    expect(buf.get(x + 3, y).ch).toBe('━');
+    expect(buf.get(x + 3, y).fg).toBe('#ff9e64');
+  });
+
+  it('leaves the history merge when moving to another field', () => {
+    const { app } = setup();
+    focusOn(app, 'volume');
+    type(app, LEFT);
+    type(app, DOWN + UP);
+    type(app, LEFT);
+    type(app, '\x1a');
+    expect(inst(app)).toMatchObject({ volume: 0x3c });
+  });
+});
+
+describe('preview', () => {
+  it('Z X C play C an octave below, at and above the current octave; Enter plays the middle one', () => {
+    const { app, player } = setup();
+    app.pattern.octave = 3;
+    type(app, 'zxc\r');
+    expect(player.previews).toEqual([[1, 36], [1, 48], [1, 60], [1, 48]]);
+  });
+
+  it('explains when there is nothing to preview', () => {
+    const { app, player } = setup();
+    app.pattern.instrument = 0x30;
+    type(app, 'x');
+    expect(player.previews).toEqual([]);
+    expect(lines(app).lines()[25]).toContain('This slot is empty');
+  });
+});
+
+describe('sample instruments', () => {
+  const wav = encodeWav(Float32Array.from({ length: 2205 }, (_, i) => Math.sin(i / 5)), 1, 22050);
+
+  it('loads a WAV typed at the SAMPLE field, names the instrument after it, and plays it', async () => {
+    const { app, player } = setup({ '/home/me/drums/kick 1.wav': wav });
+    type(app, LEFT); // lead becomes a sample instrument
+    app.song.instruments[1]!.name = 'sample';
+    type(app, 'x');
+    expect(lines(app).lines()[25]).toContain('No sample yet');
+    focusOn(app, 'sample');
+    type(app, '\r');
+    expect(app.instruments.capturesText).toBe(true);
+    type(app, '~/drums/kick\\ 1.wav');
+    expect(lines(app).lines().join('\n')).toContain('FILE     ~/drums/kick\\ 1.wav');
+    type(app, '\r');
+    await flush();
+    expect(app.song.samples).toHaveLength(1);
+    expect(app.song.samples[0]).toMatchObject({ name: 'kick 1', rate: 22050 });
+    expect(inst(app)).toMatchObject({ kind: 'sample', sample: 0, name: 'kick 1' });
+    expect(player.edits.map((e) => e.kind)).toContain('addSample');
+    expect(lines(app).lines()[25]).toContain('Loaded kick 1.wav: 0.10 s at 22050 Hz');
+    type(app, 'x');
+    expect(player.previews).toEqual([[1, 60]]);
+  });
+
+  it('turns the loop on over the whole sample, and off again', async () => {
+    const { app } = setup({ '/k.wav': wav });
+    type(app, LEFT);
+    focusOn(app, 'loop');
+    type(app, RIGHT);
+    expect(lines(app).lines()[25]).toContain('Load a sample first');
+    focusOn(app, 'sample');
+    type(app, '\r/k.wav\r');
+    await flush();
+    focusOn(app, 'loop');
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ loop: [0, 2205] });
+    type(app, RIGHT);
+    expect(inst(app)).not.toHaveProperty('loop');
+  });
+
+  it('cancels the prompt with Escape, and says why a file would not load', async () => {
+    const { app } = setup({ '/bad.wav': Buffer.from('not audio at all') });
+    type(app, LEFT);
+    focusOn(app, 'sample');
+    type(app, '\rabc\x1b');
+    expect(app.instruments.prompt).toBeNull();
+    expect(app.song.samples).toHaveLength(0);
+    type(app, '\r/bad.wav\r');
+    await flush();
+    expect(lines(app).lines()[25]).toContain('Could not load bad.wav: not a WAV file');
+    type(app, '\r/missing.wav\r');
+    await flush();
+    expect(lines(app).lines()[25]).toContain('Could not load missing.wav: no such file');
+  });
+
+  it('cleans up typed and dropped paths', () => {
+    expect(cleanPath("  '/a b/c.wav' ")).toBe('/a b/c.wav');
+    expect(cleanPath('"/a b/c.wav"')).toBe('/a b/c.wav');
+    expect(cleanPath('/a\\ b/c\\(1\\).wav')).toBe('/a b/c(1).wav');
+    expect(cleanPath('~/x.wav', '/home/me')).toBe('/home/me/x.wav');
+    expect(cleanPath('~x.wav', '/home/me')).toBe('~x.wav');
+  });
+});
+
+describe('screen details', () => {
+  it('shows the instrument in the info line and the status chip, and usage across patterns', () => {
+    const { app } = setup();
+    app.song.patterns[0]!.rows[0]![0]!.inst = 1;
+    const text = lines(app).lines();
+    expect(text[2]).toMatch(/^ INSTRUMENT {2}01 {2}lead {2}· {2}pulse +used in 1 pattern $/);
+    expect(text[25]).toContain(' 01 lead ');
+  });
+
+  it('says a kit is edited elsewhere, and an empty slot how to fill it', () => {
+    const { app } = setup();
+    app.song.instruments[7] = { kind: 'kit', name: '808', kit: { id: '808', version: 1 }, tweaks: [] };
+    app.pattern.instrument = 7;
+    expect(lines(app).lines().join('\n')).toContain('edited on the Kits screen');
+    expect(app.instruments.fields()).toEqual(['type', 'name']);
+    app.pattern.instrument = 9;
+    expect(lines(app).lines().join('\n')).toContain('press N for a pulse');
+  });
+});
+
+describe('envelope values and graph', () => {
+  it('maps 00–40 to seconds on a square curve, and back', () => {
+    const env = { attack: 0, decay: 0, sustain: 0, release: 0 };
+    expect(withEnvValue(env, 'attack', 0x40).attack).toBe(MAX_ENV_SECONDS);
+    expect(withEnvValue(env, 'attack', 0x20).attack).toBe(MAX_ENV_SECONDS / 4);
+    expect(withEnvValue(env, 'sustain', 0x20).sustain).toBe(0.5);
+    for (let v = 0; v <= 0x40; v++) {
+      expect(envValue(withEnvValue(env, 'release', v), 'release')).toBe(v);
+      expect(envValue(withEnvValue(env, 'sustain', v), 'sustain')).toBe(v);
+    }
+  });
+
+  it('draws attack up, decay down to sustain, sustain flat, release to zero, with the letters at each stage', () => {
+    const env = { attack: 0.25, decay: 0.25, sustain: 0.5, release: 0.25 }; // each 20 → 4 columns
+    const { heights, marks } = envelopeShape(env, 57);
+    expect(marks).toEqual({ A: 0, D: 4, S: 8, R: 50 });
+    expect(heights[3]).toBe(48);
+    expect(heights[7]).toBe(24);
+    expect(heights[30]).toBe(24);
+    expect(heights[53]).toBe(0);
+    expect(heights.slice(0, 4)).toEqual([12, 24, 36, 48]);
+    expect(graphRow(heights, 5, 6).slice(0, 4)).toBe('████');
+    expect(graphRow(heights, 0, 6)[3]).toBe('█');
+    expect(graphRow(heights, 0, 6)[30]).toBe(' ');
+  });
+
+  it('keeps the letters apart when stages are instant', () => {
+    const { marks } = envelopeShape({ attack: 0, decay: 0, sustain: 1, release: 0 }, 57);
+    expect(new Set(Object.values(marks)).size).toBe(4);
+  });
+});
+
+/** A sink that keeps everything written to it. */
+class RecordingSink implements Sink {
+  frames: number[] = [];
+  total = 0;
+  /** Frames the sink takes before the next refill. */
+  room = 0;
+  writable() {
+    return this.room;
+  }
+  write(b: Float32Array, n: number) {
+    for (let i = 0; i < n; i++) this.frames.push(b[i * 2]!);
+    this.total += n;
+    this.room -= n;
+  }
+  playedFrames() {
+    return this.total;
+  }
+  underruns() {
+    return 0;
+  }
+  close() {}
+}
+
+describe('done when: every instrument type can be created, edited and heard from the Instruments screen', () => {
+  it('creates each synth kind with the keyboard, edits it, and its preview is audible', async () => {
+    const wav = encodeWav(Float32Array.from({ length: 4410 }, (_, i) => 0.8 * Math.sin(i / 3)), 1, 44100);
+    const { app, player } = setup({ '/s/snare.wav': wav });
+    const created: number[] = [];
+    for (const kind of SYNTH_KINDS) {
+      // Pick an empty slot and press → on TYPE until the kind comes up.
+      type(app, '\x1b[6~'.repeat(created.length + 1));
+      const slot = app.pattern.instrument;
+      expect(inst(app)).toBeNull();
+      focusOn(app, 'type');
+      while (inst(app)?.kind !== kind) type(app, RIGHT);
+      // Edit: rename it, lower the volume, lengthen the release.
+      focusOn(app, 'name');
+      type(app, '\x7f'.repeat(16) + `my ${kind}`);
+      focusOn(app, 'volume');
+      type(app, LEFT);
+      focusOn(app, 'env.release');
+      type(app, RIGHT);
+      if (kind === 'sample') {
+        focusOn(app, 'sample');
+        type(app, '\r/s/snare.wav\r');
+        await flush();
+      }
+      type(app, 'x');
+      expect(player.previews.at(-1), kind).toEqual([slot, 60]);
+      expect(inst(app)).toMatchObject({ kind, name: `my ${kind}`, volume: 0x3c });
+      created.push(slot);
+    }
+
+    // The audio worker's copy of the song, built only from the edits sent to it.
+    const workerSong = createStarterSong();
+    const sink = new RecordingSink();
+    const host = new EngineHost(sink, 44100);
+    host.handle({ type: 'load', song: workerSong });
+    player.edits.forEach((edit) => host.handle({ type: 'edit', edit }));
+    created.forEach((slot, i) => {
+      sink.frames = [];
+      host.handle({ type: 'preview', slot, note: 60 });
+      sink.room = BLOCK_FRAMES * 160; // about half a second
+      host.pump();
+      const loudest = Math.max(...sink.frames.map(Math.abs));
+      expect(loudest, SYNTH_KINDS[i]).toBeGreaterThan(0.05);
+    });
+  });
+});

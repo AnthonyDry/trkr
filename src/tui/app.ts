@@ -13,11 +13,12 @@ import type { Key } from './input';
 import { Painter, type Segment } from './painter';
 import { CellBuffer } from './screen';
 import { hex2, PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
+import { InstrumentsScreen, type InstrumentsAction } from './screens/instruments';
 import { NIGHT as T } from './theme';
+import { decodeWav, WavFormatError } from '../audio/wav';
 
 export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config'] as const;
 const COMING: Record<string, string> = {
-  Instr: 'The Instruments screen arrives in phase 4.',
   Kits: 'The Kits screen arrives in phase 5.',
   Song: 'The Song screen arrives in phase 6.',
   Config: 'The Config screen arrives in phase 6.',
@@ -32,6 +33,7 @@ export interface PlaybackControl {
   play(from: SongPosition, loop: boolean, patternLoop: boolean): void;
   stop(): void;
   edit(edit: SongEdit): void;
+  preview(slot: number, note: number): void;
 }
 
 export interface AppOptions {
@@ -41,6 +43,10 @@ export interface AppOptions {
   /** Why there is no player, shown when trying to play. */
   audioError?: string;
   writeFile: (path: string, text: string) => Promise<void>;
+  /** For loading WAV files into sample instruments. */
+  readFile?: (path: string) => Promise<Buffer>;
+  /** The home folder, for paths that start with ~. */
+  home?: string;
   now?: () => number;
 }
 
@@ -53,6 +59,7 @@ export class App {
   scope: number[] = [];
   readonly song: Song;
   readonly pattern: PatternScreen;
+  readonly instruments: InstrumentsScreen;
   readonly history = new History();
   private transport: 'stopped' | 'song' | 'pattern' = 'stopped';
   private confirmQuit = false;
@@ -62,6 +69,7 @@ export class App {
   constructor(private readonly options: AppOptions) {
     this.song = options.song;
     this.pattern = new PatternScreen(this.song);
+    this.instruments = new InstrumentsScreen(this.song, this.pattern);
     this.now = options.now ?? (() => Date.now());
   }
 
@@ -74,6 +82,10 @@ export class App {
   }
 
   handleKey(key: Key): void {
+    // Text fields get typed characters, Space and Escape before the global keys.
+    if (this.screenName === 'Instr' && this.instruments.capturesText && !key.ctrl) {
+      if (this.instruments.handleKey(key, (a) => this.performInstruments(a))) return;
+    }
     if (key.ctrl && key.name === 'q') {
       if (this.dirty && !this.confirmQuit) {
         this.confirmQuit = true;
@@ -121,7 +133,12 @@ export class App {
       this.follow = !this.follow;
       return;
     }
-    if (SCREENS[this.screen] === 'Pattern') this.pattern.handleKey(key, (action) => this.perform(action));
+    if (this.screenName === 'Pattern') this.pattern.handleKey(key, (action) => this.perform(action));
+    if (this.screenName === 'Instr') this.instruments.handleKey(key, (action) => this.performInstruments(action));
+  }
+
+  get screenName(): (typeof SCREENS)[number] {
+    return SCREENS[this.screen]!;
   }
 
   /** Playback status from the audio worker, about 30 times a second. */
@@ -143,6 +160,46 @@ export class App {
   private perform(action: PatternAction): void {
     if (action.type === 'play') this.play(action.from, action.patternLoop);
     else this.execute(action.command);
+  }
+
+  private performInstruments(action: InstrumentsAction): void {
+    switch (action.type) {
+      case 'command':
+        this.execute(action.command);
+        break;
+      case 'preview':
+        if (this.options.player) this.options.player.preview(action.slot, action.note);
+        else this.showMessage(`No audio: ${this.options.audioError ?? 'no output'}`, true);
+        break;
+      case 'loadSample':
+        void this.loadSample(action.slot, action.path);
+        break;
+      case 'message':
+        this.showMessage(action.text, action.error);
+        break;
+      case 'seal':
+        this.history.seal();
+        break;
+    }
+  }
+
+  /** Reads a WAV file into the sample instrument in `slot`. Resolves once it is loaded or has failed. */
+  async loadSample(slot: number, typed: string): Promise<void> {
+    const path = cleanPath(typed, this.options.home);
+    const read = this.options.readFile;
+    if (!read) return;
+    try {
+      const wav = decodeWav(await read(path));
+      const name = basename(path).replace(/\.wav$/i, '');
+      const command = this.instruments.loadSampleCommand(slot, { name, rate: wav.sampleRate, data: wav.data });
+      if (!command) return;
+      this.execute(command);
+      const seconds = (wav.data.length / wav.sampleRate).toFixed(2);
+      this.showMessage(`Loaded ${basename(path)}: ${seconds} s at ${wav.sampleRate} Hz`);
+    } catch (err) {
+      const reason = err instanceof WavFormatError ? err.message : (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'no such file' : (err as Error).message;
+      this.showMessage(`Could not load ${basename(path)}: ${reason}`, true);
+    }
   }
 
   private execute(command: Command): void {
@@ -201,6 +258,10 @@ export class App {
       this.pattern.drawPanel(buf, 4, buf.height - 2, view);
       hints = this.pattern.hints();
       chip = this.pattern.statusChip(view);
+    } else if (name === 'Instr') {
+      this.instruments.draw(buf, 2);
+      hints = this.instruments.hints();
+      chip = this.instruments.statusChip();
     } else {
       new Painter(buf, 2, T.text, T.bg).put(` ${COMING[name] ?? ''}`, T.label);
     }
@@ -240,4 +301,13 @@ export class App {
 
 export function newFrame(width: number, height: number): CellBuffer {
   return new CellBuffer(width, height, { fg: T.text, bg: T.bg, bold: false });
+}
+
+/** Turns a typed or dropped path into a plain one: no quotes, no backslash escapes, ~ expanded. */
+export function cleanPath(typed: string, home?: string): string {
+  let path = typed.trim();
+  if ((path.startsWith("'") && path.endsWith("'")) || (path.startsWith('"') && path.endsWith('"'))) path = path.slice(1, -1);
+  else path = path.replace(/\\(.)/g, '$1');
+  if (home && (path === '~' || path.startsWith('~/'))) path = home + path.slice(1);
+  return path;
 }

@@ -4,12 +4,15 @@
 
 import { applyEdit } from '../core/edits';
 import type { Song } from '../core/song';
-import { Engine } from '../engine/engine';
+import { Engine, MASTER_GAIN, panGains, softClip } from '../engine/engine';
+import { createVoice, type Voice } from '../engine/voices';
 import type { SongPosition } from '../engine/sequencer';
 import type { EngineStatus, ToEngine } from './protocol';
 import type { Sink } from './sinks';
 
 export const BLOCK_FRAMES = 128;
+/** How long a preview note is held before its release; terminals don't report key releases. */
+export const PREVIEW_SECONDS = 0.5;
 
 export class EngineHost {
   private song: Song | null = null;
@@ -23,6 +26,8 @@ export class EngineHost {
   // rather than what was just rendered.
   private history: { frame: number; position: SongPosition | null; playing: boolean }[] = [];
   private levels: number[] = [];
+  private preview: { voice: Voice; gateFrames: number; released: boolean } | null = null;
+  private readonly previewBlock = new Float32Array(BLOCK_FRAMES);
 
   constructor(
     private readonly sink: Sink,
@@ -46,7 +51,14 @@ export class EngineHost {
         break;
       case 'stop':
         this.engine = null;
+        this.preview = null;
         break;
+      case 'preview': {
+        const voice = this.song && createVoice(this.song.instruments[message.slot], this.sampleRate, this.song.samples);
+        voice?.noteOn(message.note);
+        this.preview = voice ? { voice, gateFrames: Math.round(PREVIEW_SECONDS * this.sampleRate), released: false } : null;
+        break;
+      }
       case 'seek':
         this.cursor = message.to;
         if (this.engine) this.start(message.to);
@@ -69,6 +81,7 @@ export class EngineHost {
       } else {
         this.block.fill(0);
       }
+      this.mixPreview();
       this.history.push({ frame: this.written, position: engine?.position ?? null, playing: engine !== null });
       this.sink.write(this.block, BLOCK_FRAMES);
       this.written += BLOCK_FRAMES;
@@ -104,6 +117,27 @@ export class EngineHost {
       start: from,
       patternLoop: this.patternLoop,
     });
+  }
+
+  private mixPreview(): void {
+    const preview = this.preview;
+    if (!preview) return;
+    // Release the note part-way through the block when its time is up, once.
+    const held = Math.min(BLOCK_FRAMES, preview.gateFrames);
+    if (held > 0) preview.voice.render(this.previewBlock, 0, held);
+    if (held < BLOCK_FRAMES) {
+      if (!preview.released) preview.voice.noteOff();
+      preview.released = true;
+      preview.voice.render(this.previewBlock, held, BLOCK_FRAMES - held);
+    }
+    preview.gateFrames -= held;
+    const [left, right] = panGains(0);
+    for (let i = 0; i < BLOCK_FRAMES; i++) {
+      const v = (this.previewBlock[i] ?? 0) * MASTER_GAIN;
+      this.block[i * 2] = softClip((this.block[i * 2] ?? 0) + v * left);
+      this.block[i * 2 + 1] = softClip((this.block[i * 2 + 1] ?? 0) + v * right);
+    }
+    if (!preview.voice.active) this.preview = null;
   }
 
   private mergeLevels(levels: number[]): void {

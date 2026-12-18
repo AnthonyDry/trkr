@@ -10,6 +10,22 @@ import { createEmptyPattern, createEmptySong, NOTE_OFF, type Instrument, type So
 import { App, newFrame, type PlaybackControl } from '../src/tui/app';
 import { key } from '../src/tui/input';
 import type { CellBuffer } from '../src/tui/screen';
+import { SWEEP_UNIT, withEnvValue } from '../src/tui/screens/instrument-params';
+
+function envelopeFromValues(a: number, d: number, s: number, r: number) {
+  let env = { attack: 0, decay: 0, sustain: 0, release: 0 };
+  env = withEnvValue(env, 'attack', a);
+  env = withEnvValue(env, 'decay', d);
+  env = withEnvValue(env, 'sustain', s);
+  return withEnvValue(env, 'release', r);
+}
+
+// Where the Instruments screen differs from its mockup on purpose:
+// - The mockup's envelope graph is a hand-drawn curve; ours is drawn from the
+//   envelope's real values (rows 14–20, the graph and its A/D/S/R axis).
+// - The mockup gives C two jobs (copy, and a preview note); copying moved to
+//   Ctrl+D, and the list footer shows how to change slot instead (row 22).
+const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 14 && y <= 20 && x >= 33 && x < 90) || (y === 22 && x < 30);
 
 interface Fixture {
   width: number;
@@ -72,7 +88,7 @@ function mockupSong(): Song {
   return song;
 }
 
-const fakePlayer: PlaybackControl = { play: () => {}, stop: () => {}, edit: () => {} };
+const fakePlayer: PlaybackControl = { play: () => {}, stop: () => {}, edit: () => {}, preview: () => {} };
 
 function mockupApp(): App {
   const app = new App({ song: mockupSong(), path: '/songs/my-song.json', player: fakePlayer, writeFile: async () => {} });
@@ -124,5 +140,23 @@ describe('pattern screen against the mockups', () => {
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
     expect(differences(buf, expected, HINT_SWAP)).toEqual([]);
+  });
+});
+
+describe('instruments screen against the mockup', () => {
+  it('matches the Instruments mockup, with SWEEP focused', () => {
+    const expected = fixture('instruments');
+    const app = mockupApp();
+    const sub = app.song.instruments[3]!;
+    // The mockup's sub bass: width 20, sweep +02, envelope A 00 D 18 S 30 R 08.
+    app.song.instruments[3] = { ...sub, kind: 'pulse', width: 0.5, sweep: 2 * SWEEP_UNIT, env: envelopeFromValues(0x00, 0x18, 0x30, 0x08) } as Instrument;
+    // The mockup says instrument 03 is used in 3 patterns.
+    app.song.patterns[1] = structuredClone(app.song.patterns[5]!);
+    app.song.patterns[2] = structuredClone(app.song.patterns[5]!);
+    app.screen = 1;
+    app.instruments.focus = 'sweep';
+    const buf = newFrame(expected.width, expected.height);
+    app.draw(buf);
+    expect(differences(buf, expected, INSTRUMENT_DIFFERENCES)).toEqual([]);
   });
 });

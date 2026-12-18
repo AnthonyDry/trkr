@@ -1,6 +1,7 @@
 // Song files are one JSON document. Samples are embedded as base64 16-bit
 // PCM so a song can be shared as a single file.
 
+import { instrumentProblem } from './instruments';
 import {
   INSTRUMENT_SLOTS,
   MAX_BPM,
@@ -83,9 +84,15 @@ export function parseSong(text: string): Song {
   while (instruments.length < INSTRUMENT_SLOTS) instruments.push(null);
 
   check(Array.isArray(song.samples), 'samples must be an array');
+  instruments.forEach((inst, i) => {
+    const problem = instrumentProblem(inst, song.samples.length);
+    check(problem === null, `instruments[${i}]: ${problem}`);
+  });
   const samples: Sample[] = song.samples.map((s, i) => {
     check(isObject(s), `samples[${i}] must be an object`);
     check(typeof s.data === 'string', `samples[${i}].data must be a base64 string`);
+    check(typeof s.name === 'string', `samples[${i}].name must be a string`);
+    checkInt(s.rate, 1000, 384000, `samples[${i}].rate`);
     return { name: s.name, rate: s.rate, data: decodePcm16(s.data as string) };
   });
 

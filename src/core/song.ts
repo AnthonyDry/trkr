@@ -61,7 +61,18 @@ export interface Envelope {
   release: number; // seconds
 }
 
-export interface PulseInstrument {
+/**
+ * Settings every synth instrument (all kinds but kit) can have. They are
+ * optional, so older song files stay valid; a missing one has its default.
+ */
+export interface SynthSettings {
+  volume?: number; // 00–40, default 40
+  transpose?: number; // semitones, -24..24, default 0
+  detune?: number; // cents, -50..50, default 0
+  vibrato?: number; // depth 0–F in eighths of a semitone, at 6 Hz; default 0
+}
+
+export interface PulseInstrument extends SynthSettings {
   kind: 'pulse';
   name: string;
   env: Envelope;
@@ -69,21 +80,21 @@ export interface PulseInstrument {
   sweep: number; // pitch change in semitones per second; 0 = none
 }
 
-export interface WaveInstrument {
+export interface WaveInstrument extends SynthSettings {
   kind: 'wave';
   name: string;
   env: Envelope;
   table: number[]; // 32 steps, 0–15, Game Boy style
 }
 
-export interface NoiseInstrument {
+export interface NoiseInstrument extends SynthSettings {
   kind: 'noise';
   name: string;
   env: Envelope;
   short: boolean; // LFSR noise, 7- or 15-bit
 }
 
-export interface FmInstrument {
+export interface FmInstrument extends SynthSettings {
   kind: 'fm';
   name: string;
   env: Envelope;
@@ -92,13 +103,13 @@ export interface FmInstrument {
   modEnv: Envelope;
 }
 
-export interface SampleInstrument {
+export interface SampleInstrument extends SynthSettings {
   kind: 'sample';
   name: string;
   env: Envelope;
-  sample: number;
-  rootNote: number;
-  loop?: [number, number];
+  sample: number; // index into song.samples; -1 = none loaded yet
+  rootNote: number; // the note that plays the sample at its own speed
+  loop?: [number, number]; // start and end frame of a loop
 }
 
 export interface KitInstrument {

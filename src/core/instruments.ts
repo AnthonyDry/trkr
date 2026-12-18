@@ -1,0 +1,144 @@
+// New instruments, changing an instrument's kind, wave presets, and checks
+// for instruments read from song files.
+
+import type { Envelope, Instrument, Song, SynthSettings } from './song';
+
+export const SYNTH_KINDS = ['pulse', 'wave', 'noise', 'fm', 'sample'] as const;
+export type SynthKind = (typeof SYNTH_KINDS)[number];
+export const INSTRUMENT_KINDS = [...SYNTH_KINDS, 'kit'] as const;
+export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
+
+export type SynthInstrument = Exclude<Instrument, { kind: 'kit' }>;
+
+export const WAVE_STEPS = 32;
+export const WAVE_MAX = 15;
+export const MAX_TRANSPOSE = 24;
+export const MAX_DETUNE = 50;
+export const MAX_VIBRATO = 15;
+
+export const DEFAULT_ENVELOPE: Envelope = { attack: 0, decay: 0.25, sustain: 0.6, release: 0.1 };
+
+function wave(fn: (x: number) => number): number[] {
+  return Array.from({ length: WAVE_STEPS }, (_, i) => Math.round(((fn((i + 0.5) / WAVE_STEPS) + 1) / 2) * WAVE_MAX));
+}
+
+/** Starting points for wave tables, in the order the SHAPE control steps through them. */
+export const WAVE_PRESETS: { name: string; table: number[] }[] = [
+  { name: 'sine', table: wave((x) => Math.sin(2 * Math.PI * x)) },
+  { name: 'triangle', table: wave((x) => (x < 0.5 ? 4 * x - 1 : 3 - 4 * x)) },
+  { name: 'saw', table: wave((x) => 2 * x - 1) },
+  { name: 'square', table: wave((x) => (x < 0.5 ? 1 : -1)) },
+  { name: 'pulse 25', table: wave((x) => (x < 0.25 ? 1 : -1)) },
+  { name: 'organ', table: wave((x) => (Math.sin(2 * Math.PI * x) + 0.5 * Math.sin(4 * Math.PI * x) + 0.3 * Math.sin(6 * Math.PI * x)) / 1.4) },
+];
+
+/**
+ * A new instrument of `kind`. When `from` is given, its name, envelope and
+ * synth settings carry over, so switching kind keeps what still applies.
+ */
+export function createInstrument<K extends SynthKind>(kind: K, name: string, from?: Instrument | null): Extract<Instrument, { kind: K }> {
+  return makeInstrument(kind, name, from) as Extract<Instrument, { kind: K }>;
+}
+
+function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null): SynthInstrument {
+  const env = from && from.kind !== 'kit' ? { ...from.env } : { ...DEFAULT_ENVELOPE };
+  const common: SynthSettings = {};
+  if (from && from.kind !== 'kit') {
+    for (const key of ['volume', 'transpose', 'detune', 'vibrato'] as const) {
+      if (from[key] !== undefined) common[key] = from[key];
+    }
+  }
+  switch (kind) {
+    case 'pulse':
+      return { kind, name, env, width: 0.5, sweep: 0, ...common };
+    case 'wave':
+      return { kind, name, env, table: [...WAVE_PRESETS[0]!.table], ...common };
+    case 'noise':
+      return { kind, name, env, short: false, ...common };
+    case 'fm':
+      return { kind, name, env, ratio: 2, index: 2, modEnv: { attack: 0, decay: 0.3, sustain: 0.25, release: 0.2 }, ...common };
+    case 'sample':
+      return { kind, name, env: from && from.kind !== 'kit' ? env : { attack: 0, decay: 0, sustain: 1, release: 0.05 }, sample: -1, rootNote: 60, ...common };
+  }
+}
+
+/** How many patterns play the instrument in `slot`. */
+export function patternsUsing(song: Song, slot: number): number {
+  return song.patterns.filter((p) => p.rows.some((row) => row.some((cell) => cell.inst === slot))).length;
+}
+
+/** The first empty slot at or after `from`, wrapping around, or null if all 256 are used. */
+export function firstFreeSlot(song: Song, from = 0): number | null {
+  const n = song.instruments.length;
+  for (let i = 0; i < n; i++) {
+    const slot = (from + i) % n;
+    if (!song.instruments[slot]) return slot;
+  }
+  return null;
+}
+
+/** Describes what is wrong with an instrument from a song file, or returns null if it is fine. */
+export function instrumentProblem(inst: unknown, sampleCount: number): string | null {
+  if (inst === null) return null;
+  if (typeof inst !== 'object' || Array.isArray(inst)) return 'must be an object or null';
+  const i = inst as Record<string, unknown>;
+  if (typeof i.name !== 'string') return 'name must be a string';
+  if (!(INSTRUMENT_KINDS as readonly unknown[]).includes(i.kind)) return `kind must be one of ${INSTRUMENT_KINDS.join(', ')}`;
+  if (i.kind === 'kit') {
+    const kit = i.kit as Record<string, unknown> | undefined;
+    if (typeof kit?.id !== 'string' || !Number.isInteger(kit.version)) return 'kit must have an id and a version';
+    if (!Array.isArray(i.tweaks)) return 'tweaks must be an array';
+    return null;
+  }
+  const env = envelopeProblem(i.env);
+  if (env) return `env ${env}`;
+  const range = (key: string, min: number, max: number, integer = true) => {
+    const v = i[key];
+    if (v === undefined && ['volume', 'transpose', 'detune', 'vibrato', 'loop'].includes(key)) return null;
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max || (integer && !Number.isInteger(v))) {
+      return `${key} must be ${integer ? 'a whole number' : 'a number'} from ${min} to ${max}`;
+    }
+    return null;
+  };
+  const common =
+    range('volume', 0, 0x40) ?? range('transpose', -MAX_TRANSPOSE, MAX_TRANSPOSE) ?? range('detune', -MAX_DETUNE, MAX_DETUNE) ?? range('vibrato', 0, MAX_VIBRATO);
+  if (common) return common;
+  switch (i.kind) {
+    case 'pulse':
+      return range('width', 0, 1, false) ?? range('sweep', -1000, 1000, false);
+    case 'wave': {
+      const t = i.table;
+      if (!Array.isArray(t) || t.length !== WAVE_STEPS || t.some((v) => !Number.isInteger(v) || v < 0 || v > WAVE_MAX)) {
+        return `table must be ${WAVE_STEPS} whole numbers from 0 to ${WAVE_MAX}`;
+      }
+      return null;
+    }
+    case 'noise':
+      return typeof i.short === 'boolean' ? null : 'short must be true or false';
+    case 'fm': {
+      const mod = envelopeProblem(i.modEnv);
+      return range('ratio', 0.125, 32, false) ?? range('index', 0, 32, false) ?? (mod ? `modEnv ${mod}` : null);
+    }
+    case 'sample': {
+      const problem = range('sample', -1, sampleCount - 1) ?? range('rootNote', 0, 127);
+      if (problem) return problem;
+      const loop = i.loop;
+      if (loop !== undefined && (!Array.isArray(loop) || loop.length !== 2 || !loop.every((v) => Number.isInteger(v) && v >= 0) || loop[0] >= loop[1])) {
+        return 'loop must be [start, end] with start before end';
+      }
+      return null;
+    }
+  }
+  return null;
+}
+
+function envelopeProblem(env: unknown): string | null {
+  if (typeof env !== 'object' || env === null) return 'must be an object';
+  const e = env as Record<string, unknown>;
+  for (const key of ['attack', 'decay', 'release']) {
+    const v = e[key];
+    if (typeof v !== 'number' || !(v >= 0) || v > 60) return `${key} must be 0 to 60 seconds`;
+  }
+  if (typeof e.sustain !== 'number' || !(e.sustain >= 0) || e.sustain > 1) return 'sustain must be from 0 to 1';
+  return null;
+}
