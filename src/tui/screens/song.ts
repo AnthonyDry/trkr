@@ -1,8 +1,8 @@
 // The Song screen: the order list with its loop range on the left; on the
 // right the song's and the current pattern's settings, an arrangement view
 // (each order entry as a column of activity bars per track, coloured by
-// instrument) and the pattern list. Tab moves between the order list and
-// the two settings boxes.
+// instrument), the OUTPUT box (scope and meters) and the pattern list. Tab
+// moves between the order list and the two settings boxes.
 
 import { addPattern, setOrder, setOrderPattern, setPatternInfo, setSongInfo, type Command } from '../../core/commands';
 import { createEmptyPattern, MAX_BPM, MAX_PATTERN_LENGTH, MAX_VOLUME, MIN_BPM, type Pattern, type Song } from '../../core/song';
@@ -12,6 +12,7 @@ import { boxColours, drawBox, type BoxRow } from '../box';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
+import { OUTPUT_BOX_HEIGHT, outputBoxRows, type OutputView } from '../output-view';
 import { instrumentColour, theme as T } from '../theme';
 import { hex2 } from './instrument-params';
 import type { PatternScreen } from './pattern';
@@ -373,7 +374,7 @@ export class SongScreen {
     return [` ORD ${hex2(this.cursor)} · PAT ${hex2(this.song.order[this.cursor] ?? 0)} `, T.bright, T.chip, true];
   }
 
-  draw(buf: CellBuffer, top: number, bottom: number): void {
+  draw(buf: CellBuffer, top: number, bottom: number, output: OutputView): void {
     const song = this.song;
     const info = new Painter(buf, top, T.text, T.bg);
     info.put(' SONG ', T.label).put(song.name, T.bright, T.bg, true);
@@ -384,7 +385,8 @@ export class SongScreen {
 
     const boxTop = top + 2;
     // The order list reaches the bottom; the right side stacks the settings,
-    // the arrangement and the pattern list, dropping what doesn't fit.
+    // the arrangement, the output and the pattern list, dropping what
+    // doesn't fit: the output goes before the arrangement does.
     const inner = Math.max(SHORT_HINTS + 4, bottom - boxTop - 2);
     const order = boxColours(this.area === 'order');
     drawBox(buf, 0, boxTop, ORDER_WIDTH, 'ORDER', order.title, this.orderRows(inner), order.border);
@@ -406,6 +408,10 @@ export class SongScreen {
     const arrangementRoom = Math.max(1, bottom - y - 2);
     drawBox(buf, x, y, width, 'ARRANGEMENT', T.label, arrangement.slice(0, arrangementRoom));
     y += Math.min(arrangement.length, arrangementRoom) + 2;
+    if (bottom - y >= OUTPUT_BOX_HEIGHT) {
+      drawBox(buf, x, y, width, 'OUTPUT', T.label, outputBoxRows(output, width - 4));
+      y += OUTPUT_BOX_HEIGHT;
+    }
     if (bottom - y >= 3) drawBox(buf, x, y, width, 'PATTERNS', T.label, this.patternRows(width - 4, bottom - y - 2));
   }
 

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createEmptyPattern } from '../src/core/song';
 import { activity, formatLength } from '../src/tui/screens/song';
 import { NIGHT } from '../src/tui/theme';
-import { flush, harness, KEYS, screenText, statusBar, type } from './app-harness';
+import { newFrame } from '../src/tui/app';
+import { engineStatus, flush, harness, KEYS, screenText, statusBar, type } from './app-harness';
+import { brailleScope } from '../src/tui/output-view';
 
 function songScreen() {
   const h = harness();
@@ -175,7 +177,8 @@ describe('song and pattern settings', () => {
 describe('drawing', () => {
   it('lists each pattern once with its length and uses, and scrolls a long order list', async () => {
     const { app } = songScreen();
-    let lines = screenText(app);
+    // Tall enough for the pattern list to show every pattern under the OUTPUT box.
+    let lines = screenText(app, 92, 40);
     expect(lines.join('\n')).toMatch(/01 p1 +16 rows {2}×2/);
     app.song.order = Array.from({ length: 60 }, (_, i) => i % 3);
     app.pattern.order = 50;
@@ -346,5 +349,64 @@ describe('the SONG and PATTERN boxes', () => {
     const { app } = songScreen();
     type(app, TAB + 't' + KEYS.clearLine + '99' + KEYS.enter);
     expect(app.song.bpm).toBe(99);
+  });
+});
+
+describe('the OUTPUT box', () => {
+  const SINE = Array.from({ length: 128 }, (_, i) => 0.9 * Math.sin((i / 128) * 6 * Math.PI));
+  const titles = (lines: string[]) => lines.flatMap((l) => [...l.matchAll(/╭─ ([A-Z]+)/g)].map((m) => m[1]));
+  const playing = () => {
+    const h = songScreen();
+    type(h.app, ' ');
+    h.app.onStatus(engineStatus({ playing: true, position: { order: 0, row: 0 }, wave: SINE, peakLeft: 1, peakRight: 10 ** (-30 / 20), limiterGain: 0.5 }));
+    return h;
+  };
+
+  it('sits between ARRANGEMENT and PATTERNS, with the scope, meters, their scale and the limiter', () => {
+    const { app } = playing();
+    const lines = screenText(app, 92, 34);
+    expect(titles(lines)).toEqual(['ORDER', 'SONG', 'PATTERN', 'ARRANGEMENT', 'OUTPUT', 'PATTERNS']);
+    const y = lines.findIndex((l) => l.includes('╭─ OUTPUT'));
+    const inside = lines.slice(y + 1, y + 5).map((l) => l.slice(29, 90));
+    // The scope takes the left of the box: 32 columns at this width.
+    expect(inside.map((l) => l.slice(0, 32))).toEqual(brailleScope(SINE, 32));
+    expect(inside[0]!.slice(35)).toBe(`L ${'■'.repeat(24)}`);
+    expect(inside[1]!.slice(35)).toBe(`R ${'■'.repeat(24)}`);
+    expect(inside[2]!.slice(35)).toBe('  −36     −24     −12    0');
+    expect(inside[3]!.slice(35).trimEnd()).toBe('  LIMIT −6.0 dB');
+    expect(lines[y + 5]).toMatch(/╰─+╯/);
+
+    const buf = newFrame(92, 34);
+    app.draw(buf);
+    expect(buf.get(29, y + 2).fg).toBe(NIGHT.accent2);
+    // The right meter lights 4 of 24 cells for -30 dB; the limiter is red at 6 dB.
+    const right = Array.from({ length: 24 }, (_, i) => buf.get(66 + i, y + 2).fg);
+    expect(right.slice(0, 4)).toEqual(new Array(4).fill(NIGHT.green));
+    expect(right.slice(4)).toEqual(new Array(20).fill(NIGHT.meterOff));
+    expect(buf.get(66 + 23, y + 1).fg).toBe(NIGHT.red);
+    expect(buf.get(66, y + 4).fg).toBe(NIGHT.red);
+  });
+
+  it('shows a dim flat line and dark meters while stopped', () => {
+    const { app } = songScreen();
+    const buf = newFrame(92, 34);
+    app.draw(buf);
+    const lines = buf.lines();
+    const y = lines.findIndex((l) => l.includes('╭─ OUTPUT'));
+    expect(lines[y + 3]!.slice(29, 61)).toBe('⠉'.repeat(32));
+    expect(buf.get(29, y + 3).fg).toBe(NIGHT.dim);
+    expect(buf.get(66, y + 1).fg).toBe(NIGHT.meterOff);
+    expect(lines[y + 4]).toContain('LIMIT  —');
+  });
+
+  it('is dropped before the arrangement on short terminals', () => {
+    const { app } = playing();
+    // 24 rows: no room for the settings boxes; the output still fits under the arrangement.
+    expect(titles(screenText(app, 92, 24))).toEqual(['ORDER', 'ARRANGEMENT', 'OUTPUT']);
+    // With the settings boxes showing, the arrangement keeps the room.
+    type(app, '\t');
+    expect(titles(screenText(app, 92, 24))).toEqual(['ORDER', 'SONG', 'PATTERN', 'ARRANGEMENT']);
+    type(app, '\x1b[Z');
+    expect(titles(screenText(app, 92, 20))).toEqual(['ORDER', 'ARRANGEMENT']);
   });
 });

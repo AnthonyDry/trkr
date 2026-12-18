@@ -12,6 +12,7 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   and the default config. `type(app, raw)` feeds raw terminal bytes
   through `InputParser`. `screenText(app, w=92, h=34)` and `statusBar(app)`
   read the frame. `flush()` lets pending saves and exports finish.
+  `engineStatus(fields)` builds a worker status for `app.onStatus()`.
   `KEYS` holds common escape sequences.
 - `helpers.ts`: `SQUARE`, `songWithSquare()`, `peak()`, `rms()`,
   `channel()`, and a WAV parser for checking output.
@@ -26,9 +27,12 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   `blocks` (setCells), `instruments-core`, `notes`, `config`.
 - Engine: `engine`, `sequencer`, `effects`, `envelope`, `voices`, `pulse`,
   `kits`, `demo` (demo song file and golden render).
-- Audio: `host` (EngineHost with a fake sink), `sinks`, `ring`, `outputs`
-  (pipe commands), `wav`, `wav-decode`, `export`.
-- UI units: `input`, `layouts`, `screen`, `terminal`, `themes`, `help`.
+- Audio: `host` (EngineHost with a fake sink, including the status's
+  output picture, peaks and limiter gain), `player` (status fields pass
+  through), `sinks`, `ring`, `outputs` (pipe commands), `wav`,
+  `wav-decode`, `export`.
+- UI units: `input`, `layouts`, `screen`, `terminal`, `themes`, `help`,
+  `output-view` (braille scope, meters, limiter readout, peak hold).
 - Instrument effects end to end (engine, validation, screen rows):
   `instrument-fx`.
 - UI through the harness: `pattern`, `instruments-screen`, `kits-screen`,

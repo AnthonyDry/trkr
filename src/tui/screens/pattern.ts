@@ -14,6 +14,7 @@ import { hexDigit, instrumentKey, isNoteOffKey, octaveKey, pianoOffset } from '.
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
+import { meterCells, outputSidebarLines, type OutputView } from '../output-view';
 import { instrumentColour, theme as T } from '../theme';
 
 export const FIELDS = ['note', 'inst', 'vol', 'fx'] as const;
@@ -45,7 +46,6 @@ export function gridLayout(width: number): { tracks: number; sidebar: boolean } 
   if (beside >= MIN_VISIBLE_TRACKS) return { tracks: beside, sidebar: true };
   return { tracks: fit(width), sidebar: false };
 }
-const SCOPE_WIDTH = 21;
 const PAGE_ROWS = 16;
 const MAX_OCTAVE = 8;
 const MAX_STEP = 16;
@@ -63,7 +63,8 @@ export interface PatternView {
   playing: boolean;
   follow: boolean;
   status: EngineStatus | null;
-  scope: number[];
+  /** The OUTPUT section of the sidebar. */
+  output: OutputView;
 }
 
 export class PatternScreen {
@@ -492,7 +493,9 @@ export class PatternScreen {
 
     // Instruments that exist, windowed around the current one if they don't all fit.
     const slots = song.instruments.flatMap((inst, slot) => (inst ? [slot] : []));
-    const room = Math.max(0, bottom - top - 11);
+    // Lines besides the instruments: 3 around them, 8 for OUTPUT and the
+    // blank under it, 4 for the cursor or selection.
+    const room = Math.max(0, bottom - top - 15);
     const at = Math.max(0, slots.indexOf(this.instrument));
     const start = clamp(at - Math.floor(room / 2), 0, Math.max(0, slots.length - room));
     add([' INSTRUMENTS', T.label, T.bg, true]);
@@ -509,10 +512,7 @@ export class PatternScreen {
       );
     }
     blank();
-    add([' OUTPUT', T.label, T.bg, true]);
-    if (view.playing) add([` ${scopeText(view.scope)}`, T.accent2, T.bg]);
-    else add([` ${'▁'.repeat(SCOPE_WIDTH)}`, T.dim, T.bg]);
-    blank();
+    for (const segments of outputSidebarLines(view.output, SIDEBAR_WIDTH)) add(...segments);
     blank();
 
     const muted = song.tracks.flatMap((t, i) => (t.mute ? [String(i + 1)] : []));
@@ -560,18 +560,9 @@ export function hex2(n: number): string {
   return n.toString(16).toUpperCase().padStart(2, '0');
 }
 
-/** Six meter segments, one per 6 dB from -36 dB to full scale. */
+/** Six meter segments, one per 6 dB from -36 dB to full scale; the OUTPUT meters share the scale. */
 export function meterSegments(level: number): number {
-  if (level <= 0) return 0;
-  return clamp(Math.ceil((20 * Math.log10(level) + 36) / 6), 0, 6);
-}
-
-const BLOCKS = '▁▂▃▄▅▆▇█';
-
-export function scopeText(history: number[]): string {
-  const recent = history.slice(-SCOPE_WIDTH);
-  const padded = [...new Array<number>(SCOPE_WIDTH - recent.length).fill(0), ...recent];
-  return padded.map((v) => (v <= 0 ? ' ' : BLOCKS[clamp(Math.ceil(v * 8), 1, 8) - 1])).join('');
+  return meterCells(level, 6);
 }
 
 function barBeat(row: number, rowsPerBeat: number): string {

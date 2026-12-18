@@ -1,6 +1,7 @@
 // An App wired to an in-memory file system and a fake player, driven by raw
 // key input as a person would type it.
 
+import type { EngineStatus } from '../src/audio/protocol';
 import { DEFAULT_CONFIG, type Config } from '../src/config';
 import { createStarterSong } from '../src/core/demo';
 import type { SongEdit } from '../src/core/edits';
@@ -68,6 +69,11 @@ export function harness(options: Partial<AppOptions> & { config?: Config } = {})
     ...options,
   });
   return { app, files, player, savedConfigs, advance: (ms: number) => (now += ms) };
+}
+
+/** A status from the audio worker: silence while stopped, unless fields say otherwise. */
+export function engineStatus(fields: Partial<EngineStatus> = {}): EngineStatus {
+  return { playing: false, position: null, levels: [], underruns: 0, wave: [], peakLeft: 0, peakRight: 0, limiterGain: 1, ...fields };
 }
 
 export function type(app: App, data: string): void {

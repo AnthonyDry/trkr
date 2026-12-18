@@ -7,7 +7,8 @@ import { clearKitCache } from '../src/engine/kits/bank';
 import type { Sink } from '../src/audio/sinks';
 import { NOTE_OFF, type Song } from '../src/core/song';
 import { tickBoundary } from '../src/engine/sequencer';
-import { peak, songWithSquare } from './helpers';
+import { SCOPE_FRAMES, SCOPE_POINTS } from '../src/audio/protocol';
+import { channel, peak, songWithSquare } from './helpers';
 
 const RATE = 44100;
 
@@ -69,6 +70,70 @@ describe('the master limiter, live', () => {
     const out = sink.take();
     expect(peak(out)).toBeGreaterThan(0.8);
     expect(peak(out)).toBeLessThanOrEqual(LIMIT_CEILING + 1e-6);
+  });
+
+  it('reports how far the limiter turned a loud song down, then 1 once nothing has played', () => {
+    const { song, sink, host } = setup();
+    for (let t = 0; t < 6; t++) song.patterns[0]!.rows[0]![t] = { note: 48 + t, inst: 1, vol: null, fx: null };
+    host.handle({ type: 'load', song });
+    host.handle({ type: 'play' });
+    host.pump();
+    const status = host.status();
+    expect(status.limiterGain).toBeLessThan(0.9);
+    expect(status.limiterGain).toBeGreaterThan(0);
+    // The meters see the limited output, right up to the ceiling.
+    expect(Math.max(status.peakLeft, status.peakRight)).toBeGreaterThan(0.8);
+    expect(Math.max(status.peakLeft, status.peakRight)).toBeLessThanOrEqual(LIMIT_CEILING + 1e-6);
+    // After a few seconds of silence the limiter has recovered, and the
+    // next status, covering silence only, says so.
+    host.handle({ type: 'stop' });
+    for (let i = 0; i < 20; i++) {
+      sink.played = sink.total;
+      host.pump();
+    }
+    host.status();
+    sink.played = sink.total;
+    host.pump();
+    expect(host.status().limiterGain).toBeGreaterThan(0.9999);
+  });
+});
+
+describe('the output picture in each status', () => {
+  it('is silence while stopped: a flat picture, no peaks, no limiting', () => {
+    const { host } = setup();
+    host.pump();
+    const status = host.status();
+    expect(status.wave).toEqual(new Array(SCOPE_POINTS).fill(0));
+    expect(status).toMatchObject({ peakLeft: 0, peakRight: 0, limiterGain: 1 });
+  });
+
+  it('shows the last frames written, after the limiter, and the left and right peaks since the last status', () => {
+    const { sink, host } = setup();
+    host.handle({ type: 'play' });
+    host.pump();
+    const out = sink.take();
+    const status = host.status();
+    expect(status.peakLeft).toBeCloseTo(peak(channel(out, 0)), 6);
+    expect(status.peakRight).toBeCloseTo(peak(channel(out, 1)), 6);
+    expect(status.peakLeft).toBeGreaterThan(0.1);
+
+    // Each point is the sample furthest from zero in its stretch of the last
+    // SCOPE_FRAMES frames, as mono, so the picture keeps their peak.
+    expect(status.wave).toHaveLength(SCOPE_POINTS);
+    const frames = out.length / 2;
+    const mono = Array.from({ length: SCOPE_FRAMES }, (_, i) => {
+      const f = frames - SCOPE_FRAMES + i;
+      return (out[f * 2]! + out[f * 2 + 1]!) / 2;
+    });
+    const biggest = (xs: number[]) => Math.max(...xs.map(Math.abs));
+    expect(biggest(status.wave)).toBeCloseTo(biggest(mono), 6);
+    const per = SCOPE_FRAMES / SCOPE_POINTS;
+    expect(status.wave[SCOPE_POINTS - 1]).toBeCloseTo(mono.slice(-per).reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0), 6);
+
+    // Nothing rendered since: no peaks, and the picture stays the last one.
+    const next = host.status();
+    expect(next).toMatchObject({ peakLeft: 0, peakRight: 0, limiterGain: 1 });
+    expect(next.wave).toEqual(status.wave);
   });
 });
 

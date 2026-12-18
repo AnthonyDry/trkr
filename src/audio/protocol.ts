@@ -29,6 +29,18 @@ export interface EngineStatus {
   levels: number[];
   /** Times the output ran short of audio from the engine. */
   underruns: number;
+  /**
+   * A picture of the final output, after the master limiter: the last
+   * SCOPE_FRAMES frames as mono (L+R)/2, cut down to SCOPE_POINTS points,
+   * -1 to 1, oldest first. It is recently rendered audio, slightly ahead of
+   * what is heard, which is fine for a picture.
+   */
+  wave: number[];
+  /** Peak of the final left and right output since the last status, 0–1. */
+  peakLeft: number;
+  peakRight: number;
+  /** The master limiter's lowest gain since the last status: 1 when it did nothing. */
+  limiterGain: number;
 }
 
 export type FromEngine =
@@ -58,6 +70,11 @@ export interface WorkerData {
 }
 
 export const STATUS_INTERVAL_MS = 33; // about 30 times a second
+
+/** Frames of output the scope picture covers: about 12 ms at 44.1 kHz. */
+export const SCOPE_FRAMES = 512;
+/** Points in the scope picture sent with each status. */
+export const SCOPE_POINTS = 128;
 
 /** The name the AudioWorklet processor registers under. */
 export const RING_PROCESSOR = 'trkr-ring';

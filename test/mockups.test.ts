@@ -14,6 +14,7 @@ import { App, newFrame, type PlaybackControl } from '../src/tui/app';
 import { key } from '../src/tui/input';
 import type { CellBuffer } from '../src/tui/screen';
 import { SWEEP_UNIT, withEnvValue } from '../src/tui/screens/instrument-params';
+import { brailleScope } from '../src/tui/output-view';
 
 function envelopeFromValues(a: number, d: number, s: number, r: number) {
   let env = { attack: 0, decay: 0, sustain: 0, release: 0 };
@@ -146,6 +147,35 @@ function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y:
 // saying there are more.
 const MORE_TRACKS = (x: number, y: number) => x === 69 && y === 4;
 
+// The OUTPUT section of the pattern mockups was one row of level blocks
+// (the loudest track over time while playing, a dim ▁ row while stopped).
+// It is now a 4-row braille scope of the mixed output with L and R meters
+// under it and the limiter readout beside the title: row 14 from x 84, and
+// rows 15–20 of the sidebar. That pushes the NOW PLAYING or SELECTION
+// lines below it 4 rows down, so rows 21–25 of the sidebar differ too.
+// Those lines are checked shifted (sidebarBelowOutput()), and the new rows
+// are checked on their own in each test.
+const NEW_OUTPUT = (x: number, y: number) => (y === 14 && x >= 84) || (y >= 15 && y <= 25 && x >= 70);
+const BELOW_OUTPUT_SHIFT = 4;
+
+/** Cells of the sidebar below OUTPUT (mockup rows 18–27) that differ from the mockup drawn 4 rows lower. */
+function sidebarBelowOutput(buf: CellBuffer, expected: Fixture): string[] {
+  const out: string[] = [];
+  for (let y = 18; y <= 27; y++) {
+    for (let x = 70; x < expected.width; x++) {
+      const [ch, fg, bg, bold] = expected.rows[y]![x]!;
+      const got = buf.get(x, y + BELOW_OUTPUT_SHIFT);
+      if (got.ch !== ch || got.bg !== bg || (ch !== ' ' && (got.fg !== fg || got.bold !== (bold === 1)))) out.push(`(${x},${y}) want ${ch} got ${got.ch}`);
+    }
+  }
+  return out;
+}
+
+const sidebarText = (buf: CellBuffer, y: number, from = 70, to = 92) => Array.from({ length: to - from }, (_, i) => buf.get(from + i, y).ch).join('');
+
+/** Any wave will do for the scope; this one is two sines. */
+const PLAYING_WAVE = Array.from({ length: 128 }, (_, i) => 0.6 * Math.sin((i / 128) * 4 * Math.PI) + 0.25 * Math.sin((i / 128) * 22 * Math.PI));
+
 describe('pattern screen against the mockups', () => {
   it('matches the Editing mockup, with a selection', () => {
     const expected = fixture('pattern-edit');
@@ -154,7 +184,16 @@ describe('pattern screen against the mockups', () => {
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
     // The cursor's track number (3) is blue, like a box that has the keys.
-    expect(differences(buf, expected, (x, y) => (x === 38 && y === 5) || MORE_TRACKS(x, y))).toEqual([]);
+    expect(differences(buf, expected, (x, y) => (x === 38 && y === 5) || MORE_TRACKS(x, y) || NEW_OUTPUT(x, y))).toEqual([]);
+    // SELECTION matches the mockup, 4 rows lower.
+    expect(sidebarBelowOutput(buf, expected)).toEqual([]);
+    // Stopped, OUTPUT shows a dim flat line, dark meters and an idle limiter.
+    expect(sidebarText(buf, 14)).toBe(' OUTPUT       LIMIT  —');
+    expect([15, 16, 17, 18].map((y) => sidebarText(buf, y, 71))).toEqual([' '.repeat(21), ' '.repeat(21), '⠉'.repeat(21), ' '.repeat(21)]);
+    expect(buf.get(71, 17).fg).toBe(NIGHT.dim);
+    expect(sidebarText(buf, 19)).toBe(` L ${'■'.repeat(18)} `);
+    expect(sidebarText(buf, 20)).toBe(` R ${'■'.repeat(18)} `);
+    for (const y of [19, 20]) for (let x = 73; x < 91; x++) expect(buf.get(x, y).fg).toBe(NIGHT.meterOff);
     expect(buf.get(69, 4)).toMatchObject({ ch: '▸', fg: NIGHT.accent });
     expect(buf.get(38, 5)).toMatchObject({ ch: '3', fg: NIGHT.accent });
   });
@@ -164,12 +203,26 @@ describe('pattern screen against the mockups', () => {
     const app = mockupApp();
     app.song.tracks[1]!.mute = true;
     app.handleKey(key('space', { text: ' ' }));
-    app.onStatus({ playing: true, position: { order: 3, row: 0x0c }, levels: [0.4, 0, 0.2, 0.9], underruns: 0 });
-    // The mockup's scope is illustrative; give the history the same shape.
-    app.scope = [...'▂▅▇█▇▅▂   ▃▆█▆▃   ▂▅ '].map((c) => ('▁▂▃▄▅▆▇█'.indexOf(c) + 1) / 8);
+    app.onStatus({ playing: true, position: { order: 3, row: 0x0c }, levels: [0.4, 0, 0.2, 0.9], underruns: 0, wave: PLAYING_WAVE, peakLeft: 0.9, peakRight: 0.5, limiterGain: 1 });
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
-    expect(differences(buf, expected, MORE_TRACKS)).toEqual([]);
+    expect(differences(buf, expected, (x, y) => MORE_TRACKS(x, y) || NEW_OUTPUT(x, y))).toEqual([]);
+
+    // NOW PLAYING matches the mockup, 4 rows lower.
+    expect(sidebarBelowOutput(buf, expected)).toEqual([]);
+
+    // The new OUTPUT rows: the title as before, an idle limiter, the scope in
+    // accent2, and the meters lit to 0.9 (left) and 0.5 (right).
+    expect(sidebarText(buf, 14)).toBe(' OUTPUT       LIMIT  —');
+    expect(buf.get(71, 14)).toMatchObject({ fg: NIGHT.label, bold: true });
+    expect(buf.get(84, 14).fg).toBe(NIGHT.dim);
+    expect([15, 16, 17, 18].map((y) => sidebarText(buf, y, 71))).toEqual(brailleScope(PLAYING_WAVE, 21));
+    for (let y = 15; y <= 18; y++) for (let x = 71; x < 92; x++) if (buf.get(x, y).ch !== ' ') expect(buf.get(x, y).fg).toBe(NIGHT.accent2);
+    expect(sidebarText(buf, 19)).toBe(` L ${'■'.repeat(18)} `);
+    expect(sidebarText(buf, 20)).toBe(` R ${'■'.repeat(18)} `);
+    const lit = (y: number) => Array.from({ length: 18 }, (_, i) => buf.get(73 + i, y).fg !== NIGHT.meterOff).filter(Boolean).length;
+    expect([lit(19), lit(20)]).toEqual([18, 15]);
+    expect(buf.get(90, 19).fg).toBe(NIGHT.red);
   });
 });
 

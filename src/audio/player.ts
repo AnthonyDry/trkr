@@ -173,12 +173,7 @@ export class Player {
   private listen(options: PlayerOptions): void {
     this.worker.on('message', (message: FromEngine) => {
       if (message.type === 'status') {
-        const status: EngineStatus = {
-          playing: message.playing,
-          position: message.position,
-          levels: message.levels,
-          underruns: message.underruns,
-        };
+        const status = statusFrom(message);
         this.lastStatus = status;
         options.onStatus?.(status);
       } else if (message.type === 'error') {
@@ -187,6 +182,20 @@ export class Player {
     });
     this.worker.on('error', (err) => options.onError?.(err.message));
   }
+}
+
+/** The status in a worker's message, without the message's type. Every field must be copied here. */
+export function statusFrom(message: { type: 'status' } & EngineStatus): EngineStatus {
+  return {
+    playing: message.playing,
+    position: message.position,
+    levels: message.levels,
+    underruns: message.underruns,
+    wave: message.wave,
+    peakLeft: message.peakLeft,
+    peakRight: message.peakRight,
+    limiterGain: message.limiterGain,
+  };
 }
 
 function backendsToTry(backend: Backend): Exclude<Backend, 'auto'>[] {

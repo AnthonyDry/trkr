@@ -11,7 +11,7 @@ import { Engine, MASTER_GAIN, panGains } from '../engine/engine';
 import { Limiter } from '../engine/limiter';
 import { createVoice, type Voice } from '../engine/voices';
 import type { SongPosition } from '../engine/sequencer';
-import type { EngineStatus, ToEngine } from './protocol';
+import { SCOPE_FRAMES, SCOPE_POINTS, type EngineStatus, type ToEngine } from './protocol';
 import type { Sink } from './sinks';
 
 export const BLOCK_FRAMES = 128;
@@ -36,6 +36,15 @@ export class EngineHost {
   private readonly previewKit = new KitPlayer();
   /** The master limiter, on everything the speakers get: the song and the previews. */
   private readonly limiter: Limiter;
+  // What the output display shows, taken from each block after the limiter.
+  // The scope ring holds the last SCOPE_FRAMES frames as mono, rendered
+  // rather than heard: the scope is a picture, so being a buffer's length
+  // ahead of the speakers doesn't matter.
+  private readonly scopeRing = new Float32Array(SCOPE_FRAMES);
+  private scopeAt = 0;
+  private peakLeft = 0;
+  private peakRight = 0;
+  private limiterGain = 1;
 
   constructor(
     private readonly sink: Sink,
@@ -94,6 +103,7 @@ export class EngineHost {
       }
       this.mixPreview();
       this.limiter.process(this.block, BLOCK_FRAMES);
+      this.watchOutput();
       this.history.push({ frame: this.written, position: engine?.position ?? null, playing: engine !== null });
       this.sink.write(this.block, BLOCK_FRAMES);
       this.written += BLOCK_FRAMES;
@@ -112,12 +122,55 @@ export class EngineHost {
 
     const levels = this.levels;
     this.levels = [];
+    const output = { wave: this.scopePicture(), peakLeft: this.peakLeft, peakRight: this.peakRight, limiterGain: this.limiterGain };
+    this.peakLeft = 0;
+    this.peakRight = 0;
+    this.limiterGain = 1;
     return {
       playing: current?.playing ?? false,
       position: current?.position ?? null,
       levels: this.song ? this.song.tracks.map((_, t) => levels[t] ?? 0) : [],
       underruns: this.sink.underruns(),
+      ...output,
     };
+  }
+
+  /** Notes the limited block's peaks and the limiter's gain, and keeps it for the scope. */
+  private watchOutput(): void {
+    let left = this.peakLeft;
+    let right = this.peakRight;
+    let at = this.scopeAt;
+    for (let f = 0; f < BLOCK_FRAMES; f++) {
+      const l = this.block[f * 2]!;
+      const r = this.block[f * 2 + 1]!;
+      left = Math.max(left, Math.abs(l));
+      right = Math.max(right, Math.abs(r));
+      this.scopeRing[at] = (l + r) / 2;
+      at = (at + 1) % SCOPE_FRAMES;
+    }
+    this.scopeAt = at;
+    this.peakLeft = left;
+    this.peakRight = right;
+    // The gain at the end of the block; it recovers less than 2% in a block.
+    this.limiterGain = Math.min(this.limiterGain, this.limiter.gain);
+  }
+
+  /**
+   * The scope ring, oldest first, cut down to SCOPE_POINTS points. Each point
+   * is the sample furthest from zero in its stretch, so short peaks survive.
+   */
+  private scopePicture(): number[] {
+    const per = SCOPE_FRAMES / SCOPE_POINTS;
+    const out = new Array<number>(SCOPE_POINTS);
+    for (let p = 0; p < SCOPE_POINTS; p++) {
+      let v = 0;
+      for (let k = 0; k < per; k++) {
+        const s = this.scopeRing[(this.scopeAt + p * per + k) % SCOPE_FRAMES]!;
+        if (Math.abs(s) > Math.abs(v)) v = s;
+      }
+      out[p] = v;
+    }
+    return out;
   }
 
   private start(from: SongPosition): void {

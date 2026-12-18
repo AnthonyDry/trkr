@@ -8,11 +8,20 @@ to render and `core/` for the song; it never imports from `tui/`.
 - `protocol.ts`: the message types. `ToEngine` (UI -> worker: `load`,
   `edit`, `play`, `stop`, `preview`, `kit`, `seek`, `close`), `FromEngine`
   (`ready`, `status`, `error`), `EngineStatus`, `SinkConfig`, `WorkerData`,
-  `STATUS_INTERVAL_MS` (33) and `RING_PROCESSOR`.
+  `STATUS_INTERVAL_MS` (33), `SCOPE_FRAMES` (512), `SCOPE_POINTS` (128)
+  and `RING_PROCESSOR`. Besides `playing`, `position`, `levels` and
+  `underruns`, `EngineStatus` carries the OUTPUT display's data, all taken
+  from the final output after the master limiter: `wave` (the last
+  `SCOPE_FRAMES` frames as mono (L+R)/2, cut down to `SCOPE_POINTS`
+  points), `peakLeft` and `peakRight` (peaks since the last status) and
+  `limiterGain` (the limiter's lowest gain since the last status, 1 when
+  it did nothing).
 - `player.ts`: `Player`, the UI thread's handle. `Player.open()` tries
   backends (`auto` = webaudio, sox, aplay), starts the worker, and turns
   method calls into messages. `sendKits()` renders kits on the UI thread
-  before the edits that need them. Throws `AudioOutputError`.
+  before the edits that need them. `statusFrom()` copies a status
+  message's fields one by one; a new `EngineStatus` field must be added
+  there too. Throws `AudioOutputError`.
 - `worker.ts`: the worker thread's entry (bundled as `dist/audio-worker.js`).
   Loops on `Atomics.wait` on a shared wake counter instead of timers, reads
   commands with `receiveMessageOnPort`, and calls `EngineHost`.
@@ -22,7 +31,11 @@ to render and `core/` for the song; it never imports from `tui/`.
   just rendered), levels and underruns. Also plays preview notes
   (`PREVIEW_SECONDS`) over the song. It runs its engine with
   `limit: false` and puts the master `Limiter` last, after the previews,
-  so everything the speakers get is limited.
+  so everything the speakers get is limited. After limiting, each block
+  goes into a ring for the scope picture and updates the L/R peaks and the
+  lowest limiter gain, which `status()` sends and resets. The picture is
+  of rendered audio, a buffer's length ahead of what is heard; that is
+  fine for a picture, unlike the position.
 - `sinks.ts`: `Sink` and its implementations: `RingSink` (webaudio ring),
   `ClockSink` (no sound, paced by the clock: `--backend none`),
   `PipeSink` (writes 16-bit PCM to a child process).
@@ -49,6 +62,9 @@ to render and `core/` for the song; it never imports from `tui/`.
   `Player.edit()`; App does this in `execute()` and undo/redo.
 - Keep logic in `EngineHost`, not in `worker.ts`, so it stays testable
   with a fake sink (`test/host.test.ts`).
+- Adding a status field: set it in `EngineHost.status()`, copy it in
+  `statusFrom()` in `player.ts`, and add it to `engineStatus()` in
+  `test/app-harness.ts`.
 - Changing a message: update `protocol.ts`, `EngineHost.handle()`, the
   `Player` method, and `PlaybackControl` in `src/tui/app.ts` plus
   `FakePlayer` in `test/app-harness.ts` if the App uses it.

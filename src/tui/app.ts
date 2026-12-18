@@ -22,6 +22,7 @@ import { FileScreen, type FileHost } from './screens/file';
 import { createStarterSong } from '../core/demo';
 import { InstrumentsScreen, type InstrumentsAction } from './screens/instruments';
 import { KitsScreen, type KitsAction } from './screens/kits';
+import { PeakHold, type OutputView } from './output-view';
 import { hex2, MIN_PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
 import { SongScreen, type SongAction } from './screens/song';
 import { applyTheme, theme as T } from './theme';
@@ -35,7 +36,6 @@ const FILE_SCREEN = SCREENS.indexOf('File');
 const SCREEN_RING = [FILE_SCREEN, ...SCREENS.flatMap((_, i) => (i === FILE_SCREEN ? [] : [i]))];
 export const MIN_WIDTH = MIN_PANEL_WIDTH + 1;
 export const MIN_HEIGHT = 14;
-const SCOPE_HISTORY = 64;
 const MESSAGE_MS = 3000;
 /** A4, for the test tone. */
 const TEST_TONE_NOTE = 69;
@@ -94,7 +94,8 @@ export class App implements ConfigHost, FileHost {
   /** Whether the terminal speaks the kitty keyboard protocol; runApp sets it. */
   kitty = false;
   status: EngineStatus | null = null;
-  scope: number[] = [];
+  /** Peak-hold markers for the OUTPUT meters. */
+  readonly peakHold = new PeakHold();
   path: string | null;
   readonly song: Song;
   readonly config: Config;
@@ -247,8 +248,7 @@ export class App implements ConfigHost, FileHost {
   onStatus(status: EngineStatus): void {
     this.status = status;
     if (!this.playing) return;
-    this.scope.push(Math.max(0, ...status.levels));
-    if (this.scope.length > SCOPE_HISTORY) this.scope.shift();
+    this.peakHold.update([status.peakLeft, status.peakRight], this.now());
     if (this.follow && status.playing && status.position) {
       this.pattern.order = status.position.order;
       this.pattern.row = Math.min(status.position.row, this.pattern.pattern.length - 1);
@@ -385,7 +385,7 @@ export class App implements ConfigHost, FileHost {
       this.showMessage(`No audio: ${this.audioError ?? 'no output'}`, true);
       return;
     }
-    this.scope = [];
+    this.peakHold.reset();
     this.transport = patternLoop ? 'pattern' : 'song';
     this.player.play(from, true, patternLoop);
   }
@@ -645,7 +645,8 @@ export class App implements ConfigHost, FileHost {
       return;
     }
     this.pattern.clampCursor();
-    const view: PatternView = { playing: this.playing, follow: this.follow, status: this.status, scope: this.scope };
+    const output: OutputView = { playing: this.playing, status: this.status, hold: this.peakHold.levels(this.now()) };
+    const view: PatternView = { playing: this.playing, follow: this.follow, status: this.status, output };
     this.drawTabBar(new Painter(buf, 0, T.text, T.bg));
 
     let hints: [string, string][];
@@ -668,7 +669,7 @@ export class App implements ConfigHost, FileHost {
         chip = this.kits.statusChip();
         break;
       case 'Song':
-        this.songScreen.draw(buf, 2, buf.height - 2);
+        this.songScreen.draw(buf, 2, buf.height - 2, output);
         hints = this.songScreen.hints();
         chip = this.songScreen.statusChip();
         break;

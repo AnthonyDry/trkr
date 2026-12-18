@@ -6,8 +6,11 @@ import type { SongPosition } from '../src/engine/sequencer';
 import { renderSong } from '../src/engine/engine';
 import { App, newFrame, type PlaybackControl } from '../src/tui/app';
 import { InputParser, isKey, key, type Key } from '../src/tui/input';
-import { gridLayout, meterSegments, scopeText } from '../src/tui/screens/pattern';
+import { gridLayout, meterSegments, panelWidth } from '../src/tui/screens/pattern';
+import { brailleScope } from '../src/tui/output-view';
 import { NIGHT } from '../src/tui/theme';
+import type { CellBuffer } from '../src/tui/screen';
+import { engineStatus, harness } from './app-harness';
 import { channel, peak } from './helpers';
 
 class FakePlayer implements PlaybackControl {
@@ -372,7 +375,7 @@ describe('the app', () => {
   it('follows the playhead, draws it, and stops following with Ctrl+F', () => {
     const { app } = setup();
     type(app, ' ');
-    app.onStatus({ playing: true, position: { order: 0, row: 0x21 }, levels: [1, 0.1, 0, 0], underruns: 0 });
+    app.onStatus(engineStatus({ playing: true, position: { order: 0, row: 0x21 }, levels: [1, 0.1, 0, 0] }));
     expect(app.pattern.row).toBe(0x21);
     const buf = screenText(app);
     const y = buf.lines().findIndex((l) => l.startsWith('▶ 21'));
@@ -382,14 +385,12 @@ describe('the app', () => {
     expect(buf.lines()[33]).toContain('● FOLLOW');
 
     type(app, '\x06');
-    app.onStatus({ playing: true, position: { order: 0, row: 0x22 }, levels: [0, 0, 0, 0], underruns: 0 });
+    app.onStatus(engineStatus({ playing: true, position: { order: 0, row: 0x22 }, levels: [0, 0, 0, 0] }));
     expect(app.pattern.row).toBe(0x21);
   });
 
   it('lights meter segments by level', () => {
     expect([0, 0.001, 0.02, 0.1, 0.3, 0.6, 1].map(meterSegments)).toEqual([0, 0, 1, 3, 5, 6, 6]);
-    expect(scopeText([1, 0.5, 0])).toHaveLength(21);
-    expect(scopeText([1, 0.5, 0]).endsWith('█▄ ')).toBe(true);
   });
 
   it('switches screens with Ctrl+N, Ctrl+P and F1–F6, File coming before Pattern', () => {
@@ -546,5 +547,93 @@ describe('done when: a 4-track pattern written and played with the keyboard alon
       const audio = renderSong(solo, 22050);
       expect(peak(channel(audio, 0)), `track ${t + 1}`).toBeGreaterThan(0.05);
     }
+  });
+});
+
+describe('the OUTPUT section of the sidebar', () => {
+  const SINE = Array.from({ length: 128 }, (_, i) => 0.9 * Math.sin((i / 128) * 6 * Math.PI));
+  const db = (v: number) => 10 ** (v / 20);
+  const text = (buf: CellBuffer, x: number, y: number, n: number) => Array.from({ length: n }, (_, i) => buf.get(x + i, y).ch).join('');
+  /** Where OUTPUT is drawn: its title row and the sidebar's first column. */
+  function output(buf: CellBuffer): { x: number; y: number } {
+    const x = gridLayout(buf.width).sidebar ? panelWidth(gridLayout(buf.width).tracks) + 1 : -1;
+    const y = buf.lines().findIndex((l) => l.slice(x).startsWith(' OUTPUT'));
+    return { x, y };
+  }
+  const draw = (app: App, width = 92, height = 34) => {
+    const buf = newFrame(width, height);
+    app.draw(buf);
+    return buf;
+  };
+  const meter = (buf: CellBuffer, x: number, y: number) =>
+    Array.from({ length: 18 }, (_, i) => buf.get(x + 3 + i, y).fg)
+      .map((fg) => (fg === NIGHT.green ? 'g' : fg === NIGHT.amber ? 'a' : fg === NIGHT.red ? 'r' : fg === NIGHT.meterOff ? '·' : '?'))
+      .join('');
+
+  it('shows a dim centre line, unlit meters and an idle limiter while stopped', () => {
+    const { app } = harness();
+    const buf = draw(app);
+    const { x, y } = output(buf);
+    expect(x).toBe(70);
+    expect(y).toBeGreaterThan(4);
+    expect(text(buf, x, y, 22)).toBe(' OUTPUT       LIMIT  —');
+    expect(buf.get(x + 14, y).fg).toBe(NIGHT.dim);
+    expect([1, 2, 3, 4].map((i) => text(buf, x + 1, y + i, 21))).toEqual([' '.repeat(21), ' '.repeat(21), '⠉'.repeat(21), ' '.repeat(21)]);
+    expect(buf.get(x + 1, y + 3).fg).toBe(NIGHT.dim);
+    expect(text(buf, x, y + 5, 3)).toBe(' L ');
+    expect(text(buf, x, y + 6, 3)).toBe(' R ');
+    expect(meter(buf, x, y + 5)).toBe('·'.repeat(18));
+    expect(meter(buf, x, y + 6)).toBe('·'.repeat(18));
+    // The cursor section follows after one blank line.
+    expect(text(buf, x, y + 8, 7)).toBe(' CURSOR');
+  });
+
+  it('draws the output while playing: scope, meters, a falling peak hold and the limiter', () => {
+    const { app, advance } = harness();
+    type(app, ' ');
+    advance(100);
+    app.onStatus(engineStatus({ playing: true, position: { order: 0, row: 0 }, wave: SINE, peakLeft: 1, peakRight: db(-30), limiterGain: db(-2.4) }));
+    let buf = draw(app);
+    const { x, y } = output(buf);
+    expect(text(buf, x, y, 22)).toBe(' OUTPUT  LIMIT −2.4 dB');
+    expect(buf.get(x + 9, y)).toMatchObject({ fg: NIGHT.amber, bold: true });
+    const scope = [1, 2, 3, 4].map((i) => text(buf, x + 1, y + i, 21));
+    expect(scope).toEqual(brailleScope(SINE, 21));
+    expect(scope[0]!.trim()).not.toBe('');
+    expect(scope[3]!.trim()).not.toBe('');
+    expect(buf.get(x + 1, y + 2).fg).toBe(NIGHT.accent2);
+    expect(meter(buf, x, y + 5)).toBe('gggggggggaaaaaarrr');
+    expect(meter(buf, x, y + 6)).toBe('ggg···············');
+
+    // Quieter now: the left meter drops and its peak stays at the top for a second.
+    advance(500);
+    app.onStatus(engineStatus({ playing: true, position: { order: 0, row: 1 }, wave: SINE, peakLeft: db(-30), peakRight: db(-30) }));
+    buf = draw(app);
+    expect(meter(buf, x, y + 5)).toBe('ggg··············r');
+    expect(text(buf, x, y, 22)).toBe(' OUTPUT       LIMIT  —');
+    // Then it falls, 24 dB a second once the second is up: to -12 dB half a second later.
+    advance(1000);
+    app.onStatus(engineStatus({ playing: true, position: { order: 0, row: 2 }, wave: SINE, peakLeft: db(-30), peakRight: db(-30) }));
+    buf = draw(app);
+    expect(meter(buf, x, y + 5)).toBe('ggg········a······');
+
+    // Stopping goes back to the flat line and dark meters.
+    type(app, ' ');
+    buf = draw(app);
+    expect(text(buf, x + 1, y + 3, 21)).toBe('⠉'.repeat(21));
+    expect(meter(buf, x, y + 5)).toBe('·'.repeat(18));
+  });
+
+  it('fits the sidebar beside 6 tracks at 124 columns, ending at the right edge', () => {
+    const { app } = harness();
+    type(app, ' ');
+    app.onStatus(engineStatus({ playing: true, position: { order: 0, row: 0 }, wave: SINE, peakLeft: 1, peakRight: 1, limiterGain: db(-12.4) }));
+    const buf = draw(app, 124, 34);
+    const { x, y } = output(buf);
+    expect(x).toBe(102);
+    expect(text(buf, x, y, 22)).toBe(' OUTPUT LIMIT −12.4 dB');
+    expect(buf.get(x + 8, y).fg).toBe(NIGHT.red);
+    expect([1, 2, 3, 4].map((i) => text(buf, x + 1, y + i, 21))).toEqual(brailleScope(SINE, 21));
+    expect(meter(buf, x, y + 6)).toBe('gggggggggaaaaaarrr');
   });
 });

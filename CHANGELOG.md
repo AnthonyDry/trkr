@@ -43,5 +43,9 @@ The first release.
 - A File screen behind the ◆ File badge (F6) with New song, Open, Save,
   Save as, Export WAV, Save and exit, and Quit, for terminals that keep
   some Ctrl keys for themselves.
+- An OUTPUT display on the Pattern screen's sidebar and the Song screen:
+  an oscilloscope of the final mixed output, left and right meters from
+  -36 dB to full scale with a peak hold, and how many dB the master
+  limiter is taking off while it works.
 - Help on every screen with `?`.
 - `trkr play`, `trkr render` and `trkr devices` on the command line.

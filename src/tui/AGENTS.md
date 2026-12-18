@@ -6,7 +6,8 @@ the whole UI can be tested with `test/app-harness.ts`.
 
 ## Files
 
-- `app.ts`: `App`. Owns the song, `History` and the screens. Global keys
+- `app.ts`: `App`. Owns the song, `History`, the screens and the OUTPUT
+  meters' `peakHold`, updated in `onStatus()`. Global keys
   in `handleKey()`, action handlers (`perform`, `performInstruments`,
   `performSong`), `execute()` (history + `player.edit()`), status-bar
   prompts (`ask()`), save/open/export, autosave in `tick()`, tab bar and
@@ -19,7 +20,20 @@ the whole UI can be tested with `test/app-harness.ts`.
   sliders, envelope values and graph.
 - `screens/kits.ts`: `KitsScreen`: kit list, drum table, pads.
 - `screens/song.ts`: `SongScreen`: order list, `+ add a new pattern`
-  line, SONG and PATTERN boxes, arrangement view.
+  line, SONG and PATTERN boxes, arrangement view, OUTPUT box, pattern
+  list. The right column drops what doesn't fit: the settings boxes
+  first (unless they have the keys), then OUTPUT, then the arrangement
+  shrinks; the pattern list gets what is left.
+- `output-view.ts`: the OUTPUT display both screens draw (the Pattern
+  sidebar with `outputSidebarLines()`, the Song box with
+  `outputBoxRows()`): a 4-row braille oscilloscope of the final output
+  (`brailleScope()`), L and R meters on the -36 to 0 dB scale of the
+  track meters (`meterCells()`, `meterColour()`, `meterBar()`), the
+  limiter readout (`limiterSegment()`), and `PeakHold`, the meters'
+  peak-hold markers (held 1 s, then falling 24 dB/s). Its data comes
+  from `EngineStatus` (`wave`, `peakLeft`, `peakRight`, `limiterGain`,
+  see `src/audio/AGENTS.md`); App passes it as an `OutputView` (in
+  `PatternView.output` for Pattern, as an argument to `SongScreen.draw()`).
 - `screens/config.ts`: `ConfigScreen`: Audio, Display, Keyboard, Files &
   Export boxes, saved as they change. Talks to App through `ConfigHost`.
 - `screens/file.ts`: `FileScreen`: new/open/save/save as/export/quit menu

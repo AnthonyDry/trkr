@@ -78,9 +78,10 @@ Playback:
   (`src/audio/protocol.ts`). It bumps a shared "wake" counter after each.
 - The worker drives `EngineHost` (`src/audio/host.ts`), which renders
   128-frame blocks with `Engine` into a sink, and posts a `status`
-  (position heard, per-track levels, underruns) about every 33 ms.
-- `App.onStatus()` stores it, feeds the scope and moves the cursor when
-  follow is on.
+  (position heard, per-track levels, underruns, and a picture of the
+  final output for the OUTPUT display) about every 33 ms.
+- `App.onStatus()` stores it, updates the meters' peak hold and moves the
+  cursor when follow is on.
 - Kits are rendered on the UI thread and sent to the worker as a `kit`
   message before the edit that uses them (`Player.sendKits()`), so the
   worker never pauses to render.
