@@ -29,7 +29,9 @@ to render and `core/` for the song; it never imports from `tui/`.
   so it is testable. `handle(message)`, `pump()` fills the sink in
   `BLOCK_FRAMES` (128) blocks, `status()` reports the position heard (not
   just rendered), levels and underruns. Also plays preview notes
-  (`PREVIEW_SECONDS`) over the song. It runs its engine with
+  (`PREVIEW_SECONDS`) over the song, through their own `Sends` so an
+  instrument's chorus, delay and reverb tails ring on when auditioned
+  (stop clears them). It runs its engine with
   `limit: false` and puts the master `Limiter` last, after the previews,
   so everything the speakers get is limited. After limiting, each block
   goes into a ring for the scope picture and updates the L/R peaks and the

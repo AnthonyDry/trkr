@@ -15,7 +15,8 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   `engineStatus(fields)` builds a worker status for `app.onStatus()`.
   `KEYS` holds common escape sequences.
 - `helpers.ts`: `SQUARE`, `songWithSquare()`, `peak()`, `rms()`,
-  `channel()`, and a WAV parser for checking output.
+  `channel()`, `firstDifference()` (fast equality for long renders), and
+  a WAV parser for checking output.
 - `fixtures/mockups/*.json`: every cell (char, fg, bg, bold) of the design
   mockups for pattern-edit, pattern-play, instruments, kits, song, config.
 - `songs/demo.json`: `createDemoSong()` saved as a version 1 file.
@@ -42,10 +43,12 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   and splash drawing), `themes`, `help`, `output-view` (braille scope,
   meters, limiter readout, peak hold).
 - Instrument effects end to end (engine, validation, screen rows):
-  `instrument-fx`.
+  `instrument-fx` (per-note: drive, filter, crush, decimate) and `sends`
+  (chorus, delay, reverb: echo timing, tails, previews, screen rows).
 - UI through the harness: `pattern`, `instruments-screen`, `kits-screen`,
   `song-screen`, `config-screen`, `file-screen`, `files` (save, open,
-  autosave), `navigation` (Tab, ↑↓ and screen switching).
+  autosave), `navigation` (Tab, ↑↓ and screen switching), `track-mix`
+  (the Pattern screen's vol and pan lines).
 - Whole flows: `first-song` (follows `docs/first-song.md`),
   `song-done-when` (write, save, reopen and export a full song; export
   matches live playback), `cli` (including `examples`, `example`,

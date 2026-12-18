@@ -63,6 +63,29 @@ examples/         example songs, built by test/examples.ts
                   (examples/ and docs/ ship in the npm package)
 ```
 
+## Where to start
+
+Read this file, then the AGENTS.md of the folder you will change. For a
+quick feel of the app, run it on an example: `npm run build`, then
+`XDG_CONFIG_HOME=$(mktemp -d) node dist/cli.js example chip-quest`
+(`trkr docs chip-quest` explains that song).
+
+| To change... | Start in | Guide section |
+| --- | --- | --- |
+| a key or what a screen shows | `src/tui/screens/<screen>.ts`, its `hints()`, `src/tui/help.ts` | src/tui: "Adding a key to a screen" |
+| a new screen | `src/tui/app.ts` (`SCREENS`, `SCREEN_RING`) | src/tui: "Adding a screen" |
+| an instrument setting or effect | `src/core/song.ts` (`SynthSettings`), `src/engine/voices/`, `src/tui/screens/instrument-params.ts` | src/core: "Adding an instrument setting" |
+| an effect with a tail (delay-like) | `src/engine/sends.ts` | src/engine: `sends.ts` |
+| a pattern command (0xy, Axy...) | `src/engine/effects.ts` | src/engine: "Adding a pattern effect" |
+| the song file format | `src/core/song.ts`, `src/core/serialize.ts` | src/core: "Adding a song-format field" |
+| what the audio worker reports | `src/audio/protocol.ts`, `src/audio/host.ts` | src/audio |
+| a CLI command | `src/main.ts` (`USAGE`, `main()`) | "Commands" below |
+| the example songs or their guides | `test/examples.ts`, `docs/examples/` | test: "Demo and golden files" |
+
+Every song change goes through a `Command` (see "Layers and data flow").
+Most bugs a new contributor hits come from skipping that, or from
+caching a theme colour (see "Gotchas").
+
 ## Startup
 
 `trkr [song.json]` shows a splash (`src/tui/splash.ts`) on the alternate
@@ -117,6 +140,7 @@ what you hear.
   slider) so they undo in one step. Screens send `{ type: 'seal' }` when the
   focus moves, which calls `History.seal()` and ends the run.
 - Mute and solo (`setTrack`) are `undoable: false` and don't mark the song dirty.
+  Track volume and pan (`setTrackMix`) are part of the mix: undoable, and saved.
 - Song format changes: add optional fields when you can (see
   `SynthSettings` in `src/core/song.ts`), so old files stay valid with no
   version bump. A breaking change bumps `SONG_FORMAT_VERSION` and adds an
@@ -138,6 +162,8 @@ what you hear.
 - Ctrl+N / Ctrl+P cycle screens as drawn: File, Pattern, Instr, Kits,
   Song, Config (`SCREEN_RING` in `src/tui/app.ts`).
 - Tab / Shift+Tab move between areas of a screen; on Pattern, between tracks.
+  On Pattern, ↑ from row 00 goes up to the track `pan` and `vol` lines
+  (song-wide track mix) instead of wrapping; ↓ comes back.
 - ↑↓ move inside an area, ←→ change the value, Enter acts (edit, type,
   apply, play). What Shift+←→ does depends on the screen: fine steps on
   Instr, a bigger step in the Song boxes, the next column on Kits.
@@ -215,3 +241,14 @@ what you hear.
   kit's sound by adding a new version, never by editing an old one, or
   existing songs change.
 - Don't leave scratch or debug test files in `test/`.
+- Agents working in a git worktree put it under `.claude/worktrees/`,
+  which ESLint then lints (bundled code included) and fails on. Merge the
+  work back, then `git worktree remove` it and delete its branch, before
+  running `npm run check` in the main checkout.
+- In harness and fake-terminal tests, Esc followed at once by another key
+  reads as Alt+that key, as in a real terminal. After Esc, wait for the
+  screen to change (or `ESCAPE_MS`) before typing the next key.
+- Comparing long renders with `toEqual` is slow enough to time out under
+  a full run. Use `firstDifference()` from `test/helpers.ts`.
+- Track volume and pan are song-wide (`TrackSettings`), not per pattern:
+  per-note and per-pattern level changes are the volume column and Axy.

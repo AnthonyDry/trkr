@@ -8,7 +8,9 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
 ## Files
 
 - `song.ts`: types (`Song`, `Pattern`, `Cell`, `Instrument` kinds,
-  `SynthSettings`, `KitRef`, `DrumTweak`, `Sample`), constants
+  `SynthSettings` with the per-note effects and the tail effects chorus,
+  delay, `delayRows`, feedback and reverb, `KitRef`, `DrumTweak`,
+  `Sample`), constants
   (`SONG_FORMAT_VERSION = 2`, `TRACK_COUNT = 6`, `V1_TRACK_COUNT = 4`,
   `INSTRUMENT_SLOTS = 256`, `MAX_VOLUME = 0x40`, `NOTE_OFF = -1`, BPM and
   pan ranges), and `createEmptyCell/Pattern/Song()`.
@@ -20,7 +22,9 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
 - `commands.ts`: `Command { edits, inverse, undoable, mergeKey? }`, the
   command builders (`setCell`, `setCells`, `setInstrument`, `loadSample`,
   `setSongInfo`, `setOrder`, `setOrderPattern`, `addPattern`,
-  `setPatternInfo`, `setTrack`) and `History` (undo, redo, merge, `seal()`).
+  `setPatternInfo`, `setTrack` for mute and solo (not undoable),
+  `setTrackMix` for volume and pan (undoable, merged per setting)) and
+  `History` (undo, redo, merge, `seal()`).
 - `instruments.ts`: instrument kinds, `createInstrument()` (keeps the
   envelope and synth settings when switching kind), `createKitInstrument()`,
   `WAVE_PRESETS`, `firstFreeSlot()`, `patternsUsing()`, and
