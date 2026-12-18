@@ -18,7 +18,7 @@ import {
   ROLE_CATEGORY,
   type KitDefinition,
 } from '../../engine/kits/registry';
-import { drawBox, type BoxRow } from '../box';
+import { boxColours, drawBox, type BoxRow } from '../box';
 import type { Key } from '../input';
 import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import { Painter, type Segment } from '../painter';
@@ -245,8 +245,10 @@ export class KitsScreen {
     }
     info.right([[' BUILT-IN ', T.label, T.chip, true]]);
 
-    drawBox(buf, 0, top + 2, LIST_WIDTH, 'BUILT-IN KITS', this.area === 'kits' ? T.accent : T.label, this.listRows());
-    drawBox(buf, LIST_WIDTH + 1, top + 2, Math.max(40, buf.width - LIST_WIDTH - 1), `KIT · ${kit.name}`, T.bright, this.drumRows());
+    const kitsBox = boxColours(this.area === 'kits');
+    const drumsBox = boxColours(this.area === 'drums');
+    drawBox(buf, 0, top + 2, LIST_WIDTH, 'BUILT-IN KITS', kitsBox.title, this.listRows(), kitsBox.border);
+    drawBox(buf, LIST_WIDTH + 1, top + 2, Math.max(40, buf.width - LIST_WIDTH - 1), `KIT · ${kit.name}`, drumsBox.title, this.drumRows(), drumsBox.border);
   }
 
   private listRows(): BoxRow[] {

@@ -6,7 +6,7 @@ import { loadSample, setInstrument, type Command } from '../../core/commands';
 import { createInstrument, createKitInstrument, firstFreeSlot, patternsUsing, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
 import { builtInKits, DRUM_COUNT, FIRST_DRUM_NOTE, PAD_LABELS, type KitDefinition } from '../../engine/kits/registry';
 import type { Instrument, Sample, Song } from '../../core/song';
-import { drawBox, type BoxRow } from '../box';
+import { boxColours, drawBox, type BoxRow } from '../box';
 import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
@@ -350,10 +350,12 @@ export class InstrumentsScreen {
     const editWidth = Math.max(40, buf.width - LIST_WIDTH - 1);
     const title = inst ? `EDIT · ${hex2(this.slot)} ${inst.name}` : `EDIT · ${hex2(this.slot)}`;
     const list = this.listRows();
-    drawBox(buf, 0, top + 2, LIST_WIDTH, 'INSTRUMENTS', this.area === 'list' ? T.accent : T.label, list);
+    const listBox = boxColours(this.area === 'list');
+    const editBox = boxColours(this.area === 'edit');
+    drawBox(buf, 0, top + 2, LIST_WIDTH, 'INSTRUMENTS', listBox.title, list, listBox.border);
     const edit = this.editRows(editWidth - 4, colour);
     while (edit.length < list.length) edit.push({ segs: [] });
-    drawBox(buf, LIST_WIDTH + 1, top + 2, editWidth, title, T.bright, edit);
+    drawBox(buf, LIST_WIDTH + 1, top + 2, editWidth, title, editBox.title, edit, editBox.border);
   }
 
   private listRows(): BoxRow[] {

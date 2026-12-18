@@ -177,3 +177,45 @@ describe('Song: I adds an entry', () => {
     expect(app.song.order).toEqual([0, 0]);
   });
 });
+
+describe('the area with the keys is outlined', () => {
+  const borderAt = (app: ReturnType<typeof harness>['app'], x: number, y: number) => {
+    const f = newFrame(92, 34);
+    app.draw(f);
+    return f.get(x, y).fg;
+  };
+
+  it('Instruments: the list or the edit box gets the blue border', () => {
+    const { app } = on(1);
+    expect([borderAt(app, 0, 4), borderAt(app, 31, 4)]).toEqual([theme.accent, theme.border]);
+    type(app, TAB);
+    expect([borderAt(app, 0, 4), borderAt(app, 31, 4)]).toEqual([theme.border, theme.accent]);
+  });
+
+  it('Kits: the kit list or the drums get the blue border', () => {
+    const { app } = on(2);
+    expect([borderAt(app, 0, 4), borderAt(app, 31, 4)]).toEqual([theme.accent, theme.border]);
+    type(app, TAB);
+    expect([borderAt(app, 0, 4), borderAt(app, 31, 4)]).toEqual([theme.border, theme.accent]);
+  });
+
+  it('Config: the box holding the focused setting gets the blue border', () => {
+    const { app } = on(4);
+    expect([borderAt(app, 0, 4), borderAt(app, 46, 4)]).toEqual([theme.accent, theme.border]); // AUDIO
+    type(app, TAB);
+    expect([borderAt(app, 0, 4), borderAt(app, 46, 4)]).toEqual([theme.border, theme.accent]); // DISPLAY
+  });
+
+  it('Pattern: the cursor’s track number is blue', () => {
+    const { app } = on(0);
+    const numbers = () => {
+      const f = newFrame(92, 34);
+      app.draw(f);
+      const header = f.lines()[5]!;
+      return [1, 2, 3, 4].map((n) => f.get(header.indexOf(` ${n} `) + 1, 5).fg);
+    };
+    expect(numbers()).toEqual([theme.accent, theme.bright, theme.bright, theme.bright]);
+    type(app, TAB + TAB);
+    expect(numbers()).toEqual([theme.bright, theme.bright, theme.accent, theme.bright]);
+  });
+});

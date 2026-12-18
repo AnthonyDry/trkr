@@ -356,7 +356,9 @@ export class PatternScreen {
     const header = line().put(' row', T.label);
     for (let t = 0; t < TRACK_COUNT; t++) {
       const settings = song.tracks[t]!;
-      header.put('│', T.border).put(' ').put(String(t + 1), silent[t] ? T.muted : T.bright, T.bg, true).put(' ');
+      // The cursor's track number is in the accent colour, like an active box.
+      const number = silent[t] ? T.muted : editing && t === this.track ? T.accent : T.bright;
+      header.put('│', T.border).put(' ').put(String(t + 1), number, T.bg, true).put(' ');
       const lit = meterSegments(levels[t] ?? 0);
       for (let k = 0; k < 6; k++) header.put('■', k < lit ? (k < 3 ? T.green : k < 5 ? T.amber : T.red) : T.meterOff);
       header.put(' ');

@@ -4,7 +4,7 @@
 
 import { AUTOSAVE_MINUTES, BACKENDS, COLOUR_MODES, EXPORT_RATES, LAYOUTS, THEMES, type Config } from '../../config';
 import { LAYOUT_NAMES, pianoKeyLabel, setKeyLayout } from '../keymap';
-import { drawBox, type BoxRow } from '../box';
+import { boxColours, drawBox, type BoxRow } from '../box';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
@@ -317,7 +317,8 @@ export class ConfigScreen {
     this.boxes.forEach((box, i) => {
       const x = i % 2 === 0 ? 0 : left + 1;
       const y = top + 2 + Math.floor(i / 2) * (box.settings.length + 3);
-      drawBox(buf, x, y, i % 2 === 0 ? left : right, box.title, box.title === 'DISPLAY' ? T.bright : T.label, this.rows(box.settings));
+      const colours = boxColours(box.settings.some((s) => s.id === this.focus));
+      drawBox(buf, x, y, i % 2 === 0 ? left : right, box.title, colours.title, this.rows(box.settings), colours.border);
     });
   }
 

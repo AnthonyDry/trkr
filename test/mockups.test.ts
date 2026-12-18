@@ -113,6 +113,7 @@ const HINT_COLUMNS = 76;
  */
 const RESHADED: Record<string, string> = { '#171b26': NIGHT.beat, '#1e2333': NIGHT.bar, '#1a2030': NIGHT.edit };
 const reshade = (colour: string) => RESHADED[colour] ?? colour;
+const BOX_LINES = '╭╮╰╯─│';
 
 /** Cells that differ, as readable strings, skipping the hints and cells `allowed` says may differ. */
 function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y: number) => boolean = () => false): string[] {
@@ -120,6 +121,8 @@ function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y:
   expected.rows.forEach((row, y) =>
     row.forEach(([ch, oldFg, oldBg, bold], x) => {
       const [fg, bg] = [reshade(oldFg), reshade(oldBg)];
+      // The box that has the keys has a blue border, which the mockups lack.
+      if (BOX_LINES.includes(ch) && fg === NIGHT.border && buf.get(x, y).fg === NIGHT.accent && buf.get(x, y).ch === ch) return;
       if (allowed(x, y) || (y === expected.rows.length - 1 && x < HINT_COLUMNS)) return;
       const got = buf.get(x, y);
       // A space shows only its background, so its foreground and weight don't matter.
@@ -140,7 +143,9 @@ describe('pattern screen against the mockups', () => {
     app.pattern.anchor = { row: 0x08, track: 1 };
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
-    expect(differences(buf, expected)).toEqual([]);
+    // The cursor's track number (3) is blue, like a box that has the keys.
+    expect(differences(buf, expected, (x, y) => x === 38 && y === 5)).toEqual([]);
+    expect(buf.get(38, 5)).toMatchObject({ ch: '3', fg: NIGHT.accent });
   });
 
   it('matches the Playing mockup, following the playhead with track 2 muted', () => {
