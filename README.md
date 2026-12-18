@@ -56,6 +56,7 @@ and `→` change what's selected, and `Enter` acts on it.
 | Key | Does |
 | --- | --- |
 | F1–F5 | go to a screen: Pattern, Instr, Kits, Song, Config |
+| F6 | the File screen, behind the ◆ File badge (also Ctrl+P from Pattern) |
 | Ctrl+N / Ctrl+P | next / previous screen (handy where F-keys need fn) |
 | Tab / Shift+Tab | next / previous area of the screen |
 | Space | play the song from the current pattern, or stop |
@@ -66,6 +67,15 @@ and `→` change what's selected, and `Enter` acts on it.
 | Ctrl+F | follow the playhead |
 | Ctrl+Q | quit (press twice to quit without saving) |
 | ? | help |
+
+### File
+
+If your terminal keeps Ctrl+Q, Ctrl+S or Ctrl+O for itself, use the File
+screen instead: the **◆ File** badge at the top left, reached with F6, or
+Ctrl+P from the Pattern screen. Its entries are New song, Open, Save,
+Save as, Export WAV, Save and exit, and Quit. ↑↓ and Enter pick one, or
+press its blue letter: N, O, S, A, E, X or Q. New song and Quit ask for a
+second Enter if there are unsaved changes. Esc goes back to Pattern.
 
 ### Pattern
 

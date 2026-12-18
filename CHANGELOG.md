@@ -26,5 +26,8 @@ The first release.
   switch screens, as well as F1–F5.
 - Kits can be made on the Instruments screen; the Kits screen never
   replaces a synth with a kit.
+- A File screen behind the ◆ File badge (F6) with New song, Open, Save,
+  Save as, Export WAV, Save and exit, and Quit, for terminals that keep
+  some Ctrl keys for themselves.
 - Help on every screen with `?`.
 - `trkr play`, `trkr render` and `trkr devices` on the command line.

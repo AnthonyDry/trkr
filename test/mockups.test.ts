@@ -124,6 +124,8 @@ function differences(buf: CellBuffer, expected: Fixture, allowed: (x: number, y:
       // The box that has the keys has a blue border, which the mockups lack.
       if (BOX_LINES.includes(ch) && fg === NIGHT.border && buf.get(x, y).fg === NIGHT.accent && buf.get(x, y).ch === ch) return;
       if (allowed(x, y) || (y === expected.rows.length - 1 && x < HINT_COLUMNS)) return;
+      // The ◆ trkr badge is the File screen's tab and says File.
+      if (y === 0 && x >= 3 && x <= 6) return;
       const got = buf.get(x, y);
       // A space shows only its background, so its foreground and weight don't matter.
       const blank = ch === ' ' && got.ch === ' ';
@@ -331,5 +333,18 @@ describe('hint bars', () => {
     app.kits.area = 'drums';
     app.draw(buf);
     expect(buf.lines()[33]!.startsWith(' Tab  kits   ↑↓  drum   ←→  adjust ')).toBe(true);
+  });
+});
+
+describe('the File badge', () => {
+  it('replaces trkr in the badge, in the same place and colours', () => {
+    const app = mockupApp();
+    const buf = newFrame(92, 34);
+    app.draw(buf);
+    expect(buf.lines()[0]!.startsWith(' ◆ File   1 Pattern ')).toBe(true);
+    expect(buf.get(3, 0)).toMatchObject({ fg: NIGHT.bg, bg: NIGHT.accent2 });
+    app.screen = 5;
+    app.draw(buf);
+    expect(buf.get(3, 0)).toMatchObject({ fg: NIGHT.bg, bg: NIGHT.accent }); // open: blue like any tab
   });
 });

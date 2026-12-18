@@ -272,7 +272,7 @@ describe('the app', () => {
     expect(scopeText([1, 0.5, 0]).endsWith('█▄ ')).toBe(true);
   });
 
-  it('switches screens with Ctrl+N, Ctrl+P and F1–F5', () => {
+  it('switches screens with Ctrl+N, Ctrl+P and F1–F6, File coming before Pattern', () => {
     const { app } = setup();
     type(app, '\x0e');
     expect(app.screen).toBe(1);
@@ -284,9 +284,15 @@ describe('the app', () => {
     type(app, '\x0e');
     expect(screenText(app).lines()[2]).toContain(' CONFIG ');
     type(app, '\x0e');
+    expect(app.screen).toBe(5); // File, drawn at the left
+    type(app, '\x0e');
     expect(app.screen).toBe(0); // wraps
     type(app, '\x10');
+    expect(app.screen).toBe(5);
+    type(app, '\x10');
     expect(app.screen).toBe(4);
+    type(app, '\x1b[17~');
+    expect(app.screen).toBe(5); // F6
     type(app, '\x1bOP');
     expect(app.screen).toBe(0);
     type(app, '\x1b[15~');

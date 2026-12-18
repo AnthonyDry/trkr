@@ -7,7 +7,7 @@ import type { Segment } from './painter';
 import type { CellBuffer } from './screen';
 import { theme as T } from './theme';
 
-export type HelpScreen = 'Pattern' | 'Instr' | 'Kits' | 'Song' | 'Config';
+export type HelpScreen = 'Pattern' | 'Instr' | 'Kits' | 'Song' | 'Config' | 'File';
 
 type Section = { title: string; keys: [string, string][] };
 
@@ -15,6 +15,7 @@ const GLOBAL: Section = {
   title: 'EVERYWHERE',
   keys: [
     ['F1–F5', 'go to a screen'],
+    ['F6', 'File: open, save, quit'],
     ['Ctrl+N / P', 'next / previous screen'],
     ['Tab', 'next area or track'],
     ['Space', 'play / stop'],
@@ -112,6 +113,17 @@ function screenSection(screen: HelpScreen): Section {
           ['↑↓', 'setting'],
           ['←→', 'change'],
           ['Enter', 'apply or edit'],
+          ['Esc', 'back'],
+        ],
+      };
+    case 'File':
+      return {
+        title: 'FILE',
+        keys: [
+          ['↑↓', 'entry'],
+          ['Enter', 'do it'],
+          ['N O S A', 'new, open, save, save as'],
+          ['E X Q', 'export, save and exit, quit'],
           ['Esc', 'back'],
         ],
       };

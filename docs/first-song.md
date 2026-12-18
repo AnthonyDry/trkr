@@ -150,6 +150,11 @@ On the Song screen, press `L` on an entry to start the loop there, and
   Config screen (F5).
 - `Ctrl+Q` quits. With unsaved changes, press it twice.
 
+All of these are on the File screen too, behind the **◆ File** badge at
+the top left (F6, or `Ctrl+P` from the Pattern screen). Use it if your
+terminal keeps some of the Ctrl keys for itself: `↑` and `↓` pick an
+entry and `Enter` runs it.
+
 Made a mistake somewhere? `Ctrl+Z` undoes and `Ctrl+Y` redoes, back to
 the start of the session.
 

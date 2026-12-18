@@ -18,6 +18,8 @@ import type { Key } from './input';
 import { Painter, type Segment } from './painter';
 import { CellBuffer, type ColourMode } from './screen';
 import { ConfigScreen, type ConfigHost } from './screens/config';
+import { FileScreen, type FileHost } from './screens/file';
+import { createStarterSong } from '../core/demo';
 import { InstrumentsScreen, type InstrumentsAction } from './screens/instruments';
 import { KitsScreen, type KitsAction } from './screens/kits';
 import { hex2, PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
@@ -26,7 +28,11 @@ import { applyTheme, theme as T } from './theme';
 import { setKeyLayout } from './keymap';
 import { drawHelp } from './help';
 
-export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config'] as const;
+export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config', 'File'] as const;
+/** The File screen sits behind the badge at the left of the tab bar, before Pattern. */
+const FILE_SCREEN = SCREENS.indexOf('File');
+/** The order Ctrl+N and Ctrl+P go through the screens: as drawn, left to right. */
+const SCREEN_RING = [FILE_SCREEN, ...SCREENS.flatMap((_, i) => (i === FILE_SCREEN ? [] : [i]))];
 export const MIN_WIDTH = PANEL_WIDTH + 1;
 export const MIN_HEIGHT = 14;
 const SCOPE_HISTORY = 64;
@@ -80,7 +86,7 @@ interface Prompt {
   submit: (text: string) => void;
 }
 
-export class App implements ConfigHost {
+export class App implements ConfigHost, FileHost {
   screen = 0;
   follow: boolean;
   dirty = false;
@@ -97,6 +103,7 @@ export class App implements ConfigHost {
   readonly kits: KitsScreen;
   readonly songScreen: SongScreen;
   readonly configScreen: ConfigScreen;
+  readonly fileScreen: FileScreen;
   readonly history = new History();
   /** True once the config file is saved, false if saving failed, null before any change. */
   configSaved: boolean | null = null;
@@ -131,6 +138,7 @@ export class App implements ConfigHost {
     this.kits = new KitsScreen(this.song, this.pattern);
     this.songScreen = new SongScreen(this.song, this.pattern);
     this.configScreen = new ConfigScreen(this);
+    this.fileScreen = new FileScreen(this);
     this.now = options.now ?? (() => Date.now());
     this.autosaved.at = this.now();
   }
@@ -179,14 +187,15 @@ export class App implements ConfigHost {
       return;
     }
     this.confirmQuit = false;
-    const fn = /^f([1-5])$/.exec(key.name);
+    const fn = /^f([1-6])$/.exec(key.name);
     if (fn && !key.ctrl && !key.alt) {
-      this.screen = Number(fn[1]) - 1;
+      this.screen = Number(fn[1]) - 1; // F6 is the File screen
       return;
     }
     // Ctrl+N and Ctrl+P switch screens; Tab moves between the areas of a screen.
     if (key.ctrl && !key.alt && (key.name === 'n' || key.name === 'p')) {
-      this.screen = (this.screen + (key.name === 'p' ? SCREENS.length - 1 : 1)) % SCREENS.length;
+      const at = SCREEN_RING.indexOf(this.screen);
+      this.screen = SCREEN_RING[(at + (key.name === 'p' ? SCREEN_RING.length - 1 : 1)) % SCREEN_RING.length]!;
       return;
     }
     if (key.name === 'space' && !key.ctrl && !key.alt) {
@@ -196,7 +205,7 @@ export class App implements ConfigHost {
     }
     if (key.name === 'escape') {
       this.stop();
-      if (this.screenName === 'Config') this.screen = 0; // Esc leaves the settings
+      if (this.screenName === 'Config' || this.screenName === 'File') this.screen = 0; // Esc leaves settings and the menu
       return;
     }
     if (key.ctrl && key.name === 's') {
@@ -231,6 +240,7 @@ export class App implements ConfigHost {
     if (this.screenName === 'Kits') this.kits.handleKey(key, (action) => this.performInstruments(action));
     if (this.screenName === 'Song') this.songScreen.handleKey(key, (action) => this.performSong(action));
     if (this.screenName === 'Config') this.configScreen.handleKey(key);
+    if (this.screenName === 'File') this.fileScreen.handleKey(key);
   }
 
   /** Playback status from the audio worker, about 30 times a second. */
@@ -398,12 +408,43 @@ export class App implements ConfigHost {
   /** Saves to the song's file, asking for a name first if it has none. */
   save(): void {
     if (this.path) void this.saveTo(this.path);
-    else this.ask('Save as', this.suggestedPath('.json'), (typed) => void this.saveTo(cleanPath(typed, this.options.home)));
+    else this.saveAs();
   }
 
-  /** Resolves once the song is saved or saving has failed. */
-  async saveTo(path: string): Promise<void> {
-    if (!path) return;
+  /** Asks for a file name, starting from the current one, and saves there. */
+  saveAs(then?: () => void): void {
+    this.ask('Save as', this.path ?? this.suggestedPath('.json'), (typed) =>
+      void this.saveTo(cleanPath(typed, this.options.home)).then((ok) => ok && then?.()),
+    );
+  }
+
+  /** Saves, then quits once the song is safely written; stays if saving fails. */
+  saveAndQuit(): void {
+    const quit = () => (this.quit = true);
+    if (this.path) void this.saveTo(this.path).then((ok) => ok && quit());
+    else this.saveAs(quit);
+  }
+
+  /** Quits at once, unsaved changes or not; the File screen asks first. */
+  quitNow(): void {
+    this.quit = true;
+  }
+
+  /** Starts over with a new, untitled song; the File screen asks first if there are unsaved changes. */
+  newSong(): void {
+    this.replaceSong(createStarterSong());
+    this.path = null;
+    this.screen = 0;
+    this.showMessage('New song');
+  }
+
+  get autosaveMinutes(): number {
+    return this.config.files.autosaveMinutes;
+  }
+
+  /** Resolves true once the song is saved, or false if saving failed. */
+  async saveTo(path: string): Promise<boolean> {
+    if (!path) return false;
     if (!/\.json$/i.test(path)) path += '.json';
     try {
       const autosave = this.autosavePath();
@@ -413,8 +454,10 @@ export class App implements ConfigHost {
       this.autosaved = { changes: this.changes, at: this.now() };
       await this.options.removeFile?.(autosave).catch(() => {});
       this.showMessage(`Saved ${this.fileName}`);
+      return true;
     } catch (err) {
       this.showMessage(`Could not save: ${problem(err)}`, true);
+      return false;
     }
   }
 
@@ -424,7 +467,7 @@ export class App implements ConfigHost {
     return join(this.songsFolder, 'untitled.autosave.json');
   }
 
-  private askOpen(): void {
+  askOpen(): void {
     const folder = this.path ? dirname(this.path) : this.config.files.songs;
     this.ask(this.dirty ? 'Open (unsaved changes are lost)' : 'Open', `${folder}/`, (typed) => void this.open(cleanPath(typed, this.options.home)));
   }
@@ -465,7 +508,7 @@ export class App implements ConfigHost {
     this.player?.load?.(this.song);
   }
 
-  private askExport(): void {
+  askExport(): void {
     if (this.exporting) {
       this.showMessage('An export is already running');
       return;
@@ -630,18 +673,25 @@ export class App implements ConfigHost {
         hints = this.configScreen.hints();
         chip = this.configScreen.statusChip();
         break;
+      case 'File':
+        this.fileScreen.draw(buf, 2);
+        hints = this.fileScreen.hints();
+        chip = this.fileScreen.statusChip();
+        break;
     }
     this.drawStatusBar(new Painter(buf, buf.height - 1, T.text, T.bg), hints, chip);
     if (this.helpOpen) drawHelp(buf, this.screenName);
   }
 
   private drawTabBar(p: Painter): void {
-    p.put(' ◆ trkr ', T.bg, T.accent2, true).put(' ');
+    // The badge is the File screen's tab: blue like any tab while it is open.
+    p.put(' ◆ File ', T.bg, this.screen === FILE_SCREEN ? T.accent : T.accent2, true).put(' ');
     SCREENS.forEach((title, i) => {
+      if (i === FILE_SCREEN) return;
       const label = ` ${i + 1} ${title} `;
       if (i === this.screen) p.put(label, T.bg, T.accent, true);
       else p.put(label, T.label, T.chip);
-      if (i < SCREENS.length - 1) p.put(' ');
+      if (i < FILE_SCREEN - 1) p.put(' ');
     });
     const transport: Segment = this.playing ? [' ▶ PLAY ', T.bg, T.green, true] : [' ■ STOP ', T.label, T.chip, true];
     const order = this.playing && this.follow && this.status?.position ? this.status.position.order : this.pattern.order;
