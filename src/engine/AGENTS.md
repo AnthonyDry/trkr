@@ -1,0 +1,82 @@
+# src/engine
+
+The renderer. Pure computation over a `Song`: no threads, timers, files or
+devices. It imports only from `src/core/`. One `Engine` renders both live
+playback (via `src/audio/host.ts`) and export (via `SongRenderer`), so
+exports match what you hear.
+
+## Files
+
+- `engine.ts`: `Engine.render(out, frames)` fills interleaved stereo and
+  advances the sequencer; triggers rows on tick 0, runs effects every tick,
+  mixes tracks with volume and pan, applies `MASTER_GAIN` (0.5) and
+  `softClip()`. `takeLevels()` returns per-track peaks. `SongRenderer` and
+  `renderSong()` render one pass of a song in blocks.
+- `sequencer.ts`: the clock. Tick boundaries come from whole tick counts,
+  so nothing drifts. `Sequencer`, `songLengthTicks/Frames()`,
+  `SongPosition { order, row }`, loop and pattern-loop handling.
+- `effects.ts`: `TrackEffects`, the effect column per track (0, 1, 2, 3,
+  4, A, R), with `00` recalling the last value per command.
+  `EFFECT_NAMES` labels them in the pattern screen.
+- `envelope.ts`: `EnvelopeGenerator`, a linear ADSR stepped per sample.
+- `pan.ts`: `panGains()`, equal-power pan for -64..63.
+- `voices/voice.ts`: the `Voice` interface (`noteOn`, `noteOff`,
+  `render`, `bend`, `active`).
+- `voices/synth.ts`: `SynthVoice`, the base for synth kinds: envelope,
+  volume, transpose, detune, vibrato and the instrument's effects.
+  Subclasses implement `start()` and `oscillate()`.
+- `voices/fx.ts`: `InstrumentFx`, the per-note effects chain: drive and a
+  state-variable filter (moved by the volume envelope) before the
+  envelope, bitcrush and decimate after it. Also the functions that map
+  on-screen values to Hz, Q, gain, bits and hold length.
+- `voices/pulse.ts`, `wave.ts`, `noise.ts`, `fm.ts`, `sample.ts`: one
+  voice per instrument kind.
+- `voices/index.ts`: `createVoice()`, the kind -> voice switch.
+- `kits/drums.ts`: the 12 `DRUM_ROLES` in fixed order on notes C-1..B-1
+  (`FIRST_DRUM_NOTE = 24`), `KitDefinition`, `STANDARD_MIX`, `drumSettings()`.
+- `kits/synth.ts`: deterministic drum building blocks: seeded noise,
+  `Biquad` filter, dropping sines, 808 metal squares, LFSR noise, `finish()`.
+- `kits/kit808.ts`, `kit909.ts`, `lofi.ts`, `chip.ts`: the built-in kits.
+- `kits/registry.ts`: `KITS`, `builtInKits()` (newest version of each),
+  `findKit(id, version)`.
+- `kits/bank.ts`: cache of rendered kits per sample rate.
+- `kits/player.ts`: `KitPlayer`, up to `MAX_RINGING` (4) overlapping hits
+  per track, with choke groups.
+
+## Rules
+
+- Keep it deterministic: no `Math.random()`, no wall-clock time. Noise is
+  seeded. `test/demo.test.ts` compares a render against golden numbers.
+- Count time in samples. Don't accumulate fractional samples-per-tick.
+- One synth note per track: a new note replaces the voice, except under
+  `3xx`, which slides the playing note. Kit hits ring over each other.
+- Muted tracks keep rendering their voices, so unmuting stays in time.
+- Missing optional instrument fields use their defaults (`?? MAX_VOLUME`,
+  `?? 0`), because old songs don't have them.
+- Never edit a released kit version: add a new version to `KITS`.
+
+## Adding a pattern effect
+
+1. Add a `case` in `TrackEffects.tick()` in `effects.ts`, and any state the
+   effect needs (reset it in `noteStarted()` if it is per note). Return
+   pitch through `bend`, volume through `volume`, restarts via `retrigger`.
+2. Add its name to `EFFECT_NAMES` and document it in the header comment.
+3. The pattern screen already accepts any `0-9`/`A-Z` command letter.
+4. Update `EFFECT_HELP` in `src/tui/help.ts`, the README "Effects" table
+   and CHANGELOG.
+5. Tests in `test/effects.test.ts` (unit) and, if it changes the mix,
+   `test/engine.test.ts`.
+
+## Adding an instrument kind
+
+Add the type in `src/core/song.ts` and `instruments.ts`, a voice class in
+`voices/` (extend `SynthVoice` for pitched synths), a case in
+`createVoice()`, and controls in `src/tui/screens/instrument-params.ts`.
+Test it in `test/voices.test.ts`.
+
+## Adding a kit
+
+Write `kits/<name>.ts` exporting a `KitDefinition` with an `id`,
+`version: 1` and 12 drums in `DRUM_ROLES` order (`standardDrums()` fills
+in the standard mix). Add it to `KITS` in `registry.ts`. Test in
+`test/kits.test.ts`.

@@ -1,0 +1,68 @@
+# src/core
+
+The song model, its file format, and the only ways to change a song.
+Nothing here imports from `engine/`, `audio/` or `tui/`, and nothing
+touches a terminal or an audio device. `serialize.ts` uses Node's
+`Buffer` for base64; that is the only Node API.
+
+## Files
+
+- `song.ts`: types (`Song`, `Pattern`, `Cell`, `Instrument` kinds,
+  `SynthSettings`, `KitRef`, `DrumTweak`, `Sample`), constants
+  (`SONG_FORMAT_VERSION = 2`, `TRACK_COUNT = 6`, `V1_TRACK_COUNT = 4`,
+  `INSTRUMENT_SLOTS = 256`, `MAX_VOLUME = 0x40`, `NOTE_OFF = -1`, BPM and
+  pan ranges), and `createEmptyCell/Pattern/Song()`.
+- `serialize.ts`: `serializeSong()` and `parseSong()`. Validates every
+  field and throws `SongFormatError` with the field path. Samples are
+  base64 16-bit PCM. `upgrade()` pads version 1 songs to 6 tracks.
+- `edits.ts`: `SongEdit` (plain data) and `applyEdit()`. The UI and the
+  audio worker both apply the same edits to their own copies.
+- `commands.ts`: `Command { edits, inverse, undoable, mergeKey? }`, the
+  command builders (`setCell`, `setCells`, `setInstrument`, `loadSample`,
+  `setSongInfo`, `setOrder`, `setOrderPattern`, `addPattern`,
+  `setPatternInfo`, `setTrack`) and `History` (undo, redo, merge, `seal()`).
+- `instruments.ts`: instrument kinds, `createInstrument()` (keeps the
+  envelope and synth settings when switching kind), `createKitInstrument()`,
+  `WAVE_PRESETS`, `firstFreeSlot()`, `patternsUsing()`, and
+  `instrumentProblem()`, the per-kind validation `parseSong()` uses.
+- `notes.ts`: `noteName()` (60 -> `C-4`), `parseNote()`, `noteFrequency()`.
+- `demo.ts`: `createStarterSong()` (a new song: 4 instruments) and
+  `createDemoSong()` (for `trkr render`, the tests and `test/songs/demo.json`).
+
+## Rules
+
+- A cell's `note` is MIDI 0–127, `NOTE_OFF` (-1), or `null` for empty.
+  `inst: null` keeps the track's last instrument.
+- `pattern.rows.length === pattern.length`, and each row has
+  `TRACK_COUNT` cells. `setPatternInfo()` keeps this when length changes.
+- Only `applyEdit()` mutates a song. New kinds of change get a new
+  `SongEdit` variant, not ad hoc mutation in the UI.
+- `History.undo()` applies `inverse` last to first. Order inverse edits so
+  each sits at the same index as the edit it undoes (see `addPattern()`).
+- `mergeKey` is only for commands whose edits replace the whole target,
+  so the newest command's edits stand for the run.
+- Builders copy their inputs (`structuredClone` or spreads), so later UI
+  changes can't reach into history.
+
+## Adding an instrument setting
+
+1. Add an optional field to `SynthSettings` (all synth kinds) or to one
+   instrument interface in `song.ts`. Optional means old files stay valid
+   and no version bump is needed. Write down its default in a comment.
+2. Validate it in `instrumentProblem()` with its `range()` helper.
+3. If every synth kind should keep it when switching kind, add it to
+   `COMMON_SETTINGS` in `instruments.ts`. That list also lets
+   `instrumentProblem()` accept it when it's missing.
+4. Use it in the engine (`src/engine/voices/`) and add a control in
+   `src/tui/screens/instrument-params.ts`.
+5. Tests: `test/instruments-core.test.ts`, `test/serialize.test.ts`.
+
+## Adding a song-format field
+
+- Optional, with a default when missing: add it to the type, validate it
+  in `parseSong()`, set the default in `createEmptySong()`. No bump.
+- Required or a change in meaning: bump `SONG_FORMAT_VERSION`, accept the
+  old version in `parseSong()`, and convert in `upgrade()`. Test opening
+  an old file. Update the README "Song format" section.
+- If the UI can change it, add a `SongEdit` variant (or extend
+  `setSongInfo`/`SongInfo`) and a command builder with its inverse.

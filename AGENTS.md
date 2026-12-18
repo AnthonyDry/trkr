@@ -1,0 +1,186 @@
+# trkr: guide for contributors
+
+trkr is a 6-track, keyboard-first music tracker for the terminal. It has a
+FastTracker 2-style pattern editor, synth instruments (pulse, wave, noise,
+FM), WAV samples, built-in drum kits (808, 909, Lo-fi Dust, Chip), a song
+order list with a loop range, and WAV export with optional stems.
+
+Each folder has its own AGENTS.md with a file-by-file list and how to
+extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
+
+## Stack
+
+- TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node >= 20.
+- One runtime dependency: `node-web-audio-api`.
+- tsup builds three bundles into `dist/` (see `tsup.config.ts`):
+  `cli.js`, `audio-worker.js` (from `src/audio/worker.ts`) and
+  `ring-processor.js` (from `src/audio/ring-processor.ts`).
+- Vitest 3 for tests, ESLint 9 with `typescript-eslint` recommended rules.
+- CI (`.github/workflows/ci.yml`) runs `npm run check` and `npm run build`
+  on Linux, macOS and Windows with Node 20 and 22, then packs and runs
+  the tarball.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `npm run check` | typecheck, lint, unit tests, then e2e tests |
+| `npm run test:unit` | unit tests only (`vitest.config.ts`, excludes `test/e2e.test.ts`) |
+| `npx vitest run test/<file>.test.ts` | one test file |
+| `npm run test:e2e` | e2e only (`vitest.e2e.config.ts`) |
+| `npm run typecheck` / `npm run lint` | `tsc --noEmit` / `eslint .` |
+| `npm run build` | build `dist/` |
+| `node dist/cli.js [song.json]` | run the built tracker |
+
+CLI (`USAGE` in `src/main.ts`): `trkr [song.json]`,
+`trkr play song.json [--once] [--seconds N]`, `trkr render song.json
+out.wav`, `trkr devices`, `trkr --version`. The tracker and `play` take
+`--backend auto|webaudio|sox|aplay|none` and `--device <name>`.
+`auto` tries webaudio, then sox, then aplay.
+
+## Directory map
+
+```
+src/cli.ts        entry for the bin: calls main(process.argv)
+src/main.ts       argument parsing, the render/play/devices commands,
+                  wiring App + Player + config, writeFileSafely()
+src/config.ts     user config (config.json): parse, defaults, save
+src/core/         song model, file format, edits, undo; no I/O devices
+src/engine/       sample-accurate renderer: sequencer, effects, voices, kits
+src/audio/        playback worker, output backends, WAV, export
+src/tui/          App, screens, input parser, drawing, themes, help
+test/             Vitest unit tests, app harness, mockup fixtures
+docs/first-song.md  tutorial, mirrored by test/first-song.test.ts
+```
+
+## Layers and data flow
+
+Imports go one way: `tui` -> `audio` -> `engine` -> `core`. `core/` knows
+nothing about terminals or audio devices. `engine/` is pure computation.
+
+Editing a song:
+
+1. A screen turns a key into an action, often `{ type: 'command', command }`.
+2. `App.execute()` calls `History.execute(song, command)`, which applies
+   the command's `SongEdit`s to the UI's song with `applyEdit()`.
+3. The same edits go to `Player.edit()`, which posts them to the audio
+   worker. `EngineHost` applies them to its own copy of the song.
+4. Undo/redo returns the edits it applied; App sends those to the player too.
+
+So every change to a song must be a `SongEdit` (in `src/core/edits.ts`),
+built by a `Command` (in `src/core/commands.ts`). Never mutate `app.song`
+directly, or the worker's copy drifts from the UI's.
+
+Playback:
+
+- `Player` (`src/audio/player.ts`) picks a backend, starts a worker thread
+  running `src/audio/worker.ts`, and sends `ToEngine` messages
+  (`src/audio/protocol.ts`). It bumps a shared "wake" counter after each.
+- The worker drives `EngineHost` (`src/audio/host.ts`), which renders
+  128-frame blocks with `Engine` into a sink, and posts a `status`
+  (position heard, per-track levels, underruns) about every 33 ms.
+- `App.onStatus()` stores it, feeds the scope and moves the cursor when
+  follow is on.
+- Kits are rendered on the UI thread and sent to the worker as a `kit`
+  message before the edit that uses them (`Player.sendKits()`), so the
+  worker never pauses to render.
+
+Export: `exportSong()` (`src/audio/export.ts`) uses `SongRenderer` from
+`src/engine/engine.ts`, the same `Engine` as live playback. Exports match
+what you hear.
+
+## Conventions
+
+- Every song change is a `Command` with `edits` and `inverse`. History
+  applies `inverse` last to first, so put each inverse edit in the same
+  position as the edit it undoes.
+- Use `mergeKey` for repeated changes to one target (holding an arrow on a
+  slider) so they undo in one step. Screens send `{ type: 'seal' }` when the
+  focus moves, which calls `History.seal()` and ends the run.
+- Mute and solo (`setTrack`) are `undoable: false` and don't mark the song dirty.
+- Song format changes: add optional fields when you can (see
+  `SynthSettings` in `src/core/song.ts`), so old files stay valid with no
+  version bump. A breaking change bumps `SONG_FORMAT_VERSION` and adds an
+  upgrade step in `upgrade()` in `src/core/serialize.ts`.
+- `pattern.rows.length === pattern.length` always, and every row has
+  `TRACK_COUNT` cells. `parseSong()` rejects files that break this.
+- Screens never touch the terminal. They draw into a `CellBuffer` with
+  `Painter` and `drawBox()`, using colours from `theme` (`src/tui/theme.ts`).
+- Keys must feel the same on every screen (see "Key scheme" below).
+- Code comments explain why. Plain English, short sentences.
+- Imports have no file extensions (bundler resolution).
+
+## Key scheme
+
+- F1–F5: Pattern, Instr, Kits, Song, Config. F6: File (the `◆ File` badge).
+  File stays first in the tab bar and the screen ring; new screens go after
+  Config and take F7 onwards. Instrument effects live in the Instruments
+  edit box, not on a screen of their own.
+- Ctrl+N / Ctrl+P cycle screens as drawn: File, Pattern, Instr, Kits,
+  Song, Config (`SCREEN_RING` in `src/tui/app.ts`).
+- Tab / Shift+Tab move between areas of a screen; on Pattern, between tracks.
+- ↑↓ move inside an area, ←→ change the value, Enter acts (edit, type,
+  apply, play). What Shift+←→ does depends on the screen: fine steps on
+  Instr, a bigger step in the Song boxes, the next column on Kits.
+- Global, in `App.handleKey()`: Space play/stop, Esc stop (and leave
+  Config or File for Pattern), Ctrl+S save, Ctrl+O open, Ctrl+E export,
+  Ctrl+Z undo, Ctrl+Y or Ctrl+Shift+Z redo, Ctrl+F follow, Ctrl+Q quit
+  (twice if there are unsaved changes), ? help.
+- Each screen's `hints()` returns the bottom-bar hints, which depend on
+  the area that has the keys. The box with the keys gets an accent border
+  (`boxColours(true)` in `src/tui/box.ts`).
+
+## Checklist for a user-facing change
+
+1. Write the code and its unit tests. Bug fixes get a test that fails first.
+2. Update what describes the behaviour:
+   - README.md key tables, effects table or song format section.
+   - `src/tui/help.ts` (the ? overlay) for the screen.
+   - The screen's `hints()` if the keys in the bottom bar change.
+   - `docs/first-song.md` and `test/first-song.test.ts` together, if the
+     tutorial's keys or screens change.
+   - CHANGELOG.md, under "Unreleased".
+   - `test/mockups.test.ts` allowances, if a screen now differs from its
+     mockup on purpose (document why next to the allowance).
+3. Run `npm run check`. Fix every typecheck, lint and test failure.
+4. Run `npm run build` so `dist/` matches the source.
+
+## Repo rules
+
+- Commit only when the user asks. Commits go straight to `main`; there is
+  no remote.
+- Commit messages: subject at most 50 characters, capitalized, imperative,
+  no trailing period; a blank line; a body wrapped at 72 that says what
+  changed and why. See `git log` for the house style.
+- No AI attribution or `Co-Authored-By` trailers in commits or docs.
+- Never run `npm publish` or claim the package name. The user publishes by hand.
+- Never read or write the real user config (`~/.config/trkr`). When you run
+  the real app in a pty, set `XDG_CONFIG_HOME` to a scratch folder.
+
+## Gotchas
+
+- The e2e tests (`test/e2e.test.ts`) do not use `dist/`. They run tsup
+  themselves into `node_modules/.cache/trkr-e2e` and spawn real audio
+  paths, so they are slow and timing-sensitive. `npm run check` runs them.
+- macOS has no `timeout` command. Use the tool's own time limit or
+  `trkr play --seconds N` for bounded runs.
+- `config.ts` uses `$XDG_CONFIG_HOME/trkr/config.json`, else
+  `~/.config/trkr/config.json`, and `%APPDATA%\trkr` on Windows.
+- `theme` is one mutable palette object; `applyTheme()` changes it in
+  place. Import it as `theme as T` and read colours at draw time, never
+  cache them at module load.
+- The key layout is module state in `src/tui/keymap.ts` (`setKeyLayout()`).
+  Tests that change it must set it back.
+- Alt arrives either as an ESC prefix or as a CSI modifier
+  (`\x1b[1;3D`); `InputParser` handles both. macOS Terminal sends
+  Option+←→ as Alt+B / Alt+F, which Pattern treats as Alt+←→.
+- On the Instr screen, a text field being edited (`capturesText`) gets
+  keys before the global ones, so Space and Esc type or cancel there.
+- `test/songs/demo.json` is a version 1 (4-track) file on purpose: it also
+  tests the upgrade path. `test/golden/demo.json` holds render measurements,
+  not a song. `UPDATE_GOLDEN=1 npx vitest run test/demo.test.ts` rewrites
+  both, and would write the song as version 2.
+- Old kit versions stay in `KITS` in `src/engine/kits/registry.ts`. Change a
+  kit's sound by adding a new version, never by editing an old one, or
+  existing songs change.
+- Don't leave scratch or debug test files in `test/`.

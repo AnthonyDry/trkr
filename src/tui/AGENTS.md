@@ -1,0 +1,91 @@
+# src/tui
+
+The terminal UI. `App` and the screens draw into a `CellBuffer` and take
+parsed `Key`s; only `terminal.ts` touches the real terminal. That is why
+the whole UI can be tested with `test/app-harness.ts`.
+
+## Files
+
+- `app.ts`: `App`. Owns the song, `History` and the screens. Global keys
+  in `handleKey()`, action handlers (`perform`, `performInstruments`,
+  `performSong`), `execute()` (history + `player.edit()`), status-bar
+  prompts (`ask()`), save/open/export, autosave in `tick()`, tab bar and
+  status bar in `draw()`. `SCREENS` and `SCREEN_RING` define screen order.
+- `screens/pattern.ts`: `PatternScreen`: grid, cursor, note/hex/effect
+  entry, selection, copy/paste, transpose, playhead. `gridLayout()` picks
+  how many tracks fit (at least `MIN_VISIBLE_TRACKS` = 4, scrolling sideways).
+- `screens/instruments.ts`: `InstrumentsScreen`: slot list and edit box.
+- `screens/instrument-params.ts`: `Control`s per kind (`controlsFor()`),
+  sliders, envelope values and graph.
+- `screens/kits.ts`: `KitsScreen`: kit list, drum table, pads.
+- `screens/song.ts`: `SongScreen`: order list, `+ add a new pattern`
+  line, SONG and PATTERN boxes, arrangement view.
+- `screens/config.ts`: `ConfigScreen`: Audio, Display, Keyboard, Files &
+  Export boxes, saved as they change. Talks to App through `ConfigHost`.
+- `screens/file.ts`: `FileScreen`: new/open/save/save as/export/quit menu
+  (`FILE_ENTRIES`), through `FileHost`.
+- `help.ts`: the ? overlay. `GLOBAL` keys, `screenSection()` per screen,
+  `EFFECT_HELP` on Pattern.
+- `input.ts`: `InputParser`: raw bytes -> `Key` (xterm sequences, kitty
+  protocol, Alt as ESC prefix or CSI modifier). `key()` builds a Key.
+- `keymap.ts`: layouts (qwerty, swedish, azerty, dvorak) for piano and
+  note-off keys; `octaveKey()`, `instrumentKey()`, `hexDigit()`. Module
+  state set by `setKeyLayout()`.
+- `theme.ts`: `NIGHT`, `DUSK`, `PAPER`; `theme` is the live palette that
+  `applyTheme()` overwrites in place. `'256'` is Night, mapped to xterm
+  colours by `renderDiff()`. `instrumentColour()`.
+- `box.ts`: `drawBox()` and `boxColours(active)`; the box with the keys
+  gets the accent border.
+- `painter.ts`: `Painter` writes styled segments along one line.
+- `screen.ts`: `CellBuffer`, `renderDiff()` (only changed cells), `xterm256()`.
+- `terminal.ts`: `runApp()`: raw mode, alternate screen, kitty protocol
+  detection, 30 fps redraws, the Escape timeout; `processTerminal()`.
+
+## Rules
+
+- Screens don't call App or the player directly. `handleKey(key, act)`
+  calls `act()` with an action (`command`, `play`, `preview`, `message`,
+  `ask`, `seal`, ...) and returns whether it used the key.
+- Song changes go through a command from `src/core/commands.ts` in a
+  `{ type: 'command' }` action. Never assign to the song in a screen.
+- Send `{ type: 'seal' }` when focus moves so merged slider changes end.
+- Read colours from `theme` (imported as `T`) at draw time.
+- Global keys (`App.handleKey()`) run before the screen's, except on Instr
+  while a text field captures input (`capturesText`).
+- Every screen has `hints()` (bottom bar, per area) and `statusChip()`.
+- Keep the key scheme in the root AGENTS.md consistent on every screen.
+
+## Adding a key to a screen
+
+1. Handle it in the screen's `handleKey()`. Check modifiers explicitly
+   (`!key.ctrl && !key.alt`); don't take a global key.
+2. Add it to the screen's section in `help.ts`, and to `hints()` if it
+   belongs in the bottom bar.
+3. Update the README key tables and CHANGELOG.
+4. Test through the harness: `type(app, ...)` with `KEYS` or raw escape
+   sequences, then check `app.song`, `screenText()` or `statusBar()`.
+
+## Adding a screen
+
+First check that it needs to be a screen. Settings that belong to one
+instrument go in the Instruments edit box: the effects (drive, filter,
+bitcrush, decimate, and later delay, chorus and reverb send) are per
+instrument, and there is no FX or Mix screen on purpose.
+
+File always stays first: the `◆ File` badge at the left of the tab bar
+and the first stop of `SCREEN_RING`, and it keeps F6. Add a new screen
+after Config in the tab bar and the ring, and give it F7 onwards.
+Function keys map to the `SCREENS` index (`F<n>` -> index n-1, checked by
+`/^f([1-6])$/` in `App.handleKey()`), and `drawTabBar()` numbers tabs the
+same way while drawing `File` as the badge. So append the new screen after
+`File` in `SCREENS`, then widen the regex and update the help and the
+README. Construct the screen in the `App` constructor, dispatch keys
+at the end of `handleKey()`, and draw it with its `hints()` and
+`statusChip()` in `App.draw()`. Tests: a new `test/<name>-screen.test.ts`,
+plus `test/navigation.test.ts` and `test/help.test.ts`.
+
+## Adding an instrument control
+
+Add a `Control` in `screens/instrument-params.ts` (use `slider()` for
+numbers) and place it in `controlsFor()`. The core field comes first (see
+`src/core/AGENTS.md`). Test in `test/instruments-screen.test.ts`.
