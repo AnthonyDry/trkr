@@ -1,9 +1,9 @@
 // Settings from ~/.config/trkr/config.json (or %APPDATA%\trkr\config.json).
 // A missing file means the defaults; missing fields are filled in.
 
-import { readFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 export const BACKENDS = ['auto', 'webaudio', 'sox', 'aplay', 'none'] as const;
 export type Backend = (typeof BACKENDS)[number];
@@ -18,12 +18,50 @@ export interface AudioConfig {
   bufferFrames: number;
 }
 
+export const THEMES = ['night', 'dusk', 'paper', '256'] as const;
+export type Theme = (typeof THEMES)[number];
+export const LAYOUTS = ['qwerty'] as const;
+export type Layout = (typeof LAYOUTS)[number];
+export const EXPORT_RATES = [44100, 48000] as const;
+export const AUTOSAVE_MINUTES = [0, 1, 2, 5, 10] as const;
+
+export interface DisplayConfig {
+  theme: Theme;
+  /** The pattern view follows the playhead. */
+  follow: boolean;
+}
+
+export interface KeyboardConfig {
+  layout: Layout;
+  /** Play each note as it is typed into a pattern, while stopped. */
+  preview: boolean;
+  /** Rows the cursor moves after each note, 0–16. */
+  editStep: number;
+}
+
+export interface FilesConfig {
+  /** Where new songs and exports go; may start with ~. */
+  songs: string;
+  exportRate: (typeof EXPORT_RATES)[number];
+  exportBits: 16 | 24;
+  /** Export one file per track as well as the mix. */
+  stems: boolean;
+  /** 0 = off. */
+  autosaveMinutes: (typeof AUTOSAVE_MINUTES)[number];
+}
+
 export interface Config {
   audio: AudioConfig;
+  display: DisplayConfig;
+  keyboard: KeyboardConfig;
+  files: FilesConfig;
 }
 
 export const DEFAULT_CONFIG: Config = {
   audio: { backend: 'auto', device: null, sampleRate: 44100, bufferFrames: 2048 },
+  display: { theme: 'night', follow: true },
+  keyboard: { layout: 'qwerty', preview: true, editStep: 1 },
+  files: { songs: '~/Music/trkr', exportRate: 44100, exportBits: 16, stems: false, autosaveMinutes: 2 },
 };
 
 export class ConfigError extends Error {
@@ -57,19 +95,48 @@ export function parseConfig(text: string, path = 'config'): Config {
     throw new ConfigError(`${path}: ${message}`);
   };
   if (!isObject(raw)) fail('must hold a JSON object');
-  const audioRaw = (raw as Record<string, unknown>).audio ?? {};
-  if (!isObject(audioRaw)) fail('audio must be an object');
-  const audio = { ...DEFAULT_CONFIG.audio, ...(audioRaw as Partial<AudioConfig>) };
+  const section = <T extends object>(name: keyof Config): T => {
+    const value = (raw as Record<string, unknown>)[name] ?? {};
+    if (!isObject(value)) fail(`${name} must be an object`);
+    return { ...DEFAULT_CONFIG[name], ...(value as Partial<T>) } as T;
+  };
+  const whole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+  const oneOf = (v: unknown, options: readonly unknown[], name: string) => {
+    if (!options.includes(v)) fail(`${name} must be one of ${options.join(', ')}`);
+  };
+  const flag = (v: unknown, name: string) => {
+    if (typeof v !== 'boolean') fail(`${name} must be true or false`);
+  };
 
-  if (!BACKENDS.includes(audio.backend)) fail(`audio.backend must be one of ${BACKENDS.join(', ')}`);
+  const audio = section<AudioConfig>('audio');
+  oneOf(audio.backend, BACKENDS, 'audio.backend');
   if (audio.device !== null && typeof audio.device !== 'string') fail('audio.device must be a string or null');
-  if (!Number.isInteger(audio.sampleRate) || audio.sampleRate < 8000 || audio.sampleRate > 192000) {
-    fail('audio.sampleRate must be a whole number from 8000 to 192000');
-  }
-  if (!Number.isInteger(audio.bufferFrames) || audio.bufferFrames < 128 || audio.bufferFrames > 16384) {
-    fail('audio.bufferFrames must be a whole number from 128 to 16384');
-  }
-  return { audio };
+  if (!whole(audio.sampleRate, 8000, 192000)) fail('audio.sampleRate must be a whole number from 8000 to 192000');
+  if (!whole(audio.bufferFrames, 128, 16384)) fail('audio.bufferFrames must be a whole number from 128 to 16384');
+
+  const display = section<DisplayConfig>('display');
+  oneOf(display.theme, THEMES, 'display.theme');
+  flag(display.follow, 'display.follow');
+
+  const keyboard = section<KeyboardConfig>('keyboard');
+  oneOf(keyboard.layout, LAYOUTS, 'keyboard.layout');
+  flag(keyboard.preview, 'keyboard.preview');
+  if (!whole(keyboard.editStep, 0, 16)) fail('keyboard.editStep must be a whole number from 0 to 16');
+
+  const files = section<FilesConfig>('files');
+  if (typeof files.songs !== 'string' || files.songs.trim() === '') fail('files.songs must be a folder path');
+  oneOf(files.exportRate, EXPORT_RATES, 'files.exportRate');
+  oneOf(files.exportBits, [16, 24], 'files.exportBits');
+  flag(files.stems, 'files.stems');
+  oneOf(files.autosaveMinutes, AUTOSAVE_MINUTES, 'files.autosaveMinutes');
+
+  return { audio, display, keyboard, files };
+}
+
+/** Writes the config file, creating its folder if needed. */
+export async function saveConfig(config: Config, path = configPath()): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  await writeFile(path, `${JSON.stringify(config, null, 2)}\n`);
 }
 
 function isObject(v: unknown): v is Record<string, unknown> {

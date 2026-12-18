@@ -157,6 +157,7 @@ describe('trkr [song.json]', () => {
       play: () => calls.push('play'),
       stop: () => calls.push('stop'),
       edit: () => calls.push('edit'),
+      preview: () => calls.push('preview'),
       close: async () => void calls.push('close'),
     } as unknown as Player;
     const d: Deps = {

@@ -165,18 +165,51 @@ export function softClip(x: number): number {
   return Math.sign(x) * (SOFT_CLIP_THRESHOLD + headroom * Math.tanh((a - SOFT_CLIP_THRESHOLD) / headroom));
 }
 
+/**
+ * Renders one pass of a song a piece at a time, so a caller can show
+ * progress or let other work run in between. WAV export and `trkr render`
+ * both go through this, using the same engine as live playback.
+ */
+export class SongRenderer {
+  readonly frames: number;
+  readonly out: Float32Array;
+  private done = 0;
+  private readonly engine: Engine;
+  private readonly block = new Float32Array(EXPORT_BLOCK_FRAMES * 2);
+
+  constructor(song: Song, sampleRate: number) {
+    this.frames = songLengthFrames(song, sampleRate);
+    this.out = new Float32Array(this.frames * 2);
+    this.engine = new Engine(song, { sampleRate });
+  }
+
+  get finished(): boolean {
+    return this.done >= this.frames;
+  }
+
+  /** 0 to 1. */
+  get progress(): number {
+    return this.frames === 0 ? 1 : this.done / this.frames;
+  }
+
+  /** Renders up to `maxFrames` more frames. */
+  step(maxFrames: number): void {
+    const until = Math.min(this.frames, this.done + maxFrames);
+    while (this.done < until) {
+      const n = this.engine.render(this.block, Math.min(EXPORT_BLOCK_FRAMES, until - this.done));
+      if (n === 0) {
+        this.done = this.frames; // the song ended early; the rest stays silent
+        return;
+      }
+      this.out.set(this.block.subarray(0, n * 2), this.done * 2);
+      this.done += n;
+    }
+  }
+}
+
 /** Renders one pass of the song, exactly songLengthFrames long. */
 export function renderSong(song: Song, sampleRate: number): Float32Array {
-  const frames = songLengthFrames(song, sampleRate);
-  const out = new Float32Array(frames * 2);
-  const engine = new Engine(song, { sampleRate });
-  const block = new Float32Array(EXPORT_BLOCK_FRAMES * 2);
-  let done = 0;
-  while (done < frames) {
-    const n = engine.render(block, Math.min(EXPORT_BLOCK_FRAMES, frames - done));
-    out.set(block.subarray(0, n * 2), done * 2);
-    done += n;
-    if (n === 0) break;
-  }
-  return out;
+  const renderer = new SongRenderer(song, sampleRate);
+  renderer.step(renderer.frames);
+  return renderer.out;
 }

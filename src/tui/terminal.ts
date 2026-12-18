@@ -62,6 +62,7 @@ export async function runApp(app: App, term: Terminal, options: RunOptions = {})
       if (!isKey(event)) {
         if (event.reply === 'kitty' && !kitty) {
           kitty = true;
+          app.kitty = true;
           term.write(PUSH_KITTY);
         }
         continue;

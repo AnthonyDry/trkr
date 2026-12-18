@@ -1,32 +1,36 @@
 // The tracker app: the frame every screen shares (tab bar, status bar), the
-// keys that work everywhere, and the link to playback. It draws into a
-// CellBuffer and never touches the terminal, so it can be tested directly.
+// keys that work everywhere, files (save, open, export, autosave), and the
+// link to playback. It draws into a CellBuffer and never touches the
+// terminal, so it can be tested directly.
 
-import { basename } from 'node:path';
+import { basename, dirname, join } from 'node:path';
+import { exportSong } from '../audio/export';
+import type { EngineStatus } from '../audio/protocol';
+import { decodeWav, WavFormatError } from '../audio/wav';
+import { DEFAULT_CONFIG, type AudioConfig, type Config } from '../config';
 import { History, type Command } from '../core/commands';
 import type { SongEdit } from '../core/edits';
-import { serializeSong } from '../core/serialize';
+import { createInstrument, WAVE_PRESETS } from '../core/instruments';
+import { parseSong, serializeSong, SongFormatError } from '../core/serialize';
 import type { Instrument, Song } from '../core/song';
 import type { SongPosition } from '../engine/sequencer';
-import type { EngineStatus } from '../audio/protocol';
 import type { Key } from './input';
 import { Painter, type Segment } from './painter';
 import { CellBuffer } from './screen';
-import { hex2, PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
+import { ConfigScreen, type ConfigHost } from './screens/config';
 import { InstrumentsScreen, type InstrumentsAction } from './screens/instruments';
 import { KitsScreen, type KitsAction } from './screens/kits';
+import { hex2, PANEL_WIDTH, PatternScreen, type PatternAction, type PatternView } from './screens/pattern';
+import { SongScreen, type SongAction } from './screens/song';
 import { NIGHT as T } from './theme';
-import { decodeWav, WavFormatError } from '../audio/wav';
 
 export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config'] as const;
-const COMING: Record<string, string> = {
-  Song: 'The Song screen arrives in phase 6.',
-  Config: 'The Config screen arrives in phase 6.',
-};
 export const MIN_WIDTH = PANEL_WIDTH + 1;
 export const MIN_HEIGHT = 14;
 const SCOPE_HISTORY = 64;
 const MESSAGE_MS = 3000;
+/** A4, for the test tone. */
+const TEST_TONE_NOTE = 69;
 
 /** The parts of the Player the app uses. */
 export interface PlaybackControl {
@@ -34,6 +38,10 @@ export interface PlaybackControl {
   stop(): void;
   edit(edit: SongEdit): void;
   preview(slot: number, note: number, instrument?: Instrument): void;
+  /** Replaces the worker's song, for a newly opened file. */
+  load?(song: Song): void;
+  /** The output in use, e.g. "webaudio (MacBook Pro Speakers)". */
+  readonly output?: string;
 }
 
 export interface AppOptions {
@@ -42,37 +50,83 @@ export interface AppOptions {
   player: PlaybackControl | null;
   /** Why there is no player, shown when trying to play. */
   audioError?: string;
-  writeFile: (path: string, text: string) => Promise<void>;
-  /** For loading WAV files into sample instruments. */
+  writeFile: (path: string, data: string | Uint8Array) => Promise<void>;
+  /** For opening songs and loading WAV files into sample instruments. */
   readFile?: (path: string) => Promise<Buffer>;
+  /** For removing an autosave once the song is saved properly. */
+  removeFile?: (path: string) => Promise<void>;
   /** The home folder, for paths that start with ~. */
   home?: string;
   now?: () => number;
+  config?: Config;
+  configPath?: string;
+  saveConfig?: (config: Config) => Promise<void>;
+  /** Output device names, for the Config screen. */
+  listDevices?: () => Promise<string[]>;
+  /** Closes the audio output and opens a new one with these settings. */
+  reopenAudio?: (audio: AudioConfig) => Promise<PlaybackControl>;
+  /** Whether the terminal shows 24-bit colour. */
+  trueColour?: boolean;
+  /** Called between pieces of a WAV export; tests make it instant. */
+  pause?: () => Promise<void>;
 }
 
-export class App {
+/** A question in the status bar, answered by typing and Enter. */
+interface Prompt {
+  label: string;
+  text: string;
+  submit: (text: string) => void;
+}
+
+export class App implements ConfigHost {
   screen = 0;
-  follow = true;
+  follow: boolean;
   dirty = false;
   quit = false;
+  /** Whether the terminal speaks the kitty keyboard protocol; runApp sets it. */
+  kitty = false;
   status: EngineStatus | null = null;
   scope: number[] = [];
+  path: string | null;
   readonly song: Song;
+  readonly config: Config;
   readonly pattern: PatternScreen;
   readonly instruments: InstrumentsScreen;
   readonly kits: KitsScreen;
+  readonly songScreen: SongScreen;
+  readonly configScreen: ConfigScreen;
   readonly history = new History();
+  /** True once the config file is saved, false if saving failed, null before any change. */
+  configSaved: boolean | null = null;
+  devices: string[] | null = null;
+  /** Export progress from 0 to 1, or null when not exporting. */
+  exporting: { file: string; progress: number } | null = null;
+  private player: PlaybackControl | null;
+  private audioError: string | undefined;
   private transport: 'stopped' | 'song' | 'pattern' = 'stopped';
   private confirmQuit = false;
   private message: { text: string; error: boolean; until: number } | null = null;
+  private prompt: Prompt | null = null;
   private readonly now: () => number;
+  /** Counts content changes, so autosave writes only when something changed. */
+  private changes = 0;
+  private autosaved = { changes: 0, at: 0 };
 
   constructor(private readonly options: AppOptions) {
     this.song = options.song;
+    this.path = options.path;
+    this.player = options.player;
+    this.audioError = options.audioError;
+    this.config = options.config ?? structuredClone(DEFAULT_CONFIG);
+    this.follow = this.config.display.follow;
     this.pattern = new PatternScreen(this.song);
+    this.pattern.step = this.config.keyboard.editStep;
     this.instruments = new InstrumentsScreen(this.song, this.pattern);
     this.kits = new KitsScreen(this.song, this.pattern);
+    this.songScreen = new SongScreen(this.song, this.pattern);
+    this.configScreen = new ConfigScreen(this);
     this.now = options.now ?? (() => Date.now());
+    this.autosaved.at = this.now();
   }
 
   get playing(): boolean {
@@ -80,10 +134,23 @@ export class App {
   }
 
   get fileName(): string {
-    return this.options.path ? basename(this.options.path) : 'untitled';
+    return this.path ? basename(this.path) : 'untitled';
+  }
+
+  get screenName(): (typeof SCREENS)[number] {
+    return SCREENS[this.screen]!;
+  }
+
+  get prompting(): boolean {
+    return this.prompt !== null;
   }
 
   handleKey(key: Key): void {
+    this.pattern.clampCursor();
+    if (this.prompt) {
+      this.promptKey(key);
+      return;
+    }
     // Text fields get typed characters, Space and Escape before the global keys.
     if (this.screenName === 'Instr' && this.instruments.capturesText && !key.ctrl) {
       if (this.instruments.handleKey(key, (a) => this.performInstruments(a))) return;
@@ -114,18 +181,27 @@ export class App {
     }
     if (key.name === 'escape') {
       this.stop();
+      if (this.screenName === 'Config') this.screen = 0; // Esc leaves the settings
       return;
     }
     if (key.ctrl && key.name === 's') {
-      void this.save();
+      this.save();
+      return;
+    }
+    if (key.ctrl && key.name === 'o') {
+      this.askOpen();
+      return;
+    }
+    if (key.ctrl && key.name === 'e') {
+      this.askExport();
       return;
     }
     if (key.ctrl && (key.name === 'z' || key.name === 'y')) {
       const redo = key.name === 'y' || key.shift;
       const edits = redo ? this.history.redo(this.song) : this.history.undo(this.song);
       if (edits) {
-        edits.forEach((e) => this.options.player?.edit(e));
-        this.dirty = true;
+        edits.forEach((e) => this.player?.edit(e));
+        this.changed();
       } else {
         this.showMessage(redo ? 'Nothing to redo' : 'Nothing to undo');
       }
@@ -138,10 +214,8 @@ export class App {
     if (this.screenName === 'Pattern') this.pattern.handleKey(key, (action) => this.perform(action));
     if (this.screenName === 'Instr') this.instruments.handleKey(key, (action) => this.performInstruments(action));
     if (this.screenName === 'Kits') this.kits.handleKey(key, (action) => this.performInstruments(action));
-  }
-
-  get screenName(): (typeof SCREENS)[number] {
-    return SCREENS[this.screen]!;
+    if (this.screenName === 'Song') this.songScreen.handleKey(key, (action) => this.performSong(action));
+    if (this.screenName === 'Config') this.configScreen.handleKey(key);
   }
 
   /** Playback status from the audio worker, about 30 times a second. */
@@ -156,13 +230,52 @@ export class App {
     }
   }
 
+  /** Called every frame: autosaves when it is due. */
+  tick(): void {
+    const minutes = this.config.files.autosaveMinutes;
+    if (minutes === 0 || !this.dirty || this.changes === this.autosaved.changes) return;
+    if (this.now() - this.autosaved.at < minutes * 60_000) return;
+    this.autosaved = { changes: this.changes, at: this.now() };
+    const path = this.autosavePath();
+    this.options.writeFile(path, serializeSong(this.song)).catch((err: Error) => this.showMessage(`Autosave failed: ${err.message}`, true));
+  }
+
   showMessage(text: string, error = false): void {
     this.message = { text, error, until: this.now() + MESSAGE_MS };
   }
 
+  /** Asks for text in the status bar; Enter calls `submit`, Escape cancels. */
+  ask(label: string, text: string, submit: (text: string) => void): void {
+    this.prompt = { label, text, submit };
+  }
+
+  private promptKey(key: Key): void {
+    const prompt = this.prompt!;
+    if (key.name === 'escape') this.prompt = null;
+    else if (key.name === 'enter') {
+      this.prompt = null;
+      prompt.submit(prompt.text);
+    } else if (key.name === 'backspace') prompt.text = [...prompt.text].slice(0, -1).join('');
+    else if (key.ctrl && key.name === 'u') prompt.text = '';
+    else if (key.text !== undefined && !key.ctrl && !key.alt) prompt.text += key.text;
+    else if (key.name === 'space') prompt.text += ' ';
+  }
+
+  // --- Actions from the screens ---------------------------------------------
+
   private perform(action: PatternAction): void {
-    if (action.type === 'play') this.play(action.from, action.patternLoop);
-    else this.execute(action.command);
+    if (action.type === 'play') {
+      this.play(action.from, action.patternLoop);
+      return;
+    }
+    this.execute(action.command);
+    // Hear notes as they are typed, while stopped.
+    if (!this.config.keyboard.preview || this.playing || !this.player) return;
+    for (const edit of action.command.edits) {
+      if (edit.kind === 'setCell' && edit.cell.note !== null && edit.cell.note >= 0) {
+        this.player.preview(edit.cell.inst ?? this.pattern.instrument, edit.cell.note);
+      }
+    }
   }
 
   private performInstruments(action: InstrumentsAction | KitsAction): void {
@@ -171,8 +284,8 @@ export class App {
         this.execute(action.command);
         break;
       case 'preview':
-        if (this.options.player) this.options.player.preview(action.slot, action.note, 'instrument' in action ? action.instrument : undefined);
-        else this.showMessage(`No audio: ${this.options.audioError ?? 'no output'}`, true);
+        if (this.player) this.player.preview(action.slot, action.note, 'instrument' in action ? action.instrument : undefined);
+        else this.showMessage(`No audio: ${this.audioError ?? 'no output'}`, true);
         break;
       case 'loadSample':
         void this.loadSample(action.slot, action.path);
@@ -182,6 +295,24 @@ export class App {
         break;
       case 'seal':
         this.history.seal();
+        break;
+    }
+  }
+
+  private performSong(action: SongAction): void {
+    switch (action.type) {
+      case 'command':
+        this.execute(action.command);
+        this.pattern.clampCursor();
+        break;
+      case 'play':
+        this.play(action.from, false);
+        break;
+      case 'message':
+        this.showMessage(action.text, action.error);
+        break;
+      case 'ask':
+        this.ask(action.label, action.text, action.submit);
         break;
     }
   }
@@ -200,49 +331,238 @@ export class App {
       const seconds = (wav.data.length / wav.sampleRate).toFixed(2);
       this.showMessage(`Loaded ${basename(path)}: ${seconds} s at ${wav.sampleRate} Hz`);
     } catch (err) {
-      const reason = err instanceof WavFormatError ? err.message : (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'no such file' : (err as Error).message;
-      this.showMessage(`Could not load ${basename(path)}: ${reason}`, true);
+      this.showMessage(`Could not load ${basename(path)}: ${problem(err)}`, true);
     }
   }
 
   private execute(command: Command): void {
     const edits = this.history.execute(this.song, command);
-    edits.forEach((e) => this.options.player?.edit(e));
-    if (command.undoable) this.dirty = true;
+    edits.forEach((e) => this.player?.edit(e));
+    if (command.undoable) this.changed();
+  }
+
+  private changed(): void {
+    // Autosave counts its minutes from the first change it hasn't saved.
+    if (this.changes === this.autosaved.changes) this.autosaved.at = this.now();
+    this.dirty = true;
+    this.changes++;
   }
 
   private play(from: SongPosition, patternLoop: boolean): void {
-    const player = this.options.player;
-    if (!player) {
-      this.showMessage(`No audio: ${this.options.audioError ?? 'no output'}`, true);
+    if (!this.player) {
+      this.showMessage(`No audio: ${this.audioError ?? 'no output'}`, true);
       return;
     }
     this.scope = [];
     this.transport = patternLoop ? 'pattern' : 'song';
-    player.play(from, true, patternLoop);
+    this.player.play(from, true, patternLoop);
   }
 
   private stop(): void {
     this.transport = 'stopped';
-    this.options.player?.stop();
+    this.player?.stop();
   }
 
-  private async save(): Promise<void> {
-    const path = this.options.path;
-    if (!path) {
-      this.showMessage('Start trkr with a file name to save, e.g. trkr my-song.json', true);
-      return;
-    }
+  // --- Files -------------------------------------------------------------------
+
+  /** The songs folder from the config, with ~ expanded. */
+  get songsFolder(): string {
+    return cleanPath(this.config.files.songs, this.options.home);
+  }
+
+  private suggestedPath(extension: string): string {
+    if (this.path) return this.path.replace(/\.json$/i, '') + extension;
+    const name = this.song.name.trim().replace(/[/\\:]/g, '-') || 'untitled';
+    return join(this.config.files.songs, name + extension);
+  }
+
+  /** Saves to the song's file, asking for a name first if it has none. */
+  save(): void {
+    if (this.path) void this.saveTo(this.path);
+    else this.ask('Save as', this.suggestedPath('.json'), (typed) => void this.saveTo(cleanPath(typed, this.options.home)));
+  }
+
+  /** Resolves once the song is saved or saving has failed. */
+  async saveTo(path: string): Promise<void> {
+    if (!path) return;
+    if (!/\.json$/i.test(path)) path += '.json';
     try {
+      const autosave = this.autosavePath();
       await this.options.writeFile(path, serializeSong(this.song));
+      this.path = path;
       this.dirty = false;
+      this.autosaved = { changes: this.changes, at: this.now() };
+      await this.options.removeFile?.(autosave).catch(() => {});
       this.showMessage(`Saved ${this.fileName}`);
     } catch (err) {
-      this.showMessage(`Could not save: ${(err as Error).message}`, true);
+      this.showMessage(`Could not save: ${problem(err)}`, true);
     }
   }
 
-  // --- Drawing ---------------------------------------------------------------
+  /** Where autosave writes: next to the song, or in the songs folder for an unnamed one. */
+  autosavePath(path = this.path): string {
+    if (path) return `${path.replace(/\.json$/i, '')}.autosave.json`;
+    return join(this.songsFolder, 'untitled.autosave.json');
+  }
+
+  private askOpen(): void {
+    const folder = this.path ? dirname(this.path) : this.config.files.songs;
+    this.ask(this.dirty ? 'Open (unsaved changes are lost)' : 'Open', `${folder}/`, (typed) => void this.open(cleanPath(typed, this.options.home)));
+  }
+
+  /** Opens a song file in place of the current song. Resolves once it is open or has failed. */
+  async open(path: string): Promise<void> {
+    const read = this.options.readFile;
+    if (!read || !path) return;
+    let song: Song;
+    try {
+      song = parseSong((await read(path)).toString('utf8'));
+    } catch (err) {
+      this.showMessage(`Could not open ${basename(path)}: ${problem(err)}`, true);
+      return;
+    }
+    this.replaceSong(song);
+    this.path = path;
+    let note = '';
+    try {
+      await read(this.autosavePath(path));
+      note = `; an autosave with later changes is in ${basename(this.autosavePath(path))}`;
+    } catch {
+      // No autosave: the file holds the latest changes.
+    }
+    this.showMessage(`Opened ${this.fileName}${note}`);
+  }
+
+  private replaceSong(next: Song): void {
+    this.stop();
+    Object.assign(this.song, next);
+    this.history.clear();
+    this.dirty = false;
+    this.changes = 0;
+    this.autosaved = { changes: 0, at: this.now() };
+    this.pattern.order = 0;
+    this.pattern.row = 0;
+    this.pattern.clampCursor();
+    this.player?.load?.(this.song);
+  }
+
+  private askExport(): void {
+    if (this.exporting) {
+      this.showMessage('An export is already running');
+      return;
+    }
+    this.ask('Export WAV', this.suggestedPath('.wav'), (typed) => void this.exportTo(cleanPath(typed, this.options.home)));
+  }
+
+  /** Exports the song as it is now. Resolves once the files are written or the export has failed. */
+  async exportTo(path: string): Promise<void> {
+    if (!path || this.exporting) return;
+    if (!/\.wav$/i.test(path)) path += '.wav';
+    const { exportRate, exportBits, stems } = this.config.files;
+    this.exporting = { file: basename(path), progress: 0 };
+    try {
+      const result = await exportSong(
+        structuredClone(this.song),
+        path,
+        { sampleRate: exportRate, bits: exportBits, stems },
+        {
+          write: (p, data) => this.options.writeFile(p, data),
+          progress: (f) => this.exporting && (this.exporting.progress = f),
+          pause: this.options.pause,
+        },
+      );
+      const seconds = result.frames / exportRate;
+      const extra = stems ? ` and ${result.files.length - 1} stems` : '';
+      this.showMessage(`Exported ${basename(path)}${extra}: ${Math.floor(seconds / 60)}:${String(Math.round(seconds % 60)).padStart(2, '0')}`);
+    } catch (err) {
+      this.showMessage(`Could not export: ${problem(err)}`, true);
+    } finally {
+      this.exporting = null;
+    }
+  }
+
+  // --- Config (ConfigHost) -------------------------------------------------------
+
+  get configPath(): string {
+    return this.options.configPath ?? 'config.json';
+  }
+
+  get audioOutput(): string | null {
+    return this.player ? (this.player.output ?? 'audio') : null;
+  }
+
+  get audioProblem(): string | undefined {
+    return this.audioError;
+  }
+
+  get trueColour(): boolean {
+    return this.options.trueColour ?? true;
+  }
+
+  get editStep(): number {
+    return this.pattern.step;
+  }
+
+  set editStep(step: number) {
+    this.pattern.step = step;
+  }
+
+  get rowsPerBeat(): number {
+    return this.song.rowsPerBeat;
+  }
+
+  changeConfig(change: (config: Config) => void): void {
+    change(this.config);
+    const save = this.options.saveConfig;
+    if (!save) return;
+    save(this.config).then(
+      () => (this.configSaved = true),
+      (err: Error) => {
+        this.configSaved = false;
+        this.showMessage(`Could not save settings: ${err.message}`, true);
+      },
+    );
+  }
+
+  loadDevices(): void {
+    if (this.devices || !this.options.listDevices) return;
+    this.devices = [];
+    this.options.listDevices().then(
+      (names) => (this.devices = names),
+      () => (this.devices = []),
+    );
+  }
+
+  /** Reopens the audio output with the config's settings. Resolves once it is open or has failed. */
+  async applyAudio(): Promise<void> {
+    const reopen = this.options.reopenAudio;
+    if (!reopen) {
+      this.showMessage('Restart trkr to use the new audio settings');
+      return;
+    }
+    this.stop();
+    this.player = null;
+    try {
+      this.player = await reopen(this.config.audio);
+      this.audioError = undefined;
+      this.showMessage(`Audio: ${this.player.output ?? 'open'}`);
+    } catch (err) {
+      this.audioError = (err as Error).message.split('\n')[0];
+      this.showMessage(`No audio: ${this.audioError}`, true);
+    }
+  }
+
+  testTone(): void {
+    if (!this.player) {
+      this.showMessage(`No audio: ${this.audioError ?? 'no output'}`, true);
+      return;
+    }
+    const sine = WAVE_PRESETS.find((w) => w.name === 'sine')!;
+    const tone = { ...createInstrument('wave', 'test tone'), table: [...sine.table] };
+    this.player.preview(0, TEST_TONE_NOTE, tone);
+  }
+
+  // --- Drawing -----------------------------------------------------------------
 
   draw(buf: CellBuffer): void {
     if (buf.width < MIN_WIDTH || buf.height < MIN_HEIGHT) {
@@ -250,27 +570,39 @@ export class App {
       p.put(` trkr needs at least ${MIN_WIDTH}×${MIN_HEIGHT}; this terminal is ${buf.width}×${buf.height}.`, T.label);
       return;
     }
+    this.pattern.clampCursor();
     const view: PatternView = { playing: this.playing, follow: this.follow, status: this.status, scope: this.scope };
     this.drawTabBar(new Painter(buf, 0, T.text, T.bg));
 
-    const name = SCREENS[this.screen]!;
-    let hints: [string, string][] = [['Tab', 'screens'], ['Ctrl+Q', 'quit']];
-    let chip: Segment | null = null;
-    if (name === 'Pattern') {
-      this.pattern.infoLine(new Painter(buf, 2, T.text, T.bg), this.fileName, this.dirty);
-      this.pattern.drawPanel(buf, 4, buf.height - 2, view);
-      hints = this.pattern.hints();
-      chip = this.pattern.statusChip(view);
-    } else if (name === 'Kits') {
-      this.kits.draw(buf, 2);
-      hints = this.kits.hints();
-      chip = this.kits.statusChip();
-    } else if (name === 'Instr') {
-      this.instruments.draw(buf, 2);
-      hints = this.instruments.hints();
-      chip = this.instruments.statusChip();
-    } else {
-      new Painter(buf, 2, T.text, T.bg).put(` ${COMING[name] ?? ''}`, T.label);
+    let hints: [string, string][];
+    let chip: Segment | null;
+    switch (this.screenName) {
+      case 'Pattern':
+        this.pattern.infoLine(new Painter(buf, 2, T.text, T.bg), this.fileName, this.dirty);
+        this.pattern.drawPanel(buf, 4, buf.height - 2, view);
+        hints = this.pattern.hints();
+        chip = this.pattern.statusChip(view);
+        break;
+      case 'Instr':
+        this.instruments.draw(buf, 2);
+        hints = this.instruments.hints();
+        chip = this.instruments.statusChip();
+        break;
+      case 'Kits':
+        this.kits.draw(buf, 2);
+        hints = this.kits.hints();
+        chip = this.kits.statusChip();
+        break;
+      case 'Song':
+        this.songScreen.draw(buf, 2, buf.height - 2);
+        hints = this.songScreen.hints();
+        chip = this.songScreen.statusChip();
+        break;
+      case 'Config':
+        this.configScreen.draw(buf, 2);
+        hints = this.configScreen.hints();
+        chip = this.configScreen.statusChip();
+        break;
     }
     this.drawStatusBar(new Painter(buf, buf.height - 1, T.text, T.bg), hints, chip);
   }
@@ -295,10 +627,20 @@ export class App {
   }
 
   private drawStatusBar(p: Painter, hints: [string, string][], chip: Segment | null): void {
+    if (this.prompt) {
+      p.put(' ').put(` ${this.prompt.label} `, T.bg, T.accent, true).put(' ').put(this.prompt.text, T.bright).put(' ', T.bg, T.bright);
+      p.put('  Enter ok · Esc cancel', T.label);
+      return;
+    }
     const message = this.message && this.now() < this.message.until ? this.message : null;
     if (message) {
       // A message takes the whole bar while it shows.
       p.put(' ').put(` ${message.text} `, message.error ? T.bg : T.bright, message.error ? T.red : T.chip, true);
+      return;
+    }
+    if (this.exporting) {
+      const { file, progress } = this.exporting;
+      p.put(' ').put(` Exporting ${file} `, T.bright, T.chip, true).put(` ${Math.floor(progress * 100)}%`, T.label);
       return;
     }
     for (const [key, label] of hints) p.put(` ${key} `, T.bright, T.chip, true).put(` ${label}  `, T.label);
@@ -317,4 +659,14 @@ export function cleanPath(typed: string, home?: string): string {
   else path = path.replace(/\\(.)/g, '$1');
   if (home && (path === '~' || path.startsWith('~/'))) path = home + path.slice(1);
   return path;
+}
+
+/** A short reason a file operation failed. */
+function problem(err: unknown): string {
+  if (err instanceof WavFormatError || err instanceof SongFormatError) return err.message;
+  const code = (err as NodeJS.ErrnoException).code;
+  if (code === 'ENOENT') return 'no such file';
+  if (code === 'EACCES') return 'permission denied';
+  if (code === 'EISDIR') return 'that is a folder';
+  return (err as Error).message;
 }

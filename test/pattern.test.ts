@@ -29,7 +29,7 @@ class FakePlayer implements PlaybackControl {
   }
 }
 
-function setup(options: { path?: string | null; player?: FakePlayer | null; writeFile?: (p: string, t: string) => Promise<void> } = {}) {
+function setup(options: { path?: string | null; player?: FakePlayer | null; writeFile?: (p: string, t: string | Uint8Array) => Promise<void> } = {}) {
   const player = options.player === undefined ? new FakePlayer() : options.player;
   const saved: [string, string][] = [];
   let now = 0;
@@ -38,7 +38,7 @@ function setup(options: { path?: string | null; player?: FakePlayer | null; writ
     path: options.path === undefined ? '/songs/new.json' : options.path,
     player,
     audioError: 'no sound card',
-    writeFile: options.writeFile ?? (async (p, t) => void saved.push([p, t])),
+    writeFile: options.writeFile ?? (async (p, t) => void saved.push([p, String(t)])),
     now: () => now,
   });
   return { app, player, saved, advance: (ms: number) => (now += ms) };
@@ -280,8 +280,10 @@ describe('the app', () => {
     type(app, '\t');
     expect(screenText(app).lines()[4]).toContain('BUILT-IN KITS');
     type(app, '\t');
-    expect(screenText(app).lines()[2]).toContain('phase 6');
-    type(app, '\x1b[Z');
+    expect(screenText(app).lines()[2]).toContain(' SONG ');
+    type(app, '\t');
+    expect(screenText(app).lines()[2]).toContain(' CONFIG ');
+    type(app, '\x1b[Z\x1b[Z');
     type(app, '\x1b[Z');
     type(app, '\x1b[Z\x1b[Z');
     expect(app.screen).toBe(4);
@@ -297,7 +299,7 @@ describe('the app', () => {
     expect(app.dirty).toBe(true);
     expect(screenText(app).lines()[2]).toContain('new.json ●');
     type(app, '\x13');
-    await Promise.resolve();
+    await new Promise((resolve) => setImmediate(resolve));
     expect(saved).toHaveLength(1);
     expect(saved[0]![0]).toBe('/songs/new.json');
     expect(JSON.parse(saved[0]![1]).patterns[0].rows[0][0].note).toBe(60);
@@ -305,12 +307,18 @@ describe('the app', () => {
     expect(screenText(app).lines()[33]).toContain('Saved new.json');
   });
 
-  it('says why it cannot save', async () => {
-    const noPath = setup({ path: null });
-    type(noPath.app, '\x13');
-    await Promise.resolve();
-    expect(screenText(noPath.app).lines()[33]).toContain('Start trkr with a file name');
+  it('asks for a file name when the song has none, then saves there', async () => {
+    const { app, saved } = setup({ path: null });
+    type(app, '\x13');
+    expect(screenText(app).lines()[33]).toContain('Save as  ~/Music/trkr/untitled.json');
+    type(app, '\x15~/songs/tune\r'); // Ctrl+U clears the suggestion
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(saved[0]![0]).toBe('~/songs/tune.json'); // no home folder given: ~ stays
+    expect(app.path).toBe('~/songs/tune.json');
+    expect(screenText(app).lines()[33]).toContain('Saved tune.json');
+  });
 
+  it('says why it cannot save', async () => {
     const failing = setup({ writeFile: async () => Promise.reject(new Error('disk full')) });
     type(failing.app, 'z\x13');
     await new Promise((r) => setTimeout(r, 0));

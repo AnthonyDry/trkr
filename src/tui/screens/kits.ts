@@ -6,7 +6,7 @@ import { setInstrument, type Command } from '../../core/commands';
 import { createKitInstrument, MAX_CHOKE_GROUP, MAX_DRUM_PITCH } from '../../core/instruments';
 import { noteName } from '../../core/notes';
 import type { DrumTweak, Instrument, KitInstrument, Song } from '../../core/song';
-import { renderedKit } from '../../engine/kits/bank';
+import { anyRenderedKit } from '../../engine/kits/bank';
 import {
   builtInKits,
   DRUM_COUNT,
@@ -36,7 +36,7 @@ export const KIT_COLUMNS = ['pitch', 'volume', 'pan', 'choke'] as const;
 export type KitColumn = (typeof KIT_COLUMNS)[number];
 
 const LIST_WIDTH = 30;
-/** The rate drum shapes are measured at; the shape doesn't depend on it. */
+/** The rate drum shapes are measured at when no rendering exists yet; the shape doesn't depend on it. */
 const SHAPE_RATE = 44100;
 const KEYS = 'ZSXDCVGBHNJM';
 
@@ -235,7 +235,7 @@ export class KitsScreen {
   private drumRows(): BoxRow[] {
     const kit = this.kit;
     const editing = this.editing;
-    const rendered = renderedKit(kit, SHAPE_RATE);
+    const rendered = anyRenderedKit(kit, SHAPE_RATE);
     const rows: BoxRow[] = [{ segs: [['KEY NOTE SOUND        SHAPE       PIT VOL PAN  CH ', T.label, T.bg, true]] }];
 
     kit.drums.forEach((drum, i) => {
@@ -249,7 +249,7 @@ export class KitsScreen {
       }
       const s = drumSettings(drum, editing?.tweaks[i]);
       const colour = DRUM_COLOURS[ROLE_CATEGORY[i]!];
-      segs.push([DRUM_ROLES[i]!.padEnd(13), on ? T.bright : T.text, bg], [shapeText(rendered?.drums[i] ?? null, SHAPE_RATE).padEnd(11), colour, bg], ['  ', T.text, bg]);
+      segs.push([DRUM_ROLES[i]!.padEnd(13), on ? T.bright : T.text, bg], [shapeText(rendered?.kit.drums[i] ?? null, rendered?.rate ?? SHAPE_RATE).padEnd(11), colour, bg], ['  ', T.text, bg]);
       const cell = (column: KitColumn, text: string, width: number, fg: string, bold = false) => {
         const focused = on && this.column === column;
         if (text.length < width) segs.push([' '.repeat(width - text.length), T.text, bg]);

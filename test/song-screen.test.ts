@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest';
+import { createEmptyPattern } from '../src/core/song';
+import { activity, formatLength } from '../src/tui/screens/song';
+import { NIGHT } from '../src/tui/theme';
+import { flush, harness, KEYS, screenText, statusBar, type } from './app-harness';
+
+function songScreen() {
+  const h = harness();
+  const { song } = h.app;
+  song.patterns = [0, 1, 2].map((i) => createEmptyPattern(16, `p${i}`));
+  song.order = [0, 1, 2, 1];
+  song.loop = null;
+  h.app.screen = 3;
+  return h;
+}
+
+describe('moving through the order list', () => {
+  it('moves the cursor, shared with the Pattern screen, and stops at the ends', () => {
+    const { app } = songScreen();
+    type(app, KEYS.down + KEYS.down);
+    expect(app.pattern.order).toBe(2);
+    expect(app.pattern.patternIndex).toBe(2);
+    type(app, KEYS.pageDown);
+    expect(app.pattern.order).toBe(3);
+    type(app, KEYS.home);
+    expect(app.pattern.order).toBe(0);
+    type(app, KEYS.up);
+    expect(app.pattern.order).toBe(0);
+    type(app, KEYS.end);
+    expect(statusBar(app)).toContain('ORD 03 · PAT 01');
+  });
+
+  it('plays the song from the entry under the cursor with Enter', () => {
+    const { app, player } = songScreen();
+    type(app, KEYS.down + KEYS.down + KEYS.enter);
+    expect(player.plays).toEqual([{ from: { order: 2, row: 0 }, patternLoop: false }]);
+  });
+});
+
+describe('editing the order list', () => {
+  it('+ and − change the pattern of an entry; + past the last adds an empty pattern, which undo removes', () => {
+    const { app } = songScreen();
+    type(app, KEYS.down + '+');
+    expect(app.song.order).toEqual([0, 2, 2, 1]);
+    type(app, '+');
+    expect(app.song.order).toEqual([0, 3, 2, 1]);
+    expect(app.song.patterns).toHaveLength(4);
+    expect(app.song.patterns[3]!.length).toBe(16); // as long as the pattern it replaced
+    expect(statusBar(app)).toContain('Pattern 03 is new and empty');
+    type(app, '---');
+    expect(app.song.order).toEqual([0, 0, 2, 1]);
+    type(app, '-');
+    expect(app.song.order[1]).toBe(0); // no pattern below 00
+    type(app, KEYS.undo.repeat(4));
+    expect(app.song.order).toEqual([0, 2, 2, 1]);
+    expect(app.song.patterns).toHaveLength(3);
+  });
+
+  it('Insert repeats the entry below it; Delete removes it but never the last one', () => {
+    const { app } = songScreen();
+    type(app, KEYS.down + KEYS.insert);
+    expect(app.song.order).toEqual([0, 1, 1, 2, 1]);
+    expect(app.pattern.order).toBe(2);
+    type(app, KEYS.delete + KEYS.delete);
+    expect(app.song.order).toEqual([0, 1, 1]);
+    expect(app.pattern.order).toBe(2);
+    type(app, KEYS.backspace + KEYS.backspace);
+    expect(app.song.order).toEqual([0]);
+    type(app, KEYS.delete);
+    expect(app.song.order).toEqual([0]);
+    expect(statusBar(app)).toContain('needs at least one order entry');
+  });
+
+  it('keeps the loop on the same entries when entries are added or removed around it', () => {
+    const { app } = songScreen();
+    app.song.loop = [1, 2];
+    type(app, KEYS.insert); // after entry 0, before the loop
+    expect(app.song.loop).toEqual([2, 3]);
+    type(app, KEYS.down + KEYS.insert); // after the loop's first entry: inside it
+    expect(app.song.loop).toEqual([2, 4]);
+    type(app, KEYS.end + KEYS.insert); // after it
+    expect(app.song.order).toHaveLength(7);
+    expect(app.song.loop).toEqual([2, 4]);
+    type(app, KEYS.home + KEYS.delete); // before it
+    expect(app.song.loop).toEqual([1, 3]);
+    type(app, KEYS.down + KEYS.delete + KEYS.delete); // inside it
+    expect(app.song.loop).toEqual([1, 1]);
+    type(app, KEYS.up + KEYS.down + KEYS.delete); // the last entry of the loop
+    expect(app.song.loop).toBeNull();
+  });
+
+  it('L starts a loop, stretches it to the cursor, and turns it off from inside', () => {
+    const { app } = songScreen();
+    type(app, KEYS.down + 'l');
+    expect(app.song.loop).toEqual([1, 1]);
+    expect(screenText(app)[2]).toContain('LOOP 01–01');
+    type(app, KEYS.down + KEYS.down + 'L');
+    expect(app.song.loop).toEqual([1, 3]);
+    type(app, KEYS.home + 'l');
+    expect(app.song.loop).toEqual([0, 3]);
+    type(app, KEYS.down + 'l');
+    expect(app.song.loop).toBeNull();
+    expect(screenText(app)[2]).toContain('NO LOOP');
+    type(app, KEYS.undo);
+    expect(app.song.loop).toEqual([0, 3]);
+  });
+
+  it('sends every change to the audio worker', () => {
+    const { app, player } = songScreen();
+    type(app, 'l' + KEYS.insert);
+    expect(player.edits.map((e) => e.kind)).toEqual(['setOrder', 'setOrder']);
+  });
+});
+
+describe('song and pattern settings', () => {
+  it('names a pattern with N, and the song with S', () => {
+    const { app } = songScreen();
+    type(app, KEYS.down + 'n');
+    expect(statusBar(app)).toContain('Name of pattern 01  p1');
+    type(app, KEYS.clearLine + 'verse' + KEYS.enter);
+    expect(app.song.patterns[1]!.name).toBe('verse');
+    type(app, 's' + KEYS.clearLine + 'my tune' + KEYS.enter);
+    expect(app.song.name).toBe('my tune');
+    expect(screenText(app)[2]).toContain('SONG my tune');
+    type(app, 's' + KEYS.clearLine + KEYS.enter);
+    expect(app.song.name).toBe('untitled');
+  });
+
+  it('sets a pattern’s rows with R, keeping the notes that still fit, and undo brings back the rest', () => {
+    const { app } = songScreen();
+    app.song.patterns[0]!.rows[2]![0] = { note: 60, inst: 1, vol: null, fx: null };
+    app.song.patterns[0]!.rows[10]![0] = { note: 62, inst: 1, vol: null, fx: null };
+    type(app, 'r' + KEYS.clearLine + '8' + KEYS.enter);
+    expect(app.song.patterns[0]!.length).toBe(8);
+    expect(app.song.patterns[0]!.rows).toHaveLength(8);
+    expect(app.song.patterns[0]!.rows[2]![0]!.note).toBe(60);
+    type(app, 'r' + KEYS.clearLine + '32' + KEYS.enter);
+    expect(app.song.patterns[0]!.rows).toHaveLength(32);
+    expect(app.song.patterns[0]!.rows[10]![0]!.note).toBeNull();
+    type(app, KEYS.undo + KEYS.undo);
+    expect(app.song.patterns[0]!.rows[10]![0]!.note).toBe(62);
+  });
+
+  it('sets the tempo with T and rows per beat with B, refusing values out of range', () => {
+    const { app, player } = songScreen();
+    type(app, 't' + KEYS.clearLine + '140' + KEYS.enter);
+    expect(app.song.bpm).toBe(140);
+    expect(player.edits.at(-1)).toEqual({ kind: 'setSongInfo', info: { bpm: 140 } });
+    type(app, 't' + KEYS.clearLine + '999' + KEYS.enter);
+    expect(app.song.bpm).toBe(140);
+    expect(statusBar(app)).toContain('BPM must be a whole number from 32 to 300');
+    type(app, 'b' + KEYS.clearLine + '3' + KEYS.enter);
+    expect(app.song.rowsPerBeat).toBe(3);
+    type(app, 'b' + KEYS.clearLine + 'x' + KEYS.enter);
+    expect(statusBar(app)).toContain('Rows per beat must be');
+  });
+
+  it('cancels a prompt with Escape, without stopping or changing anything', () => {
+    const { app, player } = songScreen();
+    type(app, 't');
+    type(app, '99');
+    type(app, KEYS.escape);
+    expect(app.prompting).toBe(false);
+    expect(app.song.bpm).toBe(125);
+    expect(player.stops).toBe(0);
+  });
+
+  it('does not mark the song changed when a value is entered unchanged', () => {
+    const { app } = songScreen();
+    type(app, 't' + KEYS.enter);
+    expect(app.dirty).toBe(false);
+  });
+});
+
+describe('drawing', () => {
+  it('lists each pattern once with its length and uses, and scrolls a long order list', async () => {
+    const { app } = songScreen();
+    let lines = screenText(app);
+    expect(lines.join('\n')).toMatch(/01 p1 +16 rows {2}×2/);
+    app.song.order = Array.from({ length: 60 }, (_, i) => i % 3);
+    app.pattern.order = 50;
+    lines = screenText(app);
+    expect(lines.join('\n')).toContain('▸32');
+    expect(lines.join('\n')).not.toContain(' 00   00 ');
+    await flush();
+  });
+
+  it('shows all key hints on a tall terminal and the first two on a short one', () => {
+    const { app } = songScreen();
+    expect(screenText(app, 92, 34).join('\n')).toContain('S song name');
+    expect(screenText(app, 92, 24).join('\n')).not.toContain('S song name');
+  });
+
+  it('measures activity per third of a pattern, weighted by volume, in the most used instrument’s colour', () => {
+    const p = createEmptyPattern(12);
+    expect(activity(p, 0)).toEqual({ text: '···', colour: NIGHT.dim });
+    for (let r = 0; r < 4; r++) p.rows[r]![0] = { note: 60, inst: 3, vol: null, fx: null }; // every row of the first third
+    p.rows[4]![0] = { note: 60, inst: 3, vol: 0x10, fx: null }; // one quiet note in the second
+    p.rows[5]![0] = { note: -1, inst: 4, vol: null, fx: null }; // a note-off doesn't count
+    const a = activity(p, 0);
+    expect(a.text).toBe('█▁ ');
+    expect(a.colour).toBe('#7dcfff');
+  });
+
+  it('formats song lengths as minutes and seconds', () => {
+    expect(formatLength(0)).toBe('0:00');
+    expect(formatLength(61.6)).toBe('1:02');
+  });
+});

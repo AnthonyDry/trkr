@@ -52,6 +52,12 @@ export class PatternScreen {
 
   constructor(private readonly song: Song) {}
 
+  /** Keeps the cursor inside the song after the order list or a pattern's length changed. */
+  clampCursor(): void {
+    this.order = clamp(this.order, 0, Math.max(0, this.song.order.length - 1));
+    this.row = clamp(this.row, 0, this.pattern.length - 1);
+  }
+
   get patternIndex(): number {
     return this.song.order[this.order] ?? 0;
   }
@@ -287,7 +293,8 @@ export class PatternScreen {
     for (let i = 0; i < count; i++) {
       const r = first + i;
       const p = line();
-      const kind = r % 16 === 0 ? 'bar' : r % 4 === 0 ? 'beat' : 'row';
+      const beat = Math.max(1, this.song.rowsPerBeat);
+      const kind = r % (beat * 4) === 0 ? 'bar' : r % beat === 0 ? 'beat' : 'row';
       const isPlay = r === playRow;
       const isCursorRow = editing && r === this.row;
       const rowBg = isPlay ? T.play : isCursorRow ? T.edit : T[kind];

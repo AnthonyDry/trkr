@@ -1,14 +1,14 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import pkg from '../package.json';
 import { AudioOutputError, Player } from './audio/player';
 import { listOutputDevices, loadWebAudio } from './audio/out-webaudio';
-import { encodeWav } from './audio/wav';
-import { BACKENDS, ConfigError, loadConfig, type Backend, type Config } from './config';
+import { exportSong } from './audio/export';
+import { BACKENDS, ConfigError, configPath, loadConfig, saveConfig, type AudioConfig, type Backend, type Config } from './config';
 import { parseSong, SongFormatError } from './core/serialize';
 import type { Song } from './core/song';
-import { renderSong } from './engine/engine';
 import type { EngineStatus } from './audio/protocol';
 import { createStarterSong } from './core/demo';
 import { App } from './tui/app';
@@ -110,9 +110,7 @@ async function render(args: string[], io: Io): Promise<number> {
   const [input, output, ...extra] = args;
   if (!input || !output || extra.length > 0) throw new UsageError('render needs a song and an output file');
   const song = await readSong(input);
-  const samples = renderSong(song, DEFAULT_SAMPLE_RATE);
-  await writeFile(output, encodeWav(samples, 2, DEFAULT_SAMPLE_RATE));
-  const frames = samples.length / 2;
+  const { frames } = await exportSong(song, output, { sampleRate: DEFAULT_SAMPLE_RATE, bits: 16, stems: false }, { write: writeFile, pause: async () => {} });
   io.out(`Wrote ${output}: ${frames} frames, ${formatDuration(frames / DEFAULT_SAMPLE_RATE)} at ${DEFAULT_SAMPLE_RATE} Hz`);
   return 0;
 }
@@ -248,16 +246,19 @@ async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
   }
 
   const config = await deps.loadConfig();
+  // Command-line audio options apply to this run only; they aren't saved.
   const audio = { ...config.audio, ...(backend && { backend }), ...(values.device && { device: values.device }) };
   let app: App | null = null;
   let player: Player | null = null;
   let audioError: string | undefined;
-  try {
-    player = await deps.openPlayer(song, {
-      audio,
+  const open = (settings: AudioConfig) =>
+    deps.openPlayer(app?.song ?? song, {
+      audio: settings,
       onStatus: (s) => app?.onStatus(s),
       onError: (message) => app?.showMessage(`Audio stopped: ${message}`, true),
     });
+  try {
+    player = await open(audio);
   } catch (err) {
     if (!(err instanceof AudioOutputError)) throw err;
     audioError = err.message;
@@ -268,17 +269,45 @@ async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
     path,
     player,
     audioError,
-    writeFile: (p, text) => writeFile(p, text),
+    writeFile: writeFileSafely,
     readFile: (p) => readFile(p),
+    removeFile: (p) => rm(p, { force: true }),
     home: homedir(),
+    config,
+    configPath: configPath(),
+    saveConfig: (c) => saveConfig(c),
+    listDevices: async () => (await listOutputDevices(await loadWebAudio())).map((d) => d.label),
+    reopenAudio: async (settings) => {
+      await player?.close();
+      player = null;
+      player = await open(settings);
+      return player;
+    },
+    trueColour: /truecolor|24bit/i.test(process.env.COLORTERM ?? ''),
   });
   if (audioError) app.showMessage(`No audio: ${audioError}`, true);
   try {
-    await runApp(app, term);
+    await runApp(app, term, { tick: () => app?.tick() });
   } finally {
     await player?.close();
   }
   return 0;
+}
+
+/**
+ * Writes to a temporary file next to `path`, then renames it into place, so
+ * a crash or a full disk never leaves a half-written song behind.
+ */
+export async function writeFileSafely(path: string, data: string | Uint8Array): Promise<void> {
+  await mkdir(dirname(path), { recursive: true });
+  const temp = `${path}.${process.pid}.tmp`;
+  try {
+    await writeFile(temp, data);
+    await rename(temp, path);
+  } catch (err) {
+    await rm(temp, { force: true });
+    throw err;
+  }
 }
 
 async function devices(io: Io): Promise<number> {

@@ -1,11 +1,14 @@
-// WAV writer: 16-bit PCM, interleaved.
+// WAV writer and reader. The writer makes 16 or 24-bit PCM, interleaved.
 
 import { floatToInt16 } from '../core/serialize';
 
 const HEADER_BYTES = 44;
+export const WAV_BITS = [16, 24] as const;
+export type WavBits = (typeof WAV_BITS)[number];
 
-export function encodeWav(samples: Float32Array, channels: number, sampleRate: number): Buffer {
-  const dataBytes = samples.length * 2;
+export function encodeWav(samples: Float32Array, channels: number, sampleRate: number, bits: WavBits = 16): Buffer {
+  const bytes = bits / 8;
+  const dataBytes = samples.length * bytes;
   const buf = Buffer.alloc(HEADER_BYTES + dataBytes);
   buf.write('RIFF', 0, 'ascii');
   buf.writeUInt32LE(36 + dataBytes, 4);
@@ -15,13 +18,15 @@ export function encodeWav(samples: Float32Array, channels: number, sampleRate: n
   buf.writeUInt16LE(1, 20); // PCM
   buf.writeUInt16LE(channels, 22);
   buf.writeUInt32LE(sampleRate, 24);
-  buf.writeUInt32LE(sampleRate * channels * 2, 28); // byte rate
-  buf.writeUInt16LE(channels * 2, 32); // block align
-  buf.writeUInt16LE(16, 34); // bits per sample
+  buf.writeUInt32LE(sampleRate * channels * bytes, 28); // byte rate
+  buf.writeUInt16LE(channels * bytes, 32); // block align
+  buf.writeUInt16LE(bits, 34);
   buf.write('data', 36, 'ascii');
   buf.writeUInt32LE(dataBytes, 40);
   for (let i = 0; i < samples.length; i++) {
-    buf.writeInt16LE(floatToInt16(samples[i] ?? 0), HEADER_BYTES + i * 2);
+    const v = samples[i] ?? 0;
+    if (bits === 16) buf.writeInt16LE(floatToInt16(v), HEADER_BYTES + i * 2);
+    else buf.writeIntLE(Math.round(Math.max(-1, Math.min(1, v)) * 8388607), HEADER_BYTES + i * 3, 3);
   }
   return buf;
 }

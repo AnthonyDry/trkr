@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { parseNote } from '../src/core/notes';
 import { createEmptyPattern, createEmptySong, NOTE_OFF, type Instrument, type KitInstrument, type Song } from '../src/core/song';
 import { STANDARD_MIX } from '../src/engine/kits/registry';
+import { DEFAULT_CONFIG } from '../src/config';
 import { App, newFrame, type PlaybackControl } from '../src/tui/app';
 import { key } from '../src/tui/input';
 import type { CellBuffer } from '../src/tui/screen';
@@ -198,3 +199,85 @@ describe('kits screen against the mockup', () => {
 // - The kit list has the 4 kits built so far (rows 9–22 of the left box;
 //   checked separately above, shifted).
 const KIT_DIFFERENCES = (x: number, y: number) => (y >= 6 && y <= 17 && x >= 55 && x <= 65) || (y >= 9 && y <= 22 && x < 30);
+
+// The Song mockup's arrangement: pattern names and lengths, the order list,
+// and per pattern and track the activity bars and instrument it shows.
+const ARRANGEMENT: Record<number, { name: string; length: number; tracks: ([string, number] | null)[] }> = {
+  0: { name: 'intro', length: 40, tracks: [['▂▄▂', 4], null, ['▃▃▃', 3], ['▁▂▃', 8]] },
+  1: { name: 'verse a', length: 40, tracks: [['▅▃▆', 1], ['▃▃▃', 7], ['▆▆▆', 3], ['▇▅▇', 8]] },
+  2: { name: 'verse b', length: 40, tracks: [['▆▄▇', 1], ['▄▃▄', 7], ['▆▆▆', 3], ['▇▅▇', 8]] },
+  3: { name: 'outro', length: 40, tracks: [['▄▂▁', 4], ['▂▁ ', 7], ['▄▂▁', 3], ['▅▃▁', 8]] },
+  4: { name: 'end', length: 20, tracks: [['▁  ', 4], null, ['▂  ', 3], ['▃  ', 8]] },
+  5: { name: 'chorus', length: 40, tracks: [['▇▆█', 2], ['▆▇▆', 7], ['▇▇▇', 3], ['█▇█', 8]] },
+  6: { name: 'break', length: 20, tracks: [null, ['▅▃▅', 9], null, ['▇▇▅', 8]] },
+};
+
+/** Fills each third of a track with notes loud enough, together, to draw the bar character given. */
+function arrangementSong(): Song {
+  const song = mockupSong();
+  song.name = 'my-song';
+  song.patterns = Object.values(ARRANGEMENT).map(({ name, length, tracks }) => {
+    const pattern = createEmptyPattern(length, name);
+    tracks.forEach((track, t) => {
+      if (!track) return;
+      [...track[0]].forEach((bar, third) => {
+        const from = Math.floor((third * length) / 3);
+        const rows = Math.floor(((third + 1) * length) / 3) - from;
+        const level = '▁▂▃▄▅▆▇█'.indexOf(bar) + 1; // 0 for a space
+        // Full-volume notes, then one quieter note for the rest of the height.
+        const energy = (level * rows) / 8;
+        const full = Math.floor(energy);
+        const rest = Math.round((energy - full) * 0x40);
+        for (let r = 0; r < full; r++) pattern.rows[from + r]![t] = { note: 48, inst: track[1], vol: null, fx: null };
+        if (rest > 0) pattern.rows[from + full]![t] = { note: 48, inst: track[1], vol: rest, fx: null };
+      });
+    });
+    return pattern;
+  });
+  song.order = [0, 1, 2, 5, 5, 6, 1, 2, 5, 5, 3, 4];
+  song.loop = [2, 5];
+  return song;
+}
+
+describe('song screen against the mockup', () => {
+  it('matches the Song mockup, on order entry 03 with a loop from 02 to 05', () => {
+    const expected = fixture('song');
+    const app = new App({ song: arrangementSong(), path: '/songs/my-song.json', player: fakePlayer, writeFile: async () => {} });
+    app.screen = 3;
+    app.pattern.order = 3;
+    const buf = newFrame(expected.width, expected.height);
+    app.draw(buf);
+    expect(differences(buf, expected, SONG_DIFFERENCES)).toEqual([]);
+  });
+});
+
+// Where the Song screen differs from its mockup on purpose:
+// - LENGTH is worked out from the song: 440 rows at 128 BPM is 0:52, not
+//   the mockup's 3:12.
+// - The tab bar counts 0C order entries; the mockup copies "12" from the
+//   other mockups, whose songs are longer.
+const SONG_DIFFERENCES = (x: number, y: number) => (y === 2 && x >= 47 && x <= 50) || (y === 0 && x >= 81 && x <= 90);
+
+describe('config screen against the mockup', () => {
+  it('matches the Config mockup, with the theme setting focused', () => {
+    const expected = fixture('config');
+    const config = structuredClone(DEFAULT_CONFIG);
+    config.audio = { ...config.audio, device: 'MacBook Pro Speakers', bufferFrames: 256 };
+    config.files.songs = '~/music/trkr';
+    const player = { ...fakePlayer, output: 'webaudio (MacBook Pro Speakers)' };
+    const app = new App({ song: mockupSong(), path: null, player, writeFile: async () => {}, config, configPath: '/Users/me/.config/trkr/config.json', trueColour: true });
+    app.kitty = true;
+    app.configSaved = true;
+    app.screen = 4;
+    app.configScreen.focus = 'theme';
+    app.pattern.order = 3;
+    const buf = newFrame(expected.width, expected.height);
+    app.draw(buf);
+    expect(differences(buf, expected, CONFIG_DIFFERENCES)).toEqual([]);
+  });
+});
+
+// Where the Config screen differs from its mockup on purpose:
+// - Only the QWERTY layout exists until the polish phase, so the layout
+//   picker says QWERTY, not Swedish QWERTY (row 13).
+const CONFIG_DIFFERENCES = (x: number, y: number) => y === 13 && x >= 16 && x < 44;

@@ -112,6 +112,13 @@ export class Player {
     this.send({ type: 'preview', slot, note, instrument });
   }
 
+  /** Replaces the worker's song with `song`, for a newly opened file. */
+  load(song: Song): void {
+    this.stop();
+    this.sendKits(song.instruments);
+    this.send({ type: 'load', song });
+  }
+
   /** Apply the same edit to the UI's own song; the worker keeps a copy. */
   edit(edit: SongEdit): void {
     if (edit.kind === 'setInstrument' && edit.instrument) this.sendKits([edit.instrument]);

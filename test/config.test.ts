@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { ConfigError, configPath, DEFAULT_CONFIG, loadConfig, parseConfig } from '../src/config';
+import { ConfigError, configPath, DEFAULT_CONFIG, loadConfig, parseConfig, saveConfig } from '../src/config';
 
 describe('configPath', () => {
   it('uses ~/.config/trkr, or XDG_CONFIG_HOME when set', () => {
@@ -60,6 +60,42 @@ describe('loadConfig', () => {
       expect((await loadConfig(path)).audio.device).toBe('none');
     } finally {
       await rm(dir, { recursive: true });
+    }
+  });
+});
+
+describe('display, keyboard and files settings', () => {
+  it('fills in missing sections and fields from the defaults', () => {
+    const config = parseConfig(JSON.stringify({ files: { stems: true } }));
+    expect(config.files).toEqual({ ...DEFAULT_CONFIG.files, stems: true });
+    expect(config.display).toEqual(DEFAULT_CONFIG.display);
+    expect(config.keyboard).toEqual(DEFAULT_CONFIG.keyboard);
+  });
+
+  it('rejects values it cannot use, saying which', () => {
+    const bad = (raw: unknown) => () => parseConfig(JSON.stringify(raw), 'c.json');
+    expect(bad({ display: 'dark' })).toThrow('c.json: display must be an object');
+    expect(bad({ display: { theme: 'neon' } })).toThrow(/display.theme must be one of night, dusk, paper, 256/);
+    expect(bad({ display: { follow: 'yes' } })).toThrow(/display.follow must be true or false/);
+    expect(bad({ keyboard: { layout: 'colemak' } })).toThrow(/keyboard.layout/);
+    expect(bad({ keyboard: { editStep: 17 } })).toThrow(/keyboard.editStep/);
+    expect(bad({ files: { songs: ' ' } })).toThrow(/files.songs/);
+    expect(bad({ files: { exportRate: 22050 } })).toThrow(/files.exportRate must be one of 44100, 48000/);
+    expect(bad({ files: { exportBits: 8 } })).toThrow(/files.exportBits/);
+    expect(bad({ files: { autosaveMinutes: 3 } })).toThrow(/files.autosaveMinutes/);
+  });
+
+  it('saves the config so that it loads back the same, creating the folder', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'trkr-'));
+    try {
+      const path = join(dir, 'trkr', 'config.json');
+      const config = structuredClone(DEFAULT_CONFIG);
+      config.files.autosaveMinutes = 5;
+      config.audio.device = 'Headphones';
+      await saveConfig(config, path);
+      expect(await loadConfig(path)).toEqual(config);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
     }
   });
 });

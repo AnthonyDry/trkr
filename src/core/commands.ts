@@ -2,8 +2,18 @@
 // change and the edits that undo it. The UI applies the edits to its own song
 // and sends the same edits to the audio worker.
 
-import { applyEdit, type SongEdit } from './edits';
-import { createEmptyCell, type Cell, type Instrument, type Sample, type Song, type TrackSettings } from './song';
+import { applyEdit, type SongEdit, type SongInfo } from './edits';
+import {
+  createEmptyCell,
+  createEmptyPattern,
+  MAX_PATTERN_LENGTH,
+  type Cell,
+  type Instrument,
+  type Pattern,
+  type Sample,
+  type Song,
+  type TrackSettings,
+} from './song';
 
 export interface Command {
   edits: SongEdit[];
@@ -40,6 +50,59 @@ export function loadSample(song: Song, slot: number, sample: Sample, instrument:
       { kind: 'setInstrument', slot, instrument: structuredClone({ ...instrument, sample: index }) as Instrument },
     ],
     inverse: [{ kind: 'setInstrument', slot, instrument: structuredClone(song.instruments[slot] ?? null) }],
+    undoable: true,
+  };
+}
+
+export function setSongInfo(song: Song, info: Partial<SongInfo>): Command {
+  const old: Partial<SongInfo> = {};
+  for (const key of Object.keys(info) as (keyof SongInfo)[]) (old as Record<string, unknown>)[key] = song[key];
+  return { edits: [{ kind: 'setSongInfo', info: { ...info } }], inverse: [{ kind: 'setSongInfo', info: old }], undoable: true };
+}
+
+export function setOrder(song: Song, order: number[], loop: [number, number] | null): Command {
+  return {
+    edits: [{ kind: 'setOrder', order: [...order], loop }],
+    inverse: [{ kind: 'setOrder', order: [...song.order], loop: song.loop }],
+    undoable: true,
+  };
+}
+
+/**
+ * Points order entry `at` at `pattern`, first adding empty patterns up to it
+ * if it doesn't exist yet. Undo removes the added patterns again.
+ */
+export function setOrderPattern(song: Song, at: number, pattern: number): Command {
+  const order = [...song.order];
+  order[at] = pattern;
+  const edits: SongEdit[] = [];
+  const inverse: SongEdit[] = [];
+  const length = song.patterns[song.order[at] ?? 0]?.length;
+  for (let index = song.patterns.length; index <= pattern; index++) {
+    edits.push({ kind: 'setPattern', index, pattern: createEmptyPattern(length) });
+    inverse.push({ kind: 'setPattern', index, pattern: null });
+  }
+  edits.push({ kind: 'setOrder', order, loop: song.loop });
+  // Undo applies the inverse edits last to first, so each sits beside the edit it undoes.
+  inverse.push({ kind: 'setOrder', order: [...song.order], loop: song.loop });
+  return { edits, inverse, undoable: true };
+}
+
+/** Renames a pattern or changes its length. Shortening drops the rows past the end; undo brings them back. */
+export function setPatternInfo(song: Song, index: number, info: { name?: string; length?: number }): Command {
+  const old = song.patterns[index];
+  if (!old) return { edits: [], inverse: [], undoable: false };
+  const next: Pattern = structuredClone(old);
+  if (info.name !== undefined) next.name = info.name;
+  if (info.length !== undefined) {
+    next.length = Math.max(1, Math.min(MAX_PATTERN_LENGTH, info.length));
+    const blank = createEmptyPattern(next.length);
+    while (next.rows.length < next.length) next.rows.push(blank.rows[next.rows.length]!);
+    next.rows.length = next.length;
+  }
+  return {
+    edits: [{ kind: 'setPattern', index, pattern: next }],
+    inverse: [{ kind: 'setPattern', index, pattern: structuredClone(old) }],
     undoable: true,
   };
 }
@@ -103,6 +166,12 @@ export class History {
   seal(): void {
     const last = this.done.at(-1);
     if (last) last.mergeKey = undefined;
+  }
+
+  /** Forgets everything, for a newly opened song. */
+  clear(): void {
+    this.done = [];
+    this.undone = [];
   }
 
   undo(song: Song): SongEdit[] | null {
