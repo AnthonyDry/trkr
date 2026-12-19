@@ -16,9 +16,11 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
   `cli.js`, `audio-worker.js` (from `src/audio/worker.ts`) and
   `ring-processor.js` (from `src/audio/ring-processor.ts`).
 - Vitest 3 for tests, ESLint 9 with `typescript-eslint` recommended rules.
-- CI (`.github/workflows/ci.yml`) runs `npm run check` and `npm run build`
-  on Linux, macOS and Windows with Node 20 and 22, then packs and runs
-  the tarball.
+- CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and
+  `npm run build` on Linux, macOS and Windows with Node 20 and 22, then
+  packs and runs the tarball. It runs the e2e tests too, but a failure
+  there doesn't fail the job: shared runners are too slow for the
+  dropout checks. Run `npm run check` locally before merging.
 
 ## Commands
 
@@ -196,7 +198,8 @@ what you hear.
 - Commit only when the user asks. Push only when the user asks.
 - Never commit to `main` directly. Branch from an up-to-date
   `origin/main` (github.com/AnthonyDry/trkr), commit there, push the
-  branch and open a pull request against `main`. CI must pass first.
+  branch and open a pull request against `main`. CI must pass, and
+  `npm run check` (with the e2e tests) must pass locally.
 - History stays linear: PRs land with "Rebase and merge" only, never a
   merge commit (and not squash, so each Conventional Commit survives
   for the release notes). To catch up with `main`, rebase the branch

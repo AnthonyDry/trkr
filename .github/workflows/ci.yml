@@ -21,7 +21,18 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - run: npm run check
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run test:unit
+
+      # The e2e tests play real audio through the worker and check for
+      # dropouts. Shared CI machines are too slow and noisy for that to be
+      # reliable, so a failure here is reported but does not fail the job.
+      # Run them locally with `npm run check` before merging.
+      - name: End-to-end tests (not required)
+        run: npm run test:e2e
+        continue-on-error: true
+
       - run: npm run build
 
       # Install the packed tarball the way users will get it, and run it.
