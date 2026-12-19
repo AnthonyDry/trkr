@@ -193,8 +193,9 @@ what you hear.
 
 ## Repo rules
 
-- Commit only when the user asks. Commits go straight to `main`; there is
-  no remote.
+- Commit only when the user asks. Commits go straight to `main`, which
+  tracks `origin` (github.com/AnthonyDry/trkr). Push only when the user
+  asks.
 - Commit messages follow Conventional Commits, so tools such as
   release-please can pick versions and write release notes from them:
   `type(scope): description`, for example `feat(fx): add chorus, delay
