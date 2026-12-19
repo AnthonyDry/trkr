@@ -71,9 +71,51 @@ Run one file with `npx vitest run test/<file>.test.ts`.
 - Never touch the real config or home folder. The harness uses
   `/home/me` paths in memory.
 - Keep tests deterministic: use the harness clock, not real time.
+- Make tests pass on Windows too (see "Windows and other platforms").
 - Restore module state you change (`setKeyLayout('qwerty')` in
   `afterEach`, as `layouts.test.ts` does).
 - Don't leave scratch or debug test files here.
+
+## Windows and other platforms
+
+CI runs every test on Linux, macOS and Windows (Node 22 and 24). Most
+CI failures so far passed on a Mac and failed on Windows. Before you
+push, check a new test against this list:
+
+- **Paths.** Build expected paths with `path.join`, never with `/` in a
+  string: Windows gives `\songs\tune.trkr`. Code that treats paths
+  differently per OS takes the platform as a parameter (`cleanPath(typed,
+  home, platform)`), so tests cover `'win32'` on any machine. A typed
+  backslash is a separator on Windows, not an escape.
+- **Line endings.** `.gitattributes` checks text out as LF everywhere.
+  Tests compare `examples/` and `docs/` byte for byte, so keep it that
+  way, and don't put `\r\n` in files the tests compare.
+- **Replacing an open file.** Windows refuses to rename over, or delete,
+  a file another handle has open (EPERM, EACCES or EBUSY). A test that
+  polls a file with `readFile` while the app saves it can make the save
+  fail. Virus scanners and sync clients do the same to users.
+  `writeFileSafely()` retries the rename for about a second
+  (`renameRetrying()` in `src/main.ts`); write files through it, not with
+  `rename` directly.
+- **Config folder.** Windows reads the config from `%APPDATA%\trkr`, not
+  `$XDG_CONFIG_HOME`. A test that spawns trkr with a scratch config sets
+  both `XDG_CONFIG_HOME` and `APPDATA` (see `test/e2e.test.ts`).
+- **Module paths.** Node won't import an absolute Windows path such as
+  `D:\...\x.js` as a specifier. Use `pathToFileURL()`, or a `blob:` URL
+  as the webaudio worklet does.
+- **Processes and pipes.** No `sh`, `timeout`, `true` or other Unix tools.
+  Spawn `process.execPath` with a script, and expect a reader that stops
+  early to close a pipe (EPIPE) on every OS.
+- **Timing.** Runners are shared and slow. Use the harness clock for
+  anything the app times. Where a real wait can't be avoided, give it
+  room. `waitFor()` in `terminal.test.ts` gives up after 4 s, before
+  Vitest's 5 s timeout, and prints the status bar, so a stuck save shows
+  its "Could not save: ..." message. Underrun counts are only strict on
+  Linux CI and real machines (`strictTiming` in `e2e.test.ts`).
+
+When CI fails on one OS only, read the failing job's log
+(`gh run view <run> --log-failed`) before retrying. A test that only
+fails sometimes is usually one of the cases above.
 
 ## Mockup tests
 
