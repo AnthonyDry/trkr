@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BLOCK_FRAMES, EngineHost } from '../src/audio/host';
 import type { Sink } from '../src/audio/sinks';
@@ -266,7 +267,10 @@ describe('sample instruments', () => {
   const wav = encodeWav(Float32Array.from({ length: 2205 }, (_, i) => Math.sin(i / 5)), 1, 22050);
 
   it('loads a WAV typed at the SAMPLE field, names the instrument after it, and plays it', async () => {
-    const { app, player } = setup({ '/home/me/drums/kick 1.wav': wav });
+    // A path dropped from a macOS or Linux file manager comes backslash-escaped.
+    // On Windows a backslash separates folders, so it is typed plain there.
+    const typed = process.platform === 'win32' ? '~/drums/kick 1.wav' : '~/drums/kick\\ 1.wav';
+    const { app, player } = setup({ [join('/home/me', 'drums', 'kick 1.wav')]: wav });
     type(app, LEFT + LEFT); // pulse → kit → sample
     app.song.instruments[1]!.name = 'sample';
     type(app, 'x');
@@ -274,8 +278,8 @@ describe('sample instruments', () => {
     focusOn(app, 'sample');
     type(app, '\r');
     expect(app.instruments.capturesText).toBe(true);
-    type(app, '~/drums/kick\\ 1.wav');
-    expect(lines(app).lines().join('\n')).toContain('FILE     ~/drums/kick\\ 1.wav');
+    type(app, typed);
+    expect(lines(app).lines().join('\n')).toContain(`FILE     ${typed}`);
     type(app, '\r');
     await flush();
     expect(app.song.samples).toHaveLength(1);

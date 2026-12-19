@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { AudioOutputError } from '../src/audio/player';
 import { FakePlayer, flush, harness, KEYS, screenText, statusBar, type } from './app-harness';
@@ -118,7 +119,7 @@ describe('config screen', () => {
     focus(app, 'songs');
     type(app, KEYS.enter + KEYS.clearLine + '~/tunes' + KEYS.enter);
     expect(app.config.files.songs).toBe('~/tunes');
-    expect(app.songsFolder).toBe('/home/me/tunes');
+    expect(app.songsFolder).toBe(join('/home/me', 'tunes'));
   });
 
   it('explains settings that cannot change here instead of changing them', () => {
