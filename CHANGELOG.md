@@ -74,3 +74,5 @@ The first release.
   escapes, and `~\` expands to the home folder like `~/`.
 - Sound plays on Windows: the webaudio output failed to load its
   worklet there, so trkr always fell back to another output or none.
+- trkr needs Node.js 22 or newer, as its audio library does. On Node 20
+  the webaudio output could not open.
