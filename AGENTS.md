@@ -33,10 +33,10 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
 | `npm run test:e2e` | e2e only (`vitest.e2e.config.ts`) |
 | `npm run typecheck` / `npm run lint` | `tsc --noEmit` / `eslint .` |
 | `npm run build` | build `dist/` |
-| `node dist/cli.js [song.json]` | run the built tracker |
+| `node dist/cli.js [song.trkr]` | run the built tracker |
 
-CLI (`USAGE` in `src/main.ts`): `trkr [song.json]`,
-`trkr play song.json [--once] [--seconds N]`, `trkr render song.json
+CLI (`USAGE` in `src/main.ts`): `trkr [song.trkr]`,
+`trkr play song.trkr [--once] [--seconds N]`, `trkr render song.trkr
 out.wav`, `trkr examples`, `trkr example <name>`, `trkr docs [name]`,
 `trkr devices`, `trkr --version`. The tracker, `example` and `play`
 take `--backend auto|webaudio|sox|aplay|none` and `--device <name>`.
@@ -92,7 +92,7 @@ caching a theme colour (see "Gotchas").
 
 ## Startup
 
-`trkr [song.json]` shows a splash (`src/tui/splash.ts`) on the alternate
+`trkr [song.trkr]` shows a splash (`src/tui/splash.ts`) on the alternate
 screen as soon as it knows it has a terminal, then reads the song, loads
 the config (its theme applies at once), opens the player and hands the
 same session over to the `App`. See "Startup order" in `src/tui/AGENTS.md`.

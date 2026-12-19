@@ -8,7 +8,7 @@ keys for your layout.
 Start trkr with a name for the song:
 
 ```sh
-npx trkr my-song.json
+npx trkr my-song.trkr
 ```
 
 If the file doesn't exist yet, trkr makes it the first time you save.
@@ -147,8 +147,8 @@ it. Press `Space` to play the whole song.
 
 ## 8. Save and export
 
-- `Ctrl+S` saves to `my-song.json`. trkr also autosaves every couple of
-  minutes into `my-song.autosave.json`, and removes that file when you
+- `Ctrl+S` saves to `my-song.trkr`. trkr also autosaves every couple of
+  minutes into `my-song.autosave.trkr`, and removes that file when you
   save.
 - `Ctrl+E` exports a WAV. Press `Enter` to accept the suggested name, or
   type another first. To get one file per track, turn on **Stems** on the
@@ -170,5 +170,5 @@ the start of the session.
   WAV sample or a kit. `Z`, `X` and `C` play it low, middle and high while
   you change it.
 - Choose a theme or your keyboard layout on the **Config** screen.
-- Render a song without opening the editor: `trkr render my-song.json
+- Render a song without opening the editor: `trkr render my-song.trkr
   out.wav`.

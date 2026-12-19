@@ -448,12 +448,12 @@ describe('the app', () => {
   it('asks for a file name when the song has none, then saves there', async () => {
     const { app, saved } = setup({ path: null });
     type(app, '\x13');
-    expect(screenText(app).lines()[33]).toContain(`Save as  ${join('~/Music/trkr', 'untitled.json')}`);
+    expect(screenText(app).lines()[33]).toContain(`Save as  ${join('~/Music/trkr', 'untitled.trkr')}`);
     type(app, '\x15~/songs/tune\r'); // Ctrl+U clears the suggestion
     await new Promise((resolve) => setImmediate(resolve));
-    expect(saved[0]![0]).toBe('~/songs/tune.json'); // no home folder given: ~ stays
-    expect(app.path).toBe('~/songs/tune.json');
-    expect(screenText(app).lines()[33]).toContain('Saved tune.json');
+    expect(saved[0]![0]).toBe('~/songs/tune.trkr'); // no home folder given: ~ stays
+    expect(app.path).toBe('~/songs/tune.trkr');
+    expect(screenText(app).lines()[33]).toContain('Saved tune.trkr');
   });
 
   it('says why it cannot save', async () => {

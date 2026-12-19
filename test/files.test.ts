@@ -11,7 +11,7 @@ describe('saving', () => {
     const { app, files } = harness();
     type(app, 'z' + KEYS.save);
     await flush();
-    expect(parseSong(files.text('/songs/tune.json')).patterns[0]!.rows[0]![0]!.note).toBe(60);
+    expect(parseSong(files.text('/songs/tune.trkr')).patterns[0]!.rows[0]![0]!.note).toBe(60);
     expect(app.dirty).toBe(false);
   });
 
@@ -19,19 +19,38 @@ describe('saving', () => {
     const { app, files } = harness({ path: null });
     app.song.name = 'night drive';
     type(app, KEYS.save);
-    expect(statusBar(app)).toContain(`Save as  ${join('~/Music/trkr', 'night drive.json')}`);
+    expect(statusBar(app)).toContain(`Save as  ${join('~/Music/trkr', 'night drive.trkr')}`);
     type(app, KEYS.enter);
     await flush();
-    expect(files.files.has(join('/home/me/Music/trkr', 'night drive.json'))).toBe(true);
-    expect(app.path).toBe(join('/home/me/Music/trkr', 'night drive.json'));
-    expect(screenText(app)[2]).toContain('night drive.json');
+    expect(files.files.has(join('/home/me/Music/trkr', 'night drive.trkr'))).toBe(true);
+    expect(app.path).toBe(join('/home/me/Music/trkr', 'night drive.trkr'));
+    expect(screenText(app)[2]).toContain('night drive.trkr');
   });
 
-  it('adds .json when it is left out, and handles quoted paths', async () => {
+  it('adds .trkr when it is left out, and handles quoted paths', async () => {
     const { app, files } = harness({ path: null });
     type(app, KEYS.save + KEYS.clearLine + "'/tmp/my song'" + KEYS.enter);
     await flush();
-    expect(files.files.has('/tmp/my song.json')).toBe(true);
+    expect(files.files.has('/tmp/my song.trkr')).toBe(true);
+  });
+
+  it('keeps .json when it is typed', async () => {
+    const { app, files } = harness({ path: null });
+    type(app, KEYS.save + KEYS.clearLine + '/tmp/old.json' + KEYS.enter);
+    await flush();
+    expect([...files.files.keys()]).toEqual(['/tmp/old.json']);
+  });
+
+  it('keeps .json on a song saved under that name, for its file and its autosave', async () => {
+    const { app, files, advance } = harness({ path: '/songs/old.json' });
+    type(app, 'z');
+    advance(2 * 60_000);
+    app.tick();
+    await flush();
+    expect(files.files.has('/songs/old.autosave.json')).toBe(true);
+    type(app, KEYS.save);
+    await flush();
+    expect([...files.files.keys()]).toEqual(['/songs/old.json']);
   });
 
   it('keeps the unsaved mark and says why when saving fails', async () => {
@@ -100,9 +119,9 @@ describe('autosave', () => {
     advance(60_000);
     app.tick();
     await flush();
-    expect(parseSong(files.text('/songs/tune.autosave.json')).patterns[0]!.rows[0]![0]!.note).toBe(60);
-    expect(files.files.has('/songs/tune.json')).toBe(false); // the song file itself is untouched
-    files.files.delete('/songs/tune.autosave.json');
+    expect(parseSong(files.text('/songs/tune.autosave.trkr')).patterns[0]!.rows[0]![0]!.note).toBe(60);
+    expect(files.files.has('/songs/tune.trkr')).toBe(false); // the song file itself is untouched
+    files.files.delete('/songs/tune.autosave.trkr');
     advance(5 * 60_000);
     app.tick();
     await flush();
@@ -111,10 +130,10 @@ describe('autosave', () => {
     advance(2 * 60_000);
     app.tick();
     await flush();
-    expect(files.files.has('/songs/tune.autosave.json')).toBe(true);
+    expect(files.files.has('/songs/tune.autosave.trkr')).toBe(true);
     type(app, KEYS.save);
     await flush();
-    expect([...files.files.keys()]).toEqual(['/songs/tune.json']);
+    expect([...files.files.keys()]).toEqual(['/songs/tune.trkr']);
   });
 
   it('puts an unnamed song’s autosave in the songs folder, and can be turned off', async () => {
@@ -131,7 +150,7 @@ describe('autosave', () => {
     advance(2 * 60_000);
     app.tick();
     await flush();
-    expect(files.files.has(join('/home/me/Music/trkr', 'untitled.autosave.json'))).toBe(true);
+    expect(files.files.has(join('/home/me/Music/trkr', 'untitled.autosave.trkr'))).toBe(true);
   });
 });
 

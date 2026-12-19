@@ -28,7 +28,8 @@ The first release.
   line under the order list adds an empty pattern.
 - Alt+←→ on the Pattern screen switches to the previous or next pattern
   in the song.
-- Files: songs as single JSON files with samples inside, autosave, and
+- Files: songs as single JSON files with samples inside, saved as
+  `.trkr` (`.json` songs open and keep their name), autosave, and
   WAV export at 44.1 or 48 kHz, 16 or 24 bit, with a stem for each track
   that plays. Songs from before 6 tracks (version 1) open with two empty
   tracks added.

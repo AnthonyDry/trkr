@@ -83,13 +83,13 @@ describe('done when: a full song can be written, saved, reopened and exported, a
     type(app, KEYS.clearLine + '~/songs/first' + KEYS.enter);
     await flush();
     expect(app.dirty).toBe(false);
-    const path = join('/home/me', 'songs', 'first.json');
+    const path = join('/home/me', 'songs', 'first.trkr');
     expect(parseSong(files.text(path))).toEqual(written);
 
     // --- Reopen it in a fresh tracker, as after a restart.
     const later = harness({ path: null, song: createStarterSong() });
     later.files.files.set(path, files.files.get(path)!);
-    type(later.app, KEYS.open + KEYS.clearLine + '~/songs/first.json' + KEYS.enter);
+    type(later.app, KEYS.open + KEYS.clearLine + '~/songs/first.trkr' + KEYS.enter);
     await flush();
     expect(later.app.song).toEqual(written);
     expect(later.app.path).toBe(path);

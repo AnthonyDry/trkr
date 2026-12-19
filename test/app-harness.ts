@@ -55,7 +55,7 @@ export function harness(options: Partial<AppOptions> & { config?: Config } = {})
   const savedConfigs: Config[] = [];
   const app = new App({
     song: createStarterSong(),
-    path: '/songs/tune.json',
+    path: '/songs/tune.trkr',
     player,
     writeFile: files.write,
     readFile: files.read,

@@ -15,7 +15,7 @@ it('packs the example songs and every guide alongside the CLI', () => {
     shell: process.platform === 'win32',
   });
   const files = new Set((JSON.parse(out) as { files: { path: string }[] }[])[0]!.files.map((f) => f.path));
-  for (const e of EXAMPLE_SONGS) expect(files).toContain(`examples/${e.name}.json`);
+  for (const e of EXAMPLE_SONGS) expect(files).toContain(`examples/${e.name}.trkr`);
   for (const g of GUIDES) expect(files).toContain(g.file);
   expect(files).toContain('README.md');
   expect(files).toContain('LICENSE');

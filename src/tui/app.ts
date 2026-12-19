@@ -11,7 +11,7 @@ import { DEFAULT_CONFIG, type AudioConfig, type Config } from '../config';
 import { History, type Command } from '../core/commands';
 import type { SongEdit } from '../core/edits';
 import { createInstrument, WAVE_PRESETS } from '../core/instruments';
-import { parseSong, serializeSong, SongFormatError } from '../core/serialize';
+import { autosaveFilePath, parseSong, serializeSong, SONG_EXTENSION, songFilePath, SongFormatError, stripSongExtension } from '../core/serialize';
 import type { Instrument, Song } from '../core/song';
 import type { SongPosition } from '../engine/sequencer';
 import type { Key } from './input';
@@ -411,7 +411,7 @@ export class App implements ConfigHost, FileHost {
   }
 
   private suggestedPath(extension: string): string {
-    if (this.path) return this.path.replace(/\.json$/i, '') + extension;
+    if (this.path) return stripSongExtension(this.path) + extension;
     const name = this.song.name.trim().replace(/[/\\:]/g, '-') || 'untitled';
     return join(this.config.files.songs, name + extension);
   }
@@ -424,7 +424,7 @@ export class App implements ConfigHost, FileHost {
 
   /** Asks for a file name, starting from the current one, and saves there. */
   saveAs(then?: () => void): void {
-    this.ask('Save as', this.path ?? this.suggestedPath('.json'), (typed) =>
+    this.ask('Save as', this.path ?? this.suggestedPath(SONG_EXTENSION), (typed) =>
       void this.saveTo(cleanPath(typed, this.options.home)).then((ok) => ok && then?.()),
     );
   }
@@ -456,7 +456,7 @@ export class App implements ConfigHost, FileHost {
   /** Resolves true once the song is saved, or false if saving failed. */
   async saveTo(path: string): Promise<boolean> {
     if (!path) return false;
-    if (!/\.json$/i.test(path)) path += '.json';
+    path = songFilePath(path);
     try {
       const autosave = this.autosavePath();
       await this.options.writeFile(path, serializeSong(this.song));
@@ -474,8 +474,7 @@ export class App implements ConfigHost, FileHost {
 
   /** Where autosave writes: next to the song, or in the songs folder for an unnamed one. */
   autosavePath(path = this.path): string {
-    if (path) return `${path.replace(/\.json$/i, '')}.autosave.json`;
-    return join(this.songsFolder, 'untitled.autosave.json');
+    return autosaveFilePath(path ?? join(this.songsFolder, 'untitled'));
   }
 
   askOpen(): void {

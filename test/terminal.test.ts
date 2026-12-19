@@ -194,7 +194,7 @@ describe('runApp', () => {
   });
 });
 
-describe('trkr [song.json]', () => {
+describe('trkr [song.trkr]', () => {
   function deps(term: FakeTerminal, open?: (options: PlayerOptions) => Promise<Player>) {
     const calls: string[] = [];
     const player = {
@@ -263,10 +263,10 @@ describe('trkr [song.json]', () => {
       openPlayer: async (song, options) => ((opened = song), d.openPlayer(song, options)),
     });
     await waitFor(() => term.output.includes('1 Pattern'));
-    expect(opened).toEqual(parseSong(await readFile(join(root, 'examples', '808-nights.json'), 'utf8')));
+    expect(opened).toEqual(parseSong(await readFile(join(root, 'examples', '808-nights.trkr'), 'utf8')));
     term.type('\x13'); // Ctrl+S
     await waitFor(() => term.screen.includes('Save as'));
-    expect(term.screen).toContain('808 nights.json');
+    expect(term.screen).toContain('808 nights.trkr');
     // Esc on its own: a key right after it would read as Alt+key.
     term.type('\x1b');
     await waitFor(() => !term.screen.includes('Save as'));
@@ -287,7 +287,7 @@ describe('trkr [song.json]', () => {
       openPlayer: async (song, options) => ((opened = song), d.openPlayer(song, options)),
     });
     await waitFor(() => term.output.includes('1 Pattern'));
-    expect(opened).toEqual(parseSong(await readFile(join(root, 'examples', 'chip-quest.json'), 'utf8')));
+    expect(opened).toEqual(parseSong(await readFile(join(root, 'examples', 'chip-quest.trkr'), 'utf8')));
     // A new song, as with `trkr example`: Ctrl+S asks for a name.
     term.type('\x13');
     await waitFor(() => term.screen.includes('Save as'));

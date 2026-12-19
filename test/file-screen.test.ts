@@ -23,7 +23,7 @@ describe('the File screen', () => {
     const { app } = onFile();
     const text = screenText(app).join('\n');
     for (const label of ['New song', 'Open…', 'Save', 'Save as…', 'Export WAV…', 'Save and exit', 'Quit', 'Ctrl+O', 'Ctrl+S', 'Ctrl+E', 'Ctrl+Q']) expect(text).toContain(label);
-    expect(text).toContain('/songs/tune.json');
+    expect(text).toContain('/songs/tune.trkr');
     expect(text).toContain('all saved');
     expect(FILE_ENTRIES.every((e) => e.label.toLowerCase().includes(e.letter))).toBe(true);
     expect(new Set(FILE_ENTRIES.map((e) => e.letter)).size).toBe(FILE_ENTRIES.length);
@@ -32,26 +32,26 @@ describe('the File screen', () => {
   it('saves with Save, or with S', async () => {
     const { app, files } = onFile();
     type(app, 'z'); // not an entry: nothing happens
-    expect(files.text('/songs/tune.json')).toBe('');
+    expect(files.text('/songs/tune.trkr')).toBe('');
     choose(app, 'save');
     await flush();
-    expect(files.text('/songs/tune.json')).toBe(serializeSong(app.song));
+    expect(files.text('/songs/tune.trkr')).toBe(serializeSong(app.song));
     app.song.name = 'changed';
     app.dirty = true;
     type(app, 's');
     await flush();
-    expect(files.text('/songs/tune.json')).toContain('"changed"');
+    expect(files.text('/songs/tune.trkr')).toContain('"changed"');
     expect(app.dirty).toBe(false);
   });
 
   it('Save as asks for a name, starting from the current one', async () => {
     const { app, files } = onFile();
     type(app, 'a');
-    expect(statusBar(app)).toContain('Save as  /songs/tune.json');
+    expect(statusBar(app)).toContain('Save as  /songs/tune.trkr');
     type(app, KEYS.clearLine + '/songs/other' + KEYS.enter);
     await flush();
-    expect(app.path).toBe('/songs/other.json');
-    expect(files.text('/songs/other.json')).toContain('"version":2');
+    expect(app.path).toBe('/songs/other.trkr');
+    expect(files.text('/songs/other.trkr')).toContain('"version":2');
   });
 
   it('Open and Export WAV ask for a file, as Ctrl+O and Ctrl+E do', () => {
@@ -113,7 +113,7 @@ describe('the File screen', () => {
     app.dirty = true;
     type(app, 'x');
     await flush();
-    expect(files.text('/songs/tune.json')).toContain('"version":2');
+    expect(files.text('/songs/tune.trkr')).toContain('"version":2');
     expect(app.quit).toBe(true);
   });
 
@@ -123,7 +123,7 @@ describe('the File screen', () => {
     expect(app.quit).toBe(false);
     type(app, KEYS.clearLine + '/songs/first' + KEYS.enter);
     await flush();
-    expect(files.text('/songs/first.json')).toContain('"version":2');
+    expect(files.text('/songs/first.trkr')).toContain('"version":2');
     expect(app.quit).toBe(true);
   });
 
@@ -140,7 +140,7 @@ describe('the File screen', () => {
     app.dirty = true;
     type(app, KEYS.save);
     await flush();
-    expect(files.text('/songs/tune.json')).not.toBe('');
+    expect(files.text('/songs/tune.trkr')).not.toBe('');
     type(app, KEYS.escape);
     expect(app.screenName).toBe('Pattern');
   });

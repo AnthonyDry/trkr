@@ -45,7 +45,7 @@ it('every guide trkr docs lists is there', async () => {
 
 describe.each(EXAMPLE_SONGS.map((e) => e.name))('docs/examples/%s.md', (name) => {
   const load = async () => {
-    const song: Song = parseSong(await readFile(join(ROOT, 'examples', `${name}.json`), 'utf8'));
+    const song: Song = parseSong(await readFile(join(ROOT, 'examples', `${name}.trkr`), 'utf8'));
     const text = await readFile(join(ROOT, 'docs', 'examples', `${name}.md`), 'utf8');
     return { song, text };
   };

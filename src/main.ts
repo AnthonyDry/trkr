@@ -76,15 +76,15 @@ const defaultDeps: Deps = {
 };
 
 const USAGE = `Usage:
-  trkr [song.json] [--backend <name>] [--device <name>]
+  trkr [song.trkr] [--backend <name>] [--device <name>]
                                       open the tracker; a new file is created on save
-  trkr play <song.json> [options]     play a song live
+  trkr play <song.trkr> [options]     play a song live
       --once              stop at the end instead of looping
       --seconds <n>       stop after n seconds
       --backend <name>    ${BACKENDS.join(', ')}
       --device <name>     output device name or id ('none' for no sound card)
       --stress            keep the main thread busy, to test for dropouts
-  trkr render <song.json> <out.wav>   render a song to a WAV file
+  trkr render <song.trkr> <out.wav>   render a song to a WAV file
       the tracker, play and render also take the name of an example song
   trkr examples                       list the example songs
   trkr example <name> [--backend <name>] [--device <name>]
