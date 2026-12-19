@@ -17,7 +17,7 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
   `ring-processor.js` (from `src/audio/ring-processor.ts`).
 - Vitest 3 for tests, ESLint 9 with `typescript-eslint` recommended rules.
 - CI (`.github/workflows/ci.yml`) runs `npm run check` and `npm run build`
-  on Linux, macOS and Windows with Node 22 and 24, then packs and runs
+  on Linux, macOS and Windows with Node 24 and 26, then packs and runs
   the tarball. Linux runners need `libpipewire-0.3-0t64` for
   `node-web-audio-api`. macOS and Windows runners are too slow to play
   without dropouts, so the e2e tests skip their underrun counts there
