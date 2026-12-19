@@ -18,8 +18,7 @@
   ],
   "packages": {
     ".": {
-      "package-name": "trkr",
-      "release-as": "0.1.0"
+      "package-name": "trkr"
     }
   }
 }
