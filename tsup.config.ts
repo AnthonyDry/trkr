@@ -9,7 +9,7 @@ export default defineConfig({
     'ring-processor': 'src/audio/ring-processor.ts',
   },
   format: 'esm',
-  target: 'node20',
+  target: 'node24',
   platform: 'node',
   outDir: 'dist',
   clean: true,

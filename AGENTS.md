@@ -10,7 +10,7 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
 
 ## Stack
 
-- TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node >= 22 (what `node-web-audio-api` needs).
+- TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node >= 24 (the versions CI tests).
 - One runtime dependency: `node-web-audio-api`.
 - tsup builds three bundles into `dist/` (see `tsup.config.ts`):
   `cli.js`, `audio-worker.js` (from `src/audio/worker.ts`) and
