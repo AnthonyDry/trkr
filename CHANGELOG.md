@@ -79,3 +79,6 @@ The first release.
   the webaudio output could not open.
 - `trkr examples | head -1` and other early-closing pipes end quietly
   instead of crashing with an EPIPE stack trace.
+- Saving on Windows no longer fails with "permission denied" when a
+  virus scanner, sync client or other program has the song open for a
+  moment: trkr tries again for about a second.

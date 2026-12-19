@@ -94,10 +94,13 @@ class FakeTerminal implements Terminal {
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-async function waitFor(condition: () => boolean | Promise<boolean>, ms = 5000): Promise<void> {
+// Gives up before Vitest's 5 s test timeout, so a failure says what was
+// on screen (the status bar shows "Could not save: ..." and the like)
+// instead of only "Test timed out".
+async function waitFor(condition: () => boolean | Promise<boolean>, term?: FakeTerminal, ms = 4000): Promise<void> {
   const end = Date.now() + ms;
   while (!(await condition())) {
-    if (Date.now() > end) throw new Error('timed out waiting');
+    if (Date.now() > end) throw new Error(`timed out waiting${term ? `; status bar: ${term.screen.trimEnd().split('\n').at(-1)?.trim()}` : ''}`);
     await new Promise((r) => setTimeout(r, 5));
   }
 }
@@ -228,7 +231,7 @@ describe('trkr [song.trkr]', () => {
     await waitFor(() => term.output.includes('1 Pattern'));
     expect(term.output).toContain('demo.json');
     term.type('\x1b[H\x1b[3~ \x13'); // clear row 0 of track 1, play, save
-    await waitFor(() => readFile(path, 'utf8').then((t) => parseSong(t).patterns[0]!.rows[0]![0]!.note === null, () => false));
+    await waitFor(() => readFile(path, 'utf8').then((t) => parseSong(t).patterns[0]!.rows[0]![0]!.note === null, () => false), term);
     await tick();
     term.type('\x11');
     expect(await run).toBe(0);
@@ -243,7 +246,7 @@ describe('trkr [song.trkr]', () => {
     const run = main([path], io().io, deps(term).deps);
     await waitFor(() => term.output.includes('1 Pattern'));
     term.type('z\x13');
-    await waitFor(() => readFile(path, 'utf8').then((t) => parseSong(t).patterns[0]!.rows[0]![0]!.note === 60, () => false));
+    await waitFor(() => readFile(path, 'utf8').then((t) => parseSong(t).patterns[0]!.rows[0]![0]!.note === 60, () => false), term);
     await tick();
     term.type('\x11');
     expect(await run).toBe(0);

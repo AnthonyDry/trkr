@@ -482,10 +482,39 @@ export async function writeFileSafely(path: string, data: string | Uint8Array): 
   const temp = `${path}.${process.pid}.tmp`;
   try {
     await writeFile(temp, data);
-    await rename(temp, path);
+    await renameRetrying(temp, path);
   } catch (err) {
     await rm(temp, { force: true });
     throw err;
+  }
+}
+
+// Windows refuses to replace a file that another program has open, with
+// EPERM, EACCES or EBUSY. A virus scanner, a sync client or a reader
+// usually lets go within milliseconds, so try again for about a second
+// before giving up, as graceful-fs does.
+const RENAME_BUSY = new Set(['EPERM', 'EACCES', 'EBUSY']);
+const RENAME_WAITS_MS = [10, 20, 40, 80, 100, 100, 100, 100, 100, 100, 100, 100];
+
+export interface RenameOptions {
+  rename?: (from: string, to: string) => Promise<void>;
+  platform?: NodeJS.Platform;
+  wait?: (ms: number) => Promise<void>;
+}
+
+/** Renames `from` to `to`, retrying for about a second while Windows says the target is busy. */
+export async function renameRetrying(from: string, to: string, options: RenameOptions = {}): Promise<void> {
+  const move = options.rename ?? rename;
+  const wait = options.wait ?? ((ms) => new Promise<void>((r) => setTimeout(r, ms)));
+  const retries = (options.platform ?? process.platform) === 'win32' ? RENAME_WAITS_MS : [];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await move(from, to);
+    } catch (err) {
+      const ms = retries[attempt];
+      if (ms === undefined || !RENAME_BUSY.has((err as NodeJS.ErrnoException).code ?? '')) throw err;
+      await wait(ms);
+    }
   }
 }
 
