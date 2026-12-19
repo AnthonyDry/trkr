@@ -108,7 +108,7 @@ opens. An error (a bad song file) closes the session before it is printed.
    (`!key.ctrl && !key.alt`); don't take a global key.
 2. Add it to the screen's section in `help.ts`, and to `hints()` if it
    belongs in the bottom bar.
-3. Update the README key tables and CHANGELOG.
+3. Update the README key tables.
 4. Test through the harness: `type(app, ...)` with `KEYS` or raw escape
    sequences, then check `app.song`, `screenText()` or `statusBar()`.
 

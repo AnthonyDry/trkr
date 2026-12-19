@@ -36,6 +36,10 @@ To keep it installed:
 npm install -g trkr
 ```
 
+Releases and their notes are on
+[GitHub](https://github.com/AnthonyDry/trkr/releases) and in
+[CHANGELOG.md](CHANGELOG.md). `npx trkr@latest` picks up a new version.
+
 ## Use
 
 ```sh
