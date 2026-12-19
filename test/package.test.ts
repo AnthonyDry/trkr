@@ -37,3 +37,13 @@ it('has what the release workflow needs', () => {
   const config = read('release-please-config.json') as { packages: Record<string, { 'package-name': string }> };
   expect(config.packages['.']!['package-name']).toBe(pkg.name);
 });
+
+// package.json is what npm and the registry show, LICENSE is what ships:
+// they must name the same licence.
+it('is licensed under the GPL, version 3 or later', () => {
+  const root = join(import.meta.dirname, '..');
+  expect(pkg.license).toBe('GPL-3.0-or-later');
+  const licence = readFileSync(join(root, 'LICENSE'), 'utf8');
+  expect(licence).toContain('GNU GENERAL PUBLIC LICENSE');
+  expect(licence).toContain('Version 3, 29 June 2007');
+});
