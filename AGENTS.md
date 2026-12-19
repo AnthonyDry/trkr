@@ -19,9 +19,11 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
 - CI (`.github/workflows/ci.yml`) runs `npm run check` and `npm run build`
   on Linux, macOS and Windows with Node 22 and 24, then packs and runs
   the tarball. Linux runners need `libpipewire-0.3-0t64` for
-  `node-web-audio-api`. macOS runners are too slow to play without
-  dropouts, so the e2e tests skip their underrun counts there (see
-  `strictTiming` in `test/e2e.test.ts`).
+  `node-web-audio-api`. macOS and Windows runners are too slow to play
+  without dropouts, so the e2e tests skip their underrun counts there
+  (see `strictTiming` in `test/e2e.test.ts`). Before writing a test that
+  touches files, paths, processes or timing, read "Windows and other
+  platforms" in `test/AGENTS.md`: most CI failures so far were Windows.
 
 ## Commands
 
