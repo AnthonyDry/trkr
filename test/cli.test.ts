@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { songLengthFrames } from '../src/engine/sequencer';
 import type { Player, PlayerOptions } from '../src/audio/player';
 import type { EngineStatus } from '../src/audio/protocol';
 import { DEFAULT_CONFIG } from '../src/config';
-import { DEFAULT_SAMPLE_RATE, formatDuration, main, parsePlayArgs, statusLine, type Deps } from '../src/main';
+import { DEFAULT_SAMPLE_RATE, exitOnClosedPipe, formatDuration, main, parsePlayArgs, statusLine, type Deps } from '../src/main';
 import { EXAMPLE_SONGS, GUIDES } from '../src/resources';
 import { parseWavHeader } from './helpers';
 
@@ -273,5 +274,23 @@ describe('trkr play', () => {
     const song = createDemoSong();
     const line = statusLine(song, { playing: true, position: { order: 1, row: 0x1f }, levels: [1, 0.5, 0, 0.26], underruns: 3, wave: [], peakLeft: 1, peakRight: 1, limiterGain: 1 }, 61.5);
     expect(line).toBe('▶ 1:01.500  ORD 01/02 ROW 1F  ▮▮▮▮ ▮▮▯▯ ▯▯▯▯ ▮▯▯▯  underruns 3');
+  });
+});
+
+describe('exitOnClosedPipe', () => {
+  const error = (code: string) => Object.assign(new Error(code), { code });
+
+  it('exits cleanly when the reader closes the pipe', () => {
+    const stream = new EventEmitter();
+    const exits: number[] = [];
+    exitOnClosedPipe(stream, (code) => exits.push(code));
+    stream.emit('error', error('EPIPE'));
+    expect(exits).toEqual([0]);
+  });
+
+  it('lets any other write error through', () => {
+    const stream = new EventEmitter();
+    exitOnClosedPipe(stream, () => {});
+    expect(() => stream.emit('error', error('ENOSPC'))).toThrow('ENOSPC');
   });
 });

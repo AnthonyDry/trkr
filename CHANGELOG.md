@@ -76,3 +76,5 @@ The first release.
   worklet there, so trkr always fell back to another output or none.
 - trkr needs Node.js 22 or newer, as its audio library does. On Node 20
   the webaudio output could not open.
+- `trkr examples | head -1` and other early-closing pipes end quietly
+  instead of crashing with an EPIPE stack trace.

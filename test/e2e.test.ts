@@ -2,7 +2,7 @@
 // worker and the real output paths, with no sound card needed: webaudio
 // plays to its silent device, and the pipe output goes to a stand-in sox.
 
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { chmod, mkdir, mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -37,7 +37,7 @@ afterAll(async () => {
 async function trkr(args: string[], env: NodeJS.ProcessEnv = {}) {
   try {
     const { stdout, stderr } = await run(process.execPath, [join(OUT, 'cli.js'), ...args], {
-      env: { ...process.env, XDG_CONFIG_HOME: dir, ...env },
+      env: { ...process.env, XDG_CONFIG_HOME: dir, APPDATA: dir, ...env },
     });
     return { code: 0, stdout, stderr };
   } catch (err) {
@@ -128,5 +128,18 @@ describe('trkr play, end to end', () => {
     const { code, stdout, stderr } = await withConfig({ audio: { device: 'none' } }, () => trkr(['play', DEMO, '--seconds', '0.5']));
     expect(code, stderr).toBe(0);
     expect(stdout).toMatch(/webaudio \(no device\)/);
+  }, 20_000);
+
+  it('stops quietly when the reader closes the pipe early', async () => {
+    const child = spawn(process.execPath, [join(OUT, 'cli.js'), 'examples'], {
+      env: { ...process.env, XDG_CONFIG_HOME: dir, APPDATA: dir },
+    });
+    // Like `trkr examples | head -1`: the reader goes away at once.
+    child.stdout.destroy();
+    let stderr = '';
+    child.stderr.on('data', (chunk) => (stderr += chunk));
+    const code = await new Promise((resolve) => child.on('close', resolve));
+    expect(stderr).not.toMatch(/EPIPE/);
+    expect(code).toBe(0);
   }, 20_000);
 });
