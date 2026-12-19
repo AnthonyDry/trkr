@@ -27,6 +27,21 @@ export interface Io {
   progress?(text: string): void;
 }
 
+/**
+ * A reader that stops early (`trkr examples | head -1`) closes the pipe,
+ * and the next write fails with EPIPE. Stop quietly, as other command-line
+ * tools do, instead of crashing with a stack trace.
+ */
+export function exitOnClosedPipe(
+  stream: { on(event: 'error', listener: (err: NodeJS.ErrnoException) => void): unknown },
+  exit: (code: number) => void = (code) => process.exit(code),
+): void {
+  stream.on('error', (err) => {
+    if (err.code !== 'EPIPE') throw err;
+    exit(0);
+  });
+}
+
 const consoleIo: Io = {
   out: (text) => process.stdout.write(`${text}\n`),
   err: (text) => process.stderr.write(`${text}\n`),

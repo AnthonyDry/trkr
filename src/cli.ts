@@ -1,4 +1,5 @@
 #!/usr/bin/env node
-import { main } from './main';
+import { exitOnClosedPipe, main } from './main';
 
+exitOnClosedPipe(process.stdout);
 process.exitCode = await main(process.argv.slice(2));
