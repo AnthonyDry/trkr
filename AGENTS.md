@@ -37,9 +37,10 @@ CLI (`USAGE` in `src/main.ts`): `trkr [song.json]`,
 out.wav`, `trkr examples`, `trkr example <name>`, `trkr docs [name]`,
 `trkr devices`, `trkr --version`. The tracker, `example` and `play`
 take `--backend auto|webaudio|sox|aplay|none` and `--device <name>`.
-`auto` tries webaudio, then sox, then aplay. `play` and `render` take an
-example's name where there is no file of that name. `example` opens a
-copy with no path, since an npm install may not be writable.
+`auto` tries webaudio, then sox, then aplay. The tracker, `play` and
+`render` take an example's name where there is no file of that name.
+`example` (and `trkr <example name>`) opens a copy with no path, since
+an npm install may not be writable.
 
 ## Directory map
 

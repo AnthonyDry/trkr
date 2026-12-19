@@ -48,7 +48,8 @@ trkr docs [name]                 # list the guides, or read one
 trkr devices                     # list audio outputs
 ```
 
-`play` and `render` also take an example's name: `trkr play acid-909`.
+The tracker, `play` and `render` also take an example's name: `trkr
+chip-quest`, `trkr play acid-909`. A file of that name comes first.
 
 Sound goes through `node-web-audio-api`. If that can't start, trkr pipes
 audio into `sox` or, on Linux, `aplay`. `--backend webaudio|sox|aplay|none`

@@ -70,7 +70,7 @@ const USAGE = `Usage:
       --device <name>     output device name or id ('none' for no sound card)
       --stress            keep the main thread busy, to test for dropouts
   trkr render <song.json> <out.wav>   render a song to a WAV file
-      play and render also take the name of an example song
+      the tracker, play and render also take the name of an example song
   trkr examples                       list the example songs
   trkr example <name> [--backend <name>] [--device <name>]
                                       open an example song in the tracker
@@ -268,6 +268,11 @@ async function tracker(argv: string[], io: Io, deps: Deps): Promise<number> {
   const { values, positionals } = parseTrackerArgs(argv);
   if (positionals.length > 1) throw new UsageError('Give at most one song file.');
   const path = positionals[0] ?? null;
+  // `trkr chip-quest` means the example, as it does for play and render,
+  // unless there is a file of that name. Without this it opened an empty
+  // new song that would be saved to a file called chip-quest.
+  const isFile = path !== null && (await stat(path).then((s) => s.isFile(), () => false));
+  if (path !== null && !isFile && findExample(path)) return openExample(path, values, io, deps);
   return runTracker({ path, load: () => openSong(path), backend: values.backend, device: values.device }, io, deps);
 }
 
@@ -291,6 +296,10 @@ async function example(args: string[], io: Io, deps: Deps): Promise<number> {
   const name = positionals[0];
   if (positionals.length !== 1 || !name) throw new UsageError(`example needs the name of one example: ${exampleNames()}`);
   if (!findExample(name)) throw new UsageError(`There is no example called ${name}. The examples are: ${exampleNames()}`);
+  return openExample(name, values, io, deps);
+}
+
+function openExample(name: string, values: { backend?: string; device?: string }, io: Io, deps: Deps): Promise<number> {
   const file = examplePath(deps.root ?? packageRoot(), name);
   return runTracker({ path: null, load: () => readSong(file), backend: values.backend, device: values.device }, io, deps);
 }

@@ -274,6 +274,51 @@ describe('trkr [song.json]', () => {
     expect(await run).toBe(0);
   });
 
+  it('opens an example given by name alone, as play and render do', async () => {
+    // Bug: `trkr chip-quest` opened an empty new song headed for a file
+    // called chip-quest. There is no such file in the test's working folder.
+    const root = join(import.meta.dirname, '..');
+    const term = new FakeTerminal();
+    let opened: Song | null = null;
+    const { deps: d } = deps(term);
+    const run = main(['chip-quest'], io().io, {
+      ...d,
+      root,
+      openPlayer: async (song, options) => ((opened = song), d.openPlayer(song, options)),
+    });
+    await waitFor(() => term.output.includes('1 Pattern'));
+    expect(opened).toEqual(parseSong(await readFile(join(root, 'examples', 'chip-quest.json'), 'utf8')));
+    // A new song, as with `trkr example`: Ctrl+S asks for a name.
+    term.type('\x13');
+    await waitFor(() => term.screen.includes('Save as'));
+    term.type('\x1b');
+    await waitFor(() => !term.screen.includes('Save as'));
+    term.type('\x11');
+    expect(await run).toBe(0);
+  });
+
+  it('opens a real file over an example of the same name', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'trkr-'));
+    const cwd = process.cwd();
+    await writeFile(join(dir, 'chip-quest'), serializeSong(createDemoSong()));
+    process.chdir(dir);
+    try {
+      const term = new FakeTerminal();
+      let opened: Song | null = null;
+      const { deps: d } = deps(term);
+      const run = main(['chip-quest'], io().io, {
+        ...d,
+        openPlayer: async (song, options) => ((opened = song), d.openPlayer(song, options)),
+      });
+      await waitFor(() => term.output.includes('1 Pattern'));
+      expect(opened).toEqual(createDemoSong());
+      term.type('\x11');
+      expect(await run).toBe(0);
+    } finally {
+      process.chdir(cwd);
+    }
+  });
+
   it('opens without audio when there is no output, and says so', async () => {
     const term = new FakeTerminal();
     const { deps: d } = deps(term, async () => {

@@ -65,5 +65,7 @@ The first release.
   that between them use every instrument kind, kit, pattern command and
   instrument effect, each with a guide to how it is made. They ship in
   the package with the tutorial: `trkr examples` lists them, `trkr
-  example <name>` opens one, `trkr play` and `trkr render` take their
-  names, and `trkr docs [name]` lists or shows the guides.
+  example <name>` opens one, `trkr`, `trkr play` and `trkr render` take
+  their names (`trkr chip-quest` opens the example, not an empty new
+  song, unless there is a file of that name), and `trkr docs [name]`
+  lists or shows the guides.
