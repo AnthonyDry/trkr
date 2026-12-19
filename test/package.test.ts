@@ -2,8 +2,10 @@
 // and guides next to dist/, so they must ship with it.
 
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
+import pkg from '../package.json';
 import { EXAMPLE_SONGS, GUIDES } from '../src/resources';
 
 it('packs the example songs and every guide alongside the CLI', () => {
@@ -16,6 +18,22 @@ it('packs the example songs and every guide alongside the CLI', () => {
   for (const e of EXAMPLE_SONGS) expect(files).toContain(`examples/${e.name}.json`);
   for (const g of GUIDES) expect(files).toContain(g.file);
   expect(files).toContain('README.md');
+  expect(files).toContain('LICENSE');
   // Nothing from the source or tests.
   expect([...files].filter((f) => f.startsWith('src/') || f.startsWith('test/'))).toEqual([]);
 }, 30000);
+
+// npm trusted publishing and provenance check the repository URL against
+// the GitHub repo the workflow runs in, and release-please bumps both
+// files together, so a mismatch would break a release.
+it('has what the release workflow needs', () => {
+  const root = join(import.meta.dirname, '..');
+  const read = (f: string) => JSON.parse(readFileSync(join(root, f), 'utf8')) as Record<string, unknown>;
+  expect(pkg.repository.url).toBe('git+https://github.com/AnthonyDry/trkr.git');
+  expect(pkg.publishConfig.access).toBe('public');
+  // A published tarball must never carry a stale dist/.
+  expect(pkg.scripts.prepack).toBe('npm run build');
+  expect(read('.release-please-manifest.json')['.']).toBe(pkg.version);
+  const config = read('release-please-config.json') as { packages: Record<string, { 'package-name': string }> };
+  expect(config.packages['.']!['package-name']).toBe(pkg.name);
+});
