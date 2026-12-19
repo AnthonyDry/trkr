@@ -2,6 +2,7 @@
 // engine worker's ring buffer. The library is loaded lazily, so a failure to
 // load its native module can fall back to a pipe output.
 
+import { readFile } from 'node:fs/promises';
 import { RING_PROCESSOR } from './protocol';
 
 // The library's own types lean on DOM globals; these are the parts we use.
@@ -35,6 +36,21 @@ interface WebAudioLib {
 
 export async function loadWebAudio(): Promise<WebAudioLib> {
   return (await import('node-web-audio-api')) as unknown as WebAudioLib;
+}
+
+/**
+ * What to hand `audioWorklet.addModule()` for the worklet file. The library
+ * imports a file path as given, and on Windows Node refuses an absolute
+ * path such as D:\\trkr\\ring-processor.js as a module specifier. So on
+ * Windows the code goes as a blob: URL instead, which the library imports
+ * as data. That only works because the worklet bundle has no imports.
+ * Call `release()` once the module is added.
+ */
+export async function workletModule(path: string, platform: NodeJS.Platform = process.platform): Promise<{ url: string; release: () => void }> {
+  if (platform !== 'win32') return { url: path, release: () => {} };
+  const code = await readFile(path, 'utf8');
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  return { url, release: () => URL.revokeObjectURL(url) };
 }
 
 export async function listOutputDevices(lib: WebAudioLib): Promise<OutputDevice[]> {
@@ -89,7 +105,12 @@ export async function openWebAudio(options: {
 
   const context = new lib.AudioContext({ sampleRate: options.sampleRate, latencyHint: 'interactive', sinkId });
   try {
-    await context.audioWorklet.addModule(options.workletPath);
+    const module = await workletModule(options.workletPath);
+    try {
+      await context.audioWorklet.addModule(module.url);
+    } finally {
+      module.release();
+    }
     const node = new lib.AudioWorkletNode(context, RING_PROCESSOR, {
       numberOfInputs: 0,
       outputChannelCount: [2],

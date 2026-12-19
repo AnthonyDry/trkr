@@ -72,3 +72,5 @@ The first release.
 - Windows paths work in the Save, Open, Export and sample prompts:
   backslashes stay as folder separators instead of being read as
   escapes, and `~\` expands to the home folder like `~/`.
+- Sound plays on Windows: the webaudio output failed to load its
+  worklet there, so trkr always fell back to another output or none.
