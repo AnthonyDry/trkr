@@ -6,7 +6,7 @@ import { exportSong, playingTracks, soloTrack, stemPath } from '../src/audio/exp
 import { decodeWav, encodeWav } from '../src/audio/wav';
 import { createDemoSong } from '../src/core/demo';
 import { renderSong, SongRenderer } from '../src/engine/engine';
-import { writeFileSafely } from '../src/main';
+import { renameRetrying, writeFileSafely } from '../src/main';
 import { peak } from './helpers';
 
 describe('SongRenderer', () => {
@@ -103,5 +103,46 @@ describe('writeFileSafely', () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('renameRetrying', () => {
+  const busy = (code: string) => Object.assign(new Error(code), { code });
+  // A rename that fails with `code` the first `times` calls, then succeeds.
+  function flaky(code: string, times: number) {
+    const calls: string[] = [];
+    const rename = async (from: string, to: string) => {
+      calls.push(`${from}->${to}`);
+      if (calls.length <= times) throw busy(code);
+    };
+    return { rename, calls };
+  }
+  const waits: number[] = [];
+  const wait = async (ms: number) => void waits.push(ms);
+
+  it('tries again on Windows while the target is open elsewhere', async () => {
+    for (const code of ['EPERM', 'EACCES', 'EBUSY']) {
+      const { rename, calls } = flaky(code, 3);
+      await renameRetrying('a.tmp', 'a', { rename, platform: 'win32', wait });
+      expect(calls).toHaveLength(4);
+    }
+  });
+
+  it('gives up on Windows after about a second', async () => {
+    waits.length = 0;
+    const { rename } = flaky('EPERM', Infinity);
+    await expect(renameRetrying('a.tmp', 'a', { rename, platform: 'win32', wait })).rejects.toThrow('EPERM');
+    const total = waits.reduce((a, b) => a + b, 0);
+    expect(total).toBeGreaterThanOrEqual(900);
+    expect(total).toBeLessThanOrEqual(1500);
+  });
+
+  it('fails at once on other errors, and on other systems', async () => {
+    const enoent = flaky('ENOENT', 1);
+    await expect(renameRetrying('a.tmp', 'a', { rename: enoent.rename, platform: 'win32', wait })).rejects.toThrow('ENOENT');
+    expect(enoent.calls).toHaveLength(1);
+    const linux = flaky('EPERM', 1);
+    await expect(renameRetrying('a.tmp', 'a', { rename: linux.rename, platform: 'linux', wait })).rejects.toThrow('EPERM');
+    expect(linux.calls).toHaveLength(1);
   });
 });
