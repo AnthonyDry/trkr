@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0](https://github.com/AnthonyDry/trkr/compare/v0.1.0...v0.2.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* trkr now needs Node.js 24 or newer.
+
+### Build
+
+* require node 24 or newer ([94b3455](https://github.com/AnthonyDry/trkr/commit/94b3455aa3e47ff04e33301312656c6b92e5a672))
+
 ## 0.1.0 (2026-12-19)
 
 The first release.
