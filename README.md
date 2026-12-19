@@ -26,7 +26,7 @@ npx trkr
 
 That opens the tracker with a new song. New to trackers? Start with
 [Your first song](docs/first-song.md), a ten-minute walk through a short
-loop with drums, bass and a melody. You need Node.js 22 or newer and
+loop with drums, bass and a melody. You need Node.js 24 or newer and
 a terminal at least 70×14. A truecolor terminal looks best; trkr falls back
 to 256 colours by itself.
 
