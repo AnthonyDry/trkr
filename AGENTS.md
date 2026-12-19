@@ -188,7 +188,8 @@ what you hear.
    - The screen's `hints()` if the keys in the bottom bar change.
    - `docs/first-song.md` and `test/first-song.test.ts` together, if the
      tutorial's keys or screens change.
-   - CHANGELOG.md, under "Unreleased".
+   - Not CHANGELOG.md: release-please writes it from the `feat` and
+     `fix` commit subjects, so make those read well to a user.
    - `test/mockups.test.ts` allowances, if a screen now differs from its
      mockup on purpose (document why next to the allowance).
 3. Run `npm run check`. Fix every typecheck, lint and test failure.
@@ -221,9 +222,29 @@ what you hear.
   - A change that breaks old song files or the CLI gets `!` after the
     type (`feat(core)!: ...`) and a `BREAKING CHANGE:` footer.
 - No AI attribution or `Co-Authored-By` trailers in commits or docs.
-- Never run `npm publish` or claim the package name. The user publishes by hand.
+- Never run `npm publish`, push tags, or merge the release PR. See
+  "Releasing".
 - Never read or write the real user config (`~/.config/trkr`). When you run
   the real app in a pty, set `XDG_CONFIG_HOME` to a scratch folder.
+
+## Releasing
+
+Releases are automatic from Conventional Commits (`.github/workflows/release.yml`):
+
+1. On every push to `main`, release-please updates one open release PR
+   ("chore(main): release x.y.z"): the version in `package.json` and
+   `.release-please-manifest.json`, and a new CHANGELOG.md section.
+   Before 1.0, `feat` bumps the minor and `fix` the patch.
+2. The user merges that PR when they want a release. release-please
+   then tags `vx.y.z` and creates the GitHub release.
+3. The `publish` job runs `npm publish` with npm trusted publishing
+   (OIDC, no stored token, with provenance), then runs the new version
+   with `npx` to check it installs.
+
+Config: `release-please-config.json` and `.release-please-manifest.json`.
+The workflow needs a `RELEASE_PLEASE_TOKEN` secret (a PAT), because PRs
+opened with the default token don't start CI. `prepack` builds `dist/`,
+so a packed or published tarball always matches the source.
 
 ## Gotchas
 

@@ -79,8 +79,8 @@ exports match what you hear.
    pitch through `bend`, volume through `volume`, restarts via `retrigger`.
 2. Add its name to `EFFECT_NAMES` and document it in the header comment.
 3. The pattern screen already accepts any `0-9`/`A-Z` command letter.
-4. Update `EFFECT_HELP` in `src/tui/help.ts`, the README "Effects" table
-   and CHANGELOG.
+4. Update `EFFECT_HELP` in `src/tui/help.ts` and the README "Effects"
+   table. The `feat` commit becomes the CHANGELOG line.
 5. Tests in `test/effects.test.ts` (unit) and, if it changes the mix,
    `test/engine.test.ts`.
 
