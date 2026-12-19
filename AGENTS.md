@@ -15,7 +15,7 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
 - tsup builds three bundles into `dist/` (see `tsup.config.ts`):
   `cli.js`, `audio-worker.js` (from `src/audio/worker.ts`) and
   `ring-processor.js` (from `src/audio/ring-processor.ts`).
-- Vitest 3 for tests, ESLint 9 with `typescript-eslint` recommended rules.
+- Vitest 5 for tests, ESLint 10 with `typescript-eslint` recommended rules.
 - CI (`.github/workflows/ci.yml`) runs `npm run check` and `npm run build`
   on Linux, macOS and Windows with Node 24 and 26, then packs and runs
   the tarball. Linux runners need `libpipewire-0.3-0t64` for

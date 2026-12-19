@@ -1,6 +1,6 @@
 # test
 
-Vitest 3. `vitest.config.ts` runs `test/**/*.test.ts` except
+Vitest 5. `vitest.config.ts` runs `test/**/*.test.ts` except
 `e2e.test.ts`, which has its own config (`vitest.e2e.config.ts`).
 Run one file with `npx vitest run test/<file>.test.ts`.
 
