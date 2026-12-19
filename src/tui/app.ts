@@ -3,7 +3,7 @@
 // link to playback. It draws into a CellBuffer and never touches the
 // terminal, so it can be tested directly.
 
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, posix, win32 } from 'node:path';
 import { exportSong } from '../audio/export';
 import type { EngineStatus } from '../audio/protocol';
 import { decodeWav, WavFormatError } from '../audio/wav';
@@ -741,11 +741,15 @@ export function newFrame(width: number, height: number): CellBuffer {
 }
 
 /** Turns a typed or dropped path into a plain one: no quotes, no backslash escapes, ~ expanded. */
-export function cleanPath(typed: string, home?: string): string {
+export function cleanPath(typed: string, home?: string, platform: NodeJS.Platform = process.platform): string {
+  // On Windows a backslash separates folders, so it is never an escape there.
+  const windows = platform === 'win32';
   let path = typed.trim();
   if ((path.startsWith("'") && path.endsWith("'")) || (path.startsWith('"') && path.endsWith('"'))) path = path.slice(1, -1);
-  else path = path.replace(/\\(.)/g, '$1');
-  if (home && (path === '~' || path.startsWith('~/'))) path = home + path.slice(1);
+  else if (!windows) path = path.replace(/\\(.)/g, '$1');
+  if (!home) return path;
+  if (path === '~') return home;
+  if (path.startsWith('~/') || (windows && path.startsWith('~\\'))) return (windows ? win32 : posix).join(home, path.slice(2));
   return path;
 }
 

@@ -69,3 +69,6 @@ The first release.
   their names (`trkr chip-quest` opens the example, not an empty new
   song, unless there is a file of that name), and `trkr docs [name]`
   lists or shows the guides.
+- Windows paths work in the Save, Open, Export and sample prompts:
+  backslashes stay as folder separators instead of being read as
+  escapes, and `~\` expands to the home folder like `~/`.
