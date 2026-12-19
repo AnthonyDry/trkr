@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 // Phase 6 is done when a full song can be written, saved, reopened and
 // exported, and the export sounds identical to live playback.
 
@@ -82,7 +83,7 @@ describe('done when: a full song can be written, saved, reopened and exported, a
     type(app, KEYS.clearLine + '~/songs/first' + KEYS.enter);
     await flush();
     expect(app.dirty).toBe(false);
-    const path = '/home/me/songs/first.json';
+    const path = join('/home/me', 'songs', 'first.json');
     expect(parseSong(files.text(path))).toEqual(written);
 
     // --- Reopen it in a fresh tracker, as after a restart.
@@ -96,7 +97,7 @@ describe('done when: a full song can be written, saved, reopened and exported, a
     // --- Export it.
     type(later.app, KEYS.export + KEYS.enter);
     await flush();
-    const exported = wavSamples(later.files.files.get('/home/me/songs/first.wav')!);
+    const exported = wavSamples(later.files.files.get(join('/home/me', 'songs', 'first.wav'))!);
     const frames = songLengthFrames(written, 44100);
     expect(exported.length).toBe(frames * 2);
 
