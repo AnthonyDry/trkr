@@ -255,4 +255,8 @@ node dist/cli.js
 
 ## Licence
 
-MIT
+trkr is free software under the [GNU General Public License, version 3
+or later](LICENSE) (GPL-3.0-or-later). You may use, change and share it,
+but if you distribute trkr or a modified version, you must release the
+source under the same licence. Changes are welcome back here as pull
+requests.

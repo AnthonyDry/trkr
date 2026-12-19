@@ -19,7 +19,7 @@
     "type": "git",
     "url": "git+https://github.com/AnthonyDry/trkr.git"
   },
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "author": "Anthony Dry",
   "type": "module",
   "bin": {
