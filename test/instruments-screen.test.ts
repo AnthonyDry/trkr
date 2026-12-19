@@ -319,11 +319,19 @@ describe('sample instruments', () => {
   });
 
   it('cleans up typed and dropped paths', () => {
-    expect(cleanPath("  '/a b/c.wav' ")).toBe('/a b/c.wav');
-    expect(cleanPath('"/a b/c.wav"')).toBe('/a b/c.wav');
-    expect(cleanPath('/a\\ b/c\\(1\\).wav')).toBe('/a b/c(1).wav');
-    expect(cleanPath('~/x.wav', '/home/me')).toBe('/home/me/x.wav');
-    expect(cleanPath('~x.wav', '/home/me')).toBe('~x.wav');
+    expect(cleanPath("  '/a b/c.wav' ", undefined, 'darwin')).toBe('/a b/c.wav');
+    expect(cleanPath('"/a b/c.wav"', undefined, 'darwin')).toBe('/a b/c.wav');
+    expect(cleanPath('/a\\ b/c\\(1\\).wav', undefined, 'darwin')).toBe('/a b/c(1).wav');
+    expect(cleanPath('~/x.wav', '/home/me', 'linux')).toBe('/home/me/x.wav');
+    expect(cleanPath('~', '/home/me', 'linux')).toBe('/home/me');
+    expect(cleanPath('~x.wav', '/home/me', 'linux')).toBe('~x.wav');
+  });
+
+  it('keeps backslashes in Windows paths, where they separate folders', () => {
+    expect(cleanPath('C:\\Users\\a\\c (1).wav', undefined, 'win32')).toBe('C:\\Users\\a\\c (1).wav');
+    expect(cleanPath('"C:\\a b\\c.wav"', undefined, 'win32')).toBe('C:\\a b\\c.wav');
+    expect(cleanPath('~\\Music\\x.wav', 'C:\\Users\\a', 'win32')).toBe('C:\\Users\\a\\Music\\x.wav');
+    expect(cleanPath('~/Music/x.wav', 'C:\\Users\\a', 'win32')).toBe('C:\\Users\\a\\Music\\x.wav');
   });
 });
 
