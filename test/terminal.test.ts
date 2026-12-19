@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Player, PlayerOptions } from '../src/audio/player';
 import { AudioOutputError } from '../src/audio/player';
 import { DEFAULT_CONFIG, type Config } from '../src/config';
@@ -427,7 +427,13 @@ describe('openSession', () => {
 });
 
 describe('trkr startup', () => {
-  afterEach(() => applyTheme('night'));
+  // The splash picks 24-bit colour from COLORTERM. CI runners don't set it,
+  // so set it here or these tests depend on the terminal that runs them.
+  beforeEach(() => vi.stubEnv('COLORTERM', 'truecolor'));
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    applyTheme('night');
+  });
 
   /** Deps whose config and audio wait for the test. */
   function startup(term: FakeTerminal, splashMs?: number) {
