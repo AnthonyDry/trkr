@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { decodeWav } from '../src/audio/wav';
 import { createDemoSong } from '../src/core/demo';
@@ -18,11 +19,11 @@ describe('saving', () => {
     const { app, files } = harness({ path: null });
     app.song.name = 'night drive';
     type(app, KEYS.save);
-    expect(statusBar(app)).toContain('Save as  ~/Music/trkr/night drive.json');
+    expect(statusBar(app)).toContain(`Save as  ${join('~/Music/trkr', 'night drive.json')}`);
     type(app, KEYS.enter);
     await flush();
-    expect(files.files.has('/home/me/Music/trkr/night drive.json')).toBe(true);
-    expect(app.path).toBe('/home/me/Music/trkr/night drive.json');
+    expect(files.files.has(join('/home/me/Music/trkr', 'night drive.json'))).toBe(true);
+    expect(app.path).toBe(join('/home/me/Music/trkr', 'night drive.json'));
     expect(screenText(app)[2]).toContain('night drive.json');
   });
 
@@ -130,7 +131,7 @@ describe('autosave', () => {
     advance(2 * 60_000);
     app.tick();
     await flush();
-    expect(files.files.has('/home/me/Music/trkr/untitled.autosave.json')).toBe(true);
+    expect(files.files.has(join('/home/me/Music/trkr', 'untitled.autosave.json'))).toBe(true);
   });
 });
 

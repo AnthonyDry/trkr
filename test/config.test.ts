@@ -6,9 +6,9 @@ import { ConfigError, configPath, DEFAULT_CONFIG, loadConfig, parseConfig, saveC
 
 describe('configPath', () => {
   it('uses ~/.config/trkr, or XDG_CONFIG_HOME when set', () => {
-    expect(configPath({}, 'darwin', '/Users/a')).toBe('/Users/a/.config/trkr/config.json');
-    expect(configPath({ XDG_CONFIG_HOME: '/x' }, 'linux', '/home/a')).toBe('/x/trkr/config.json');
-    expect(configPath({ XDG_CONFIG_HOME: '' }, 'linux', '/home/a')).toBe('/home/a/.config/trkr/config.json');
+    expect(configPath({}, 'darwin', '/Users/a')).toBe(join('/Users/a', '.config', 'trkr', 'config.json'));
+    expect(configPath({ XDG_CONFIG_HOME: '/x' }, 'linux', '/home/a')).toBe(join('/x', 'trkr', 'config.json'));
+    expect(configPath({ XDG_CONFIG_HOME: '' }, 'linux', '/home/a')).toBe(join('/home/a', '.config', 'trkr', 'config.json'));
   });
 
   it('uses APPDATA on Windows', () => {

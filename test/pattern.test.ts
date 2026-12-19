@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createStarterSong } from '../src/core/demo';
 import type { SongEdit } from '../src/core/edits';
@@ -447,7 +448,7 @@ describe('the app', () => {
   it('asks for a file name when the song has none, then saves there', async () => {
     const { app, saved } = setup({ path: null });
     type(app, '\x13');
-    expect(screenText(app).lines()[33]).toContain('Save as  ~/Music/trkr/untitled.json');
+    expect(screenText(app).lines()[33]).toContain(`Save as  ${join('~/Music/trkr', 'untitled.json')}`);
     type(app, '\x15~/songs/tune\r'); // Ctrl+U clears the suggestion
     await new Promise((resolve) => setImmediate(resolve));
     expect(saved[0]![0]).toBe('~/songs/tune.json'); // no home folder given: ~ stays
