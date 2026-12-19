@@ -1,6 +1,6 @@
 {
   "name": "trkr",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A 6-track, keyboard-first music tracker for the terminal",
   "keywords": [
     "tracker",
