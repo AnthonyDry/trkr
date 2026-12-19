@@ -66,7 +66,7 @@ describe('trkr CLI', () => {
   it('shows usage when render is missing arguments', async () => {
     const { io, err } = capture();
     expect(await main(['render', DEMO], io)).toBe(1);
-    expect(err.join('\n')).toMatch(/trkr render <song.json> <out.wav>/);
+    expect(err.join('\n')).toMatch(/trkr render <song.trkr> <out.wav>/);
   });
 
   it('prints the version', async () => {
@@ -124,7 +124,7 @@ describe('trkr CLI', () => {
       const { io, out } = capture();
       expect(await main(['render', 'acid-909', outPath], io, noTerminal())).toBe(0);
       expect(out[0]).toMatch(/Wrote .*acid\.wav: \d+ frames, 0:45/);
-      const song = parseSong(await readFile(join(ROOT, 'examples', 'acid-909.json'), 'utf8'));
+      const song = parseSong(await readFile(join(ROOT, 'examples', 'acid-909.trkr'), 'utf8'));
       expect(parseWavHeader(await readFile(outPath)).frames).toBe(songLengthFrames(song, DEFAULT_SAMPLE_RATE));
     });
 
@@ -267,7 +267,7 @@ describe('trkr play', () => {
   it('shows usage for bad play arguments', async () => {
     const { io, err } = capture();
     expect(await main(['play'], io, fakeDeps(() => {}).deps)).toBe(1);
-    expect(err.join('\n')).toMatch(/trkr play <song.json>/);
+    expect(err.join('\n')).toMatch(/trkr play <song.trkr>/);
   });
 
   it('draws a status line with position in hex and level meters', () => {

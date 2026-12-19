@@ -43,9 +43,9 @@ Releases and their notes are on
 ## Use
 
 ```sh
-trkr [song.json]                 # open the tracker
-trkr play song.json [--once]     # play a song without the editor
-trkr render song.json out.wav    # render a song to a WAV file
+trkr [song.trkr]                 # open the tracker
+trkr play song.trkr [--once]     # play a song without the editor
+trkr render song.trkr out.wav    # render a song to a WAV file
 trkr examples                    # list the example songs
 trkr example chip-quest          # open one in the tracker
 trkr docs [name]                 # list the guides, or read one
@@ -207,6 +207,9 @@ existed. Kit instruments don't have effects.
 ## Song format
 
 A song is one JSON file, samples included, so it can be shared as is.
+trkr saves songs as `.trkr` (autosaves as `.autosave.trkr`) and adds
+`.trkr` to a name typed without it. It opens a song whatever its
+extension, and a song saved as `.json` keeps that name.
 
 ```jsonc
 {

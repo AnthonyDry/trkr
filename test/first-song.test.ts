@@ -13,7 +13,7 @@ const ALT_RIGHT = '\x1b[1;3C';
 
 describe('the first-song tutorial', () => {
   it('works as written', async () => {
-    const { app, files } = harness({ path: '/home/me/my-song.json' });
+    const { app, files } = harness({ path: '/home/me/my-song.trkr' });
     const pat = (i: number) => app.song.patterns[i]!.rows;
     const notes = (i: number, track: number) => pat(i).map((r) => r[track]!.note);
 
@@ -103,7 +103,7 @@ describe('the first-song tutorial', () => {
     // 8. Save; no note-offs slipped in along the way.
     type(app, KEYS.save);
     await flush();
-    expect(files.text('/home/me/my-song.json')).toContain('"version":2');
+    expect(files.text('/home/me/my-song.trkr')).toContain('"version":2');
     expect(app.song.patterns.flatMap((p) => p.rows.flat()).some((c) => c.note === NOTE_OFF)).toBe(false);
   });
 });

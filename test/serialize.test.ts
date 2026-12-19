@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { createDemoSong } from '../src/core/demo';
-import { decodePcm16, encodePcm16, floatToInt16, parseSong, serializeSong, SongFormatError } from '../src/core/serialize';
+import {
+  autosaveFilePath,
+  decodePcm16,
+  encodePcm16,
+  floatToInt16,
+  parseSong,
+  serializeSong,
+  SONG_EXTENSION,
+  songFilePath,
+  SongFormatError,
+  stripSongExtension,
+} from '../src/core/serialize';
 import { createEmptySong } from '../src/core/song';
 
 function withChange(change: (raw: Record<string, unknown>) => void): string {
@@ -92,5 +103,32 @@ describe('PCM helpers', () => {
     const data = new Float32Array(100).map((_, i) => Math.sin(i / 5) * 0.9);
     const back = decodePcm16(encodePcm16(data));
     data.forEach((v, i) => expect(Math.abs(back[i]! - v)).toBeLessThanOrEqual(0.5 / 32768 + 1e-7));
+  });
+});
+
+describe('song file names', () => {
+  it('saves as .trkr', () => {
+    expect(SONG_EXTENSION).toBe('.trkr');
+  });
+
+  it('adds .trkr to a name without a song extension, and keeps .trkr or .json', () => {
+    expect(songFilePath('/songs/tune')).toBe('/songs/tune.trkr');
+    expect(songFilePath('/songs/tune.trkr')).toBe('/songs/tune.trkr');
+    expect(songFilePath('/songs/tune.json')).toBe('/songs/tune.json');
+    expect(songFilePath('/songs/TUNE.TRKR')).toBe('/songs/TUNE.TRKR');
+    expect(songFilePath('/songs/v1.2')).toBe('/songs/v1.2.trkr');
+    expect(songFilePath('/songs/tune.trk')).toBe('/songs/tune.trk.trkr');
+  });
+
+  it('strips only a song extension', () => {
+    expect(stripSongExtension('/songs/tune.trkr')).toBe('/songs/tune');
+    expect(stripSongExtension('/songs/tune.json')).toBe('/songs/tune');
+    expect(stripSongExtension('/songs/tune.wav')).toBe('/songs/tune.wav');
+  });
+
+  it('names the autosave after the song, keeping its extension', () => {
+    expect(autosaveFilePath('/songs/tune.trkr')).toBe('/songs/tune.autosave.trkr');
+    expect(autosaveFilePath('/songs/tune.json')).toBe('/songs/tune.autosave.json');
+    expect(autosaveFilePath('/songs/untitled')).toBe('/songs/untitled.autosave.trkr');
   });
 });

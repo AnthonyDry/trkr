@@ -1,5 +1,5 @@
 // The example songs in examples/, written as code so they are easy to read
-// and change. test/examples.test.ts checks that each examples/<name>.json
+// and change. test/examples.test.ts checks that each examples/<name>.trkr
 // matches what is built here; after a change, rewrite the files with
 //   UPDATE_EXAMPLES=1 npx vitest run test/examples.test.ts
 //

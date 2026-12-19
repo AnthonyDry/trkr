@@ -19,6 +19,32 @@ import {
   type Song,
 } from './song';
 
+/** What trkr names song files. The contents are still JSON. */
+export const SONG_EXTENSION = '.trkr';
+
+// Songs saved before .trkr used .json, and those files keep their name.
+const SONG_FILE = /\.(trkr|json)$/i;
+
+/** The path without its song extension (.trkr or .json), if it has one. */
+export function stripSongExtension(path: string): string {
+  return path.replace(SONG_FILE, '');
+}
+
+/** The path a song is saved to: as given if it ends in .trkr or .json, else with .trkr added. */
+export function songFilePath(path: string): string {
+  return SONG_FILE.test(path) ? path : path + SONG_EXTENSION;
+}
+
+/**
+ * Where autosave writes for a song file: `tune.trkr` gives
+ * `tune.autosave.trkr`. An old `.json` song keeps `.json`, so the
+ * autosave sits next to it under the name it had before.
+ */
+export function autosaveFilePath(path: string): string {
+  const extension = SONG_FILE.exec(path)?.[0] ?? SONG_EXTENSION;
+  return `${stripSongExtension(path)}.autosave${extension}`;
+}
+
 export class SongFormatError extends Error {
   override name = 'SongFormatError';
 }

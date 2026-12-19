@@ -19,7 +19,7 @@ const RATE = 22050;
 const NAMES = Object.keys(EXAMPLES);
 
 async function load(name: string): Promise<Song> {
-  return parseSong(await readFile(join(DIR, `${name}.json`), 'utf8'));
+  return parseSong(await readFile(join(DIR, `${name}.trkr`), 'utf8'));
 }
 
 /** Plays the song once, unlimited, and measures it. */
@@ -46,11 +46,11 @@ function play(song: Song) {
   return { finite, peak, rms: Math.sqrt(sum / (frames * 2)), loudest, seconds: frames / RATE };
 }
 
-describe.each(NAMES)('examples/%s.json', (name) => {
+describe.each(NAMES)('examples/%s.trkr', (name) => {
   it('matches test/examples.ts', async () => {
     const text = serializeSong(EXAMPLES[name]!());
-    if (UPDATE) await writeFile(join(DIR, `${name}.json`), text);
-    expect(await readFile(join(DIR, `${name}.json`), 'utf8')).toBe(text);
+    if (UPDATE) await writeFile(join(DIR, `${name}.trkr`), text);
+    expect(await readFile(join(DIR, `${name}.trkr`), 'utf8')).toBe(text);
   });
 
   it('plays for a while, every track heard, with headroom for the limiter', async () => {

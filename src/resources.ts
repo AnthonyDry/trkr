@@ -47,7 +47,7 @@ export function findGuide(name: string): Guide | undefined {
 }
 
 export function examplePath(root: string, name: string): string {
-  return join(root, 'examples', `${name}.json`);
+  return join(root, 'examples', `${name}.trkr`);
 }
 
 export function guidePath(root: string, guide: Guide): string {
