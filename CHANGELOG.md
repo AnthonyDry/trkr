@@ -2,47 +2,6 @@
 
 ## 0.1.0 (2026-12-19)
 
-
-### Features
-
-* add effects, block editing, themes, layouts ([ba0d779](https://github.com/AnthonyDry/trkr/commit/ba0d779b634f2f0ba0e8e525699e6258a80c09dc))
-* add Song and Config screens, files, export ([b46df20](https://github.com/AnthonyDry/trkr/commit/b46df2098247b6244ddcabbd0d5aa9dee16376ec))
-* add tracks 5 and 6 ([e84f589](https://github.com/AnthonyDry/trkr/commit/e84f58906bc7e0b7968cf948154ecda0f28c9ce6))
-* **audio:** add live playback through a worker ([ea4f70c](https://github.com/AnthonyDry/trkr/commit/ea4f70c345e88a55f91ae31f704f242c8bf883ce))
-* **cli:** add examples, example and docs commands ([bd0e943](https://github.com/AnthonyDry/trkr/commit/bd0e9431445e70223639e236ca965710e2743b2e))
-* **engine:** add a master limiter, lower synths ([4388e08](https://github.com/AnthonyDry/trkr/commit/4388e08cf7c1d296a24120e54b83d15a80b2a4cc))
-* **engine:** add skeleton and offline WAV render ([7a7d4b4](https://github.com/AnthonyDry/trkr/commit/7a7d4b42f6a63b2d359c579303115d7dc4cde988))
-* **examples:** add songs that show every feature ([8bd7806](https://github.com/AnthonyDry/trkr/commit/8bd78063a4fdcb254b76c17eba0230aabe146079))
-* **file:** add File screen with open, save, quit ([e02fdba](https://github.com/AnthonyDry/trkr/commit/e02fdba502787f0689f9a8f9401c8d5ac7d64a72))
-* **fx:** add chorus, delay and reverb ([e5f63c6](https://github.com/AnthonyDry/trkr/commit/e5f63c644bab0119f2423a9ecedd645aa4136da1))
-* **fx:** add drive, filter, bitcrush and decimate ([9f4a88f](https://github.com/AnthonyDry/trkr/commit/9f4a88f49f44eef549b15057d57d1398660ee9e6))
-* **instruments:** add voices and their screen ([3a0fa16](https://github.com/AnthonyDry/trkr/commit/3a0fa16a59b6fd9df1a335830fffe9a7336a1f5a))
-* **kits:** add drum kits and the Kits screen ([2c7789e](https://github.com/AnthonyDry/trkr/commit/2c7789ea8ba2efc47e4ae5c30437c726f4ca8457))
-* **output:** show scope, meters and limiter gain ([395d4f0](https://github.com/AnthonyDry/trkr/commit/395d4f013a0c1e8fd28dfd3bbbf02a771d7b104d))
-* **pattern:** add the pattern screen ([dee35a9](https://github.com/AnthonyDry/trkr/commit/dee35a9f7fe3d9d881c6659597d9fb7cb694224a))
-* **pattern:** edit track volume and pan ([a9612b0](https://github.com/AnthonyDry/trkr/commit/a9612b0f73c75f2067105d1387a42d2378c23932))
-* **song:** save songs as .trkr files ([fb120a6](https://github.com/AnthonyDry/trkr/commit/fb120a6139a82257db8748eed07d1e9142a95538))
-* **song:** show settings and clearer pattern adds ([078fda9](https://github.com/AnthonyDry/trkr/commit/078fda95afad22899a20a26a7de2b657d35afbd2))
-* **tui:** add a loading screen and the trkr logo ([f0eb096](https://github.com/AnthonyDry/trkr/commit/f0eb09691d20d039cdf6c0f0e51b9a1c5213c5ba))
-* **tui:** give every screen the same navigation ([1f74e8b](https://github.com/AnthonyDry/trkr/commit/1f74e8b5129570da45d48171a8b736d91e0db512))
-* **tui:** outline the area that has the keys ([45a98b1](https://github.com/AnthonyDry/trkr/commit/45a98b1f71cb639cd03d9ba5ad5a8ca17a657d8d))
-
-
-### Bug Fixes
-
-* **audio:** load the worklet on windows ([070bfb2](https://github.com/AnthonyDry/trkr/commit/070bfb235709dca2f14119426f20305e68f9da90))
-* **cli:** exit quietly when the output pipe closes ([5d7f642](https://github.com/AnthonyDry/trkr/commit/5d7f642b552ab8cdae76709e9701e5e99ba00e2d))
-* **cli:** open examples by name in the tracker ([bda20ec](https://github.com/AnthonyDry/trkr/commit/bda20ec4498f0b612c0dae2ce6f54e51dbf28fe2))
-* **pattern:** clear notes without moving the track ([d34cbf1](https://github.com/AnthonyDry/trkr/commit/d34cbf11925a1b73dc10d9da5841af2641ab40b7))
-* **pattern:** clear one column, show beats clearly ([bad2e2f](https://github.com/AnthonyDry/trkr/commit/bad2e2f0374a15aad0a0c27d9cac4cd8f167fd81))
-* **pattern:** use the last chosen instrument ([1227799](https://github.com/AnthonyDry/trkr/commit/1227799a500eb60cdf35d41ea9d36057abaccad9))
-* retry saving while windows holds the file ([f25a06d](https://github.com/AnthonyDry/trkr/commit/f25a06d88da8b4ce12b5d5b622c9d8b65fd53e3c))
-* **tui:** keep backslashes in windows paths ([f581d8c](https://github.com/AnthonyDry/trkr/commit/f581d8cae9febab72f2f733d3be7632e1a52595f))
-
-## Changelog
-
-## Unreleased
-
 The first release.
 
 - Pattern editor: 6 tracks (scrolling sideways on terminals too narrow
