@@ -193,9 +193,15 @@ what you hear.
 
 ## Repo rules
 
-- Commit only when the user asks. Commits go straight to `main`, which
-  tracks `origin` (github.com/AnthonyDry/trkr). Push only when the user
-  asks.
+- Commit only when the user asks. Push only when the user asks.
+- Never commit to `main` directly. Branch from an up-to-date
+  `origin/main` (github.com/AnthonyDry/trkr), commit there, push the
+  branch and open a pull request against `main`. CI must pass first.
+- History stays linear: PRs land with "Rebase and merge" only, never a
+  merge commit (and not squash, so each Conventional Commit survives
+  for the release notes). To catch up with `main`, rebase the branch
+  onto `origin/main` and `git push --force-with-lease`; never merge
+  `main` into it.
 - Commit messages follow Conventional Commits, so tools such as
   release-please can pick versions and write release notes from them:
   `type(scope): description`, for example `feat(fx): add chorus, delay
@@ -244,8 +250,8 @@ what you hear.
   existing songs change.
 - Don't leave scratch or debug test files in `test/`.
 - Agents working in a git worktree put it under `.claude/worktrees/`,
-  which ESLint then lints (bundled code included) and fails on. Merge the
-  work back, then `git worktree remove` it and delete its branch, before
+  which ESLint then lints (bundled code included) and fails on. Bring the
+  work back (rebase or cherry-pick, never a merge commit), then `git worktree remove` it and delete its branch, before
   running `npm run check` in the main checkout.
 - In harness and fake-terminal tests, Esc followed at once by another key
   reads as Alt+that key, as in a real terminal. After Esc, wait for the
