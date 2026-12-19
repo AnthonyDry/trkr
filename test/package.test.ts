@@ -14,7 +14,11 @@ it('packs the example songs and every guide alongside the CLI', () => {
     encoding: 'utf8',
     shell: process.platform === 'win32',
   });
-  const files = new Set((JSON.parse(out) as { files: { path: string }[] }[])[0]!.files.map((f) => f.path));
+  // npm 11 prints an array of packages, npm 12 an object keyed by name.
+  type Packed = { files: { path: string }[] };
+  const parsed = JSON.parse(out) as Packed[] | Record<string, Packed>;
+  const packed = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0];
+  const files = new Set(packed!.files.map((f) => f.path));
   for (const e of EXAMPLE_SONGS) expect(files).toContain(`examples/${e.name}.trkr`);
   for (const g of GUIDES) expect(files).toContain(g.file);
   expect(files).toContain('README.md');
