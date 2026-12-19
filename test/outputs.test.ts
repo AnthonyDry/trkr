@@ -1,6 +1,10 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { resolveObjectURL } from 'node:buffer';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { pipeCommand, spawnFirst } from '../src/audio/out-pipe';
-import { findDevice } from '../src/audio/out-webaudio';
+import { findDevice, workletModule } from '../src/audio/out-webaudio';
 
 describe('pipeCommand', () => {
   it('asks sox for raw signed 16-bit little-endian stereo on the default device', () => {
@@ -45,5 +49,27 @@ describe('findDevice', () => {
     expect(findDevice(devices, 'usb audio')?.deviceId).toBe('43');
     expect(findDevice(devices, 'speakers')?.deviceId).toBe('42');
     expect(findDevice(devices, 'HDMI')).toBeUndefined();
+  });
+});
+
+describe('workletModule', () => {
+  it('passes the file path through, except on Windows', async () => {
+    const module = await workletModule('/opt/trkr/ring-processor.js', 'darwin');
+    expect(module.url).toBe('/opt/trkr/ring-processor.js');
+  });
+
+  it('hands Windows the code as a blob: URL, since Node will not import D:\\ paths', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'trkr-worklet-'));
+    try {
+      const path = join(dir, 'ring-processor.js');
+      await writeFile(path, 'registerProcessor("x", class {});');
+      const module = await workletModule(path, 'win32');
+      expect(module.url).toMatch(/^blob:/);
+      expect(await resolveObjectURL(module.url)!.text()).toBe('registerProcessor("x", class {});');
+      module.release();
+      expect(resolveObjectURL(module.url)).toBeUndefined();
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });
