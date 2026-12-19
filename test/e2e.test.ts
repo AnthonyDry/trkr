@@ -69,10 +69,10 @@ describe('trkr play, end to end', () => {
   // buffer (93 ms). That is still far shorter than the 200 ms the main thread
   // is blocked for, so this still shows the worker does not depend on it.
   it('plays through webaudio without dropouts while the main thread is kept busy', async () => {
-    const { code, stdout } = await withConfig({ audio: { bufferFrames: 4096 } }, () =>
+    const { code, stdout, stderr } = await withConfig({ audio: { bufferFrames: 4096 } }, () =>
       trkr(['play', DEMO, '--device', 'none', '--seconds', '3', '--stress']),
     );
-    expect(code).toBe(0);
+    expect(code, stderr).toBe(0);
     expect(stdout).toMatch(/through webaudio \(no device\)/);
     expect(stdout).toMatch(/: 0 underruns \(engine 0, device n\/a\)/);
   }, 20_000);
@@ -86,8 +86,8 @@ describe('trkr play, end to end', () => {
     const path = join(dir, 'short.json');
     await writeFile(path, serializeSong(song));
     const started = performance.now();
-    const { code, stdout } = await trkr(['play', path, '--once', '--device', 'none']);
-    expect(code).toBe(0);
+    const { code, stdout, stderr } = await trkr(['play', path, '--once', '--device', 'none']);
+    expect(code, stderr).toBe(0);
     expect(stdout).toMatch(/Played 0:0\d\.\d{3}/);
     expect(performance.now() - started).toBeLessThan(5000);
   }, 20_000);
@@ -95,10 +95,10 @@ describe('trkr play, end to end', () => {
   it.runIf(unix)('falls back to piping PCM into sox', async () => {
     const out = join(dir, 'piped.raw');
     const bin = await fakeSox(`cat > "${out}"`);
-    const { code, stdout } = await trkr(['play', DEMO, '--backend', 'sox', '--seconds', '1.5', '--stress'], {
+    const { code, stdout, stderr } = await trkr(['play', DEMO, '--backend', 'sox', '--seconds', '1.5', '--stress'], {
       PATH: `${bin}:${process.env.PATH}`,
     });
-    expect(code).toBe(0);
+    expect(code, stderr).toBe(0);
     expect(stdout).toMatch(/through sox: 0 underruns/);
     const { size } = await stat(out);
     // About 1.5 s of 16-bit stereo, plus the buffer rendered ahead.
@@ -122,8 +122,8 @@ describe('trkr play, end to end', () => {
   }, 20_000);
 
   it('reads the device from the config file', async () => {
-    const { code, stdout } = await withConfig({ audio: { device: 'none' } }, () => trkr(['play', DEMO, '--seconds', '0.5']));
-    expect(code).toBe(0);
+    const { code, stdout, stderr } = await withConfig({ audio: { device: 'none' } }, () => trkr(['play', DEMO, '--seconds', '0.5']));
+    expect(code, stderr).toBe(0);
     expect(stdout).toMatch(/webaudio \(no device\)/);
   }, 20_000);
 });
