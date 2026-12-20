@@ -348,6 +348,17 @@ const feedback = slider('feedback', 'FEEDBACK', {
   coarse: 4,
   format: hex2,
 });
+/** Echoes bounce from side to side when on. */
+const pingPong: Control = {
+  id: 'pingPong',
+  label: 'PING-PONG',
+  value: (i) => (synth(i).pingPong ? 'on' : 'off'),
+  adjust(i) {
+    const rest = { ...synth(i) };
+    delete rest.pingPong;
+    return synth(i).pingPong ? rest : { ...rest, pingPong: true };
+  },
+};
 const reverb = slider('reverb', 'REVERB', {
   get: (i) => synth(i).reverb ?? 0,
   set: (i, v) => ({ ...synth(i), reverb: v }),
@@ -387,7 +398,7 @@ export const FX_TABS: Record<FxName, FxTab> = {
   drive: { label: 'DRIVE', pairs: [[drive, driveTone]], about: 'Soft clipping before the filter, for grit.' },
   crush: { label: 'CRUSH', pairs: [[crush, decimate], [crushMix, null]], about: 'Fewer bits, each sample held longer.' },
   chorus: { label: 'CHORUS', pairs: [[chorus, chorusRate], [chorusDepth, null]], about: 'A slowly swept copy on each side, for width.' },
-  delay: { label: 'DELAY', pairs: [[delay, delayRows], [feedback, null]], about: 'Echoes a number of rows apart, so on tempo.' },
+  delay: { label: 'DELAY', pairs: [[delay, delayRows], [feedback, pingPong]], about: 'Echoes a number of rows apart, so on tempo.' },
   reverb: { label: 'REVERB', pairs: [[reverb, null]], about: 'Sends to the big room the whole song shares.' },
 };
 

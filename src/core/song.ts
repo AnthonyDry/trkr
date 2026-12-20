@@ -93,6 +93,7 @@ export interface SynthSettings {
   delay?: number; // 00–40: how loud the echoes are
   delayRows?: number; // 1–10 (hex): rows between echoes, at the song's tempo; default 3
   feedback?: number; // 00–40: how much of each echo comes back; default 20
+  pingPong?: boolean; // echoes bounce left, right, left...; default false
   reverb?: number; // 00–40: how much goes to the reverb
   // Effects switched off on the EFFECTS tabs. Their settings stay, so
   // switching one back on brings back the sound it had. Missing: none off.
