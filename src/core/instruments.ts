@@ -1,7 +1,7 @@
 // New instruments, changing an instrument's kind, wave presets, and checks
 // for instruments read from song files.
 
-import { FX_NAMES, type AnalogOsc, type AnalogWave, type Envelope, type FxName, type Instrument, type KitInstrument, type KitRef, type Song, type SynthSettings } from './song';
+import { FX_NAMES, isSynth, type AnalogOsc, type AnalogWave, type Envelope, type FxName, type Instrument, type KitInstrument, type KitRef, type PluginInstrument, type PluginSettings, type Song, type SynthInstrument, type SynthSettings } from './song';
 
 // Super and analog come last of the synths so stepping through the types
 // from pulse reaches them just before kit, which keeps none of their
@@ -11,7 +11,7 @@ export type SynthKind = (typeof SYNTH_KINDS)[number];
 export const INSTRUMENT_KINDS = [...SYNTH_KINDS, 'kit'] as const;
 export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
 
-export type SynthInstrument = Exclude<Instrument, { kind: 'kit' }>;
+export type { SynthInstrument } from './song';
 
 export const WAVE_STEPS = 32;
 export const WAVE_MAX = 15;
@@ -61,6 +61,25 @@ export const MAX_SPREAD = 0x40;
 export const MAX_SUB = 0x40;
 /** Synth settings every kind shares; they carry over when the kind changes. */
 const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'cutoffEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'chorusRate', 'chorusDepth', 'delay', 'delayRows', 'feedback', 'pingPong', 'reverb', 'reverbTone', 'fxOff'] as const;
+
+/** The settings a plugin instrument has (see PluginSettings in song.ts); they carry over to and from synths. */
+export const PLUGIN_SETTINGS = ['volume', 'transpose', 'chorus', 'chorusRate', 'chorusDepth', 'delay', 'delayRows', 'feedback', 'pingPong', 'reverb', 'reverbTone', 'fxOff'] as const;
+
+/** A new instrument of a plugin's type, keeping the level, pitch and sends of `from`. */
+export function createPluginInstrument(
+  plugin: string,
+  instrument: string,
+  name: string,
+  params: Record<string, number | string>,
+  from?: Instrument | null,
+): PluginInstrument {
+  const kept: Record<string, unknown> = {};
+  if (from && from.kind !== 'kit') {
+    const old = from as unknown as Record<string, unknown>;
+    for (const key of PLUGIN_SETTINGS) if (old[key] !== undefined) kept[key] = structuredClone(old[key]);
+  }
+  return { kind: 'plugin', name, plugin, instrument, params: { ...params }, ...(kept as PluginSettings) };
+}
 
 /** Drums in a kit instrument, on notes C-1 to B-1. */
 export const KIT_DRUMS = 12;
@@ -145,11 +164,13 @@ export function createInstrument<K extends SynthKind>(kind: K, name: string, fro
 }
 
 function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null): SynthInstrument {
-  const env = from && from.kind !== 'kit' ? { ...from.env } : { ...DEFAULT_ENVELOPE };
+  const env = isSynth(from) ? { ...from.env } : { ...DEFAULT_ENVELOPE };
   const common: Record<string, unknown> = {};
+  // A plugin instrument has some of these (volume, the sends), a kit none.
   if (from && from.kind !== 'kit') {
+    const old = from as unknown as Record<string, unknown>;
     for (const key of COMMON_SETTINGS) {
-      if (from[key] !== undefined) common[key] = from[key];
+      if (old[key] !== undefined) common[key] = old[key];
     }
   }
   switch (kind) {
@@ -163,7 +184,7 @@ function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null)
       return { kind, name, env, ratio: 2, index: 2, modEnv: { attack: 0, decay: 0.3, sustain: 0.25, release: 0.2 }, ...(common as SynthSettings) };
     case 'analog': {
       // The filter is half of this sound, so it comes with one unless the old instrument had its own.
-      const filter = from && from.kind !== 'kit' && from.filter !== undefined ? {} : structuredClone(ANALOG_FILTER);
+      const filter = isSynth(from) && from.filter !== undefined ? {} : structuredClone(ANALOG_FILTER);
       return {
         kind,
         name,
@@ -183,7 +204,7 @@ function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null)
       // A bass that works at once: a low-pass filter that opens on each note
       // and closes over a quarter of a second, unless the old instrument
       // had a filter of its own.
-      const filter = from && from.kind !== 'kit' && from.filter !== undefined ? {} : structuredClone(SUPER_FILTER);
+      const filter = isSynth(from) && from.filter !== undefined ? {} : structuredClone(SUPER_FILTER);
       return {
         kind,
         name,
@@ -200,7 +221,7 @@ function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null)
       return {
         kind,
         name,
-        env: from && from.kind !== 'kit' ? env : { attack: 0, decay: 0, sustain: 1, release: 0.05 },
+        env: isSynth(from) ? env : { attack: 0, decay: 0, sustain: 1, release: 0.05 },
         sample: -1,
         rootNote: 60,
         ...(common as SynthSettings),
@@ -285,7 +306,7 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
   if (typeof inst !== 'object' || Array.isArray(inst)) return 'must be an object or null';
   const i = inst as Record<string, unknown>;
   if (typeof i.name !== 'string') return 'name must be a string';
-  if (!(INSTRUMENT_KINDS as readonly unknown[]).includes(i.kind)) return `kind must be one of ${INSTRUMENT_KINDS.join(', ')}`;
+  if (!(INSTRUMENT_KINDS as readonly unknown[]).includes(i.kind) && i.kind !== 'plugin') return `kind must be one of ${INSTRUMENT_KINDS.join(', ')}, plugin`;
   if (i.kind === 'kit') {
     const kit = i.kit as Record<string, unknown> | undefined;
     if (typeof kit?.id !== 'string' || !Number.isInteger(kit.version)) return 'kit must have an id and a version';
@@ -296,8 +317,19 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
     }
     return null;
   }
-  const env = envelopeProblem(i.env);
-  if (env) return `env ${env}`;
+  if (i.kind === 'plugin') {
+    if (typeof i.plugin !== 'string' || !i.plugin) return 'plugin must be the name of the plugin package';
+    if (typeof i.instrument !== 'string' || !i.instrument) return "instrument must name one of the plugin's instruments";
+    const params = i.params;
+    if (typeof params !== 'object' || params === null || Array.isArray(params)) return 'params must be an object';
+    for (const [key, v] of Object.entries(params)) {
+      if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) return `params.${key} must be a number or text`;
+    }
+    if (i.state !== undefined && typeof i.state !== 'string') return 'state must be text';
+  } else {
+    const env = envelopeProblem(i.env);
+    if (env) return `env ${env}`;
+  }
   const range = (key: string, min: number, max: number, integer = true) => {
     const v = i[key];
     if (v === undefined && [...COMMON_SETTINGS, 'loop'].includes(key as (typeof COMMON_SETTINGS)[number])) return null;
@@ -339,6 +371,8 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
     if (cutoffEnv) return `cutoffEnv ${cutoffEnv}`;
   }
   switch (i.kind) {
+    case 'plugin':
+      return null;
     case 'pulse':
       return range('width', 0, 1, false) ?? range('sweep', -1000, 1000, false);
     case 'wave': {

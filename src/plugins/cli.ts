@@ -28,7 +28,11 @@ export interface PluginDeps {
 }
 
 export function describeContributions(m: PluginManifest): string {
-  return m.patternTools.length ? `pattern tools: ${m.patternTools.join(', ')}` : 'no contributions listed';
+  const parts = [
+    ...(m.instruments.length ? [`instruments: ${m.instruments.join(', ')}`] : []),
+    ...(m.patternTools.length ? [`pattern tools: ${m.patternTools.join(', ')}`] : []),
+  ];
+  return parts.length ? parts.join('; ') : 'no contributions listed';
 }
 
 /** Runs a plugin subcommand and returns the exit code. */

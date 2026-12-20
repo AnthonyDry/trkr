@@ -8,9 +8,10 @@ import { renderedKit, storeRenderedKit } from '../engine/kits/bank';
 import { KitPlayer } from '../engine/kits/player';
 import { findKit } from '../engine/kits/registry';
 import { Engine, MASTER_GAIN, panGains } from '../engine/engine';
+import { balanceGains } from '../engine/pan';
 import { Limiter } from '../engine/limiter';
 import { delayFrames, hasTails, Sends } from '../engine/sends';
-import { createVoice, type Voice } from '../engine/voices';
+import { createVoice, type PluginVoices, type Voice } from '../engine/voices';
 import type { SongPosition } from '../engine/sequencer';
 import { SCOPE_FRAMES, SCOPE_POINTS, type EngineStatus, type ToEngine } from './protocol';
 import type { Sink } from './sinks';
@@ -34,6 +35,8 @@ export class EngineHost {
   private ducks: number[] = [];
   private preview: { voice: Voice; gateFrames: number; released: boolean } | null = null;
   private readonly previewBlock = new Float32Array(BLOCK_FRAMES);
+  /** A stereo preview's right channel; previewBlock holds its left. */
+  private readonly previewRight = new Float32Array(BLOCK_FRAMES);
   private readonly previewStereo = new Float32Array(BLOCK_FRAMES * 2);
   private readonly previewKit = new KitPlayer();
   /** The previewed instrument's chorus, delay and reverb, which ring on after the note. */
@@ -54,6 +57,8 @@ export class EngineHost {
   constructor(
     private readonly sink: Sink,
     private readonly sampleRate: number,
+    /** Voices for plugin instruments; missing means they are silent. */
+    private readonly plugins?: PluginVoices,
   ) {
     this.limiter = new Limiter(sampleRate);
     this.previewSends = new Sends(sampleRate);
@@ -81,7 +86,7 @@ export class EngineHost {
         this.previewSends.reset();
         break;
       case 'preview':
-        this.startPreview(message.instrument ?? this.song?.instruments[message.slot] ?? null, message.note);
+        this.startPreview(message.instrument ?? this.song?.instruments[message.slot] ?? null, message.note, message.slot);
         break;
       case 'kit':
         storeRenderedKit(message, this.sampleRate, message.drums);
@@ -194,10 +199,11 @@ export class EngineHost {
       patternLoop: this.patternLoop,
       // Limited in pump(), after the previews are mixed in.
       limit: false,
+      plugins: this.plugins,
     });
   }
 
-  private startPreview(inst: Instrument | null, note: number): void {
+  private startPreview(inst: Instrument | null, note: number, slot = -1): void {
     this.preview = null;
     this.previewKit.stop();
     if (inst?.kind === 'kit') {
@@ -207,7 +213,7 @@ export class EngineHost {
       return;
     }
     this.previewInst = inst;
-    const voice = this.song && createVoice(inst, this.sampleRate, this.song.samples);
+    const voice = this.song && createVoice(inst, this.sampleRate, this.song.samples, this.plugins, { track: -1, slot });
     voice?.noteOn(note);
     this.preview = voice ? { voice, gateFrames: Math.round(PREVIEW_SECONDS * this.sampleRate), released: false } : null;
   }
@@ -226,24 +232,31 @@ export class EngineHost {
     this.previewStereo.fill(0);
     if (preview) {
       // Release the note part-way through the block when its time is up, once.
+      const voice = preview.voice;
+      const stereo = voice.renderStereo !== undefined;
+      const render = (offset: number, frames: number) =>
+        stereo ? voice.renderStereo!(this.previewBlock, this.previewRight, offset, frames) : voice.render(this.previewBlock, offset, frames);
       const held = Math.min(BLOCK_FRAMES, preview.gateFrames);
-      if (held > 0) preview.voice.render(this.previewBlock, 0, held);
+      if (held > 0) render(0, held);
       if (held < BLOCK_FRAMES) {
-        if (!preview.released) preview.voice.noteOff();
+        if (!preview.released) voice.noteOff();
         preview.released = true;
-        preview.voice.render(this.previewBlock, held, BLOCK_FRAMES - held);
+        render(held, BLOCK_FRAMES - held);
       }
       preview.gateFrames -= held;
-      const [left, right] = panGains(0);
+      const [left, right] = stereo ? balanceGains(0) : panGains(0);
+      // A mono voice's one channel stands for both.
+      const rightIn = stereo ? this.previewRight : this.previewBlock;
       const bus = tails && this.previewSends.bus(0);
       for (let i = 0; i < BLOCK_FRAMES; i++) {
         const v = this.previewBlock[i] ?? 0;
+        const w = rightIn[i] ?? 0;
         if (bus) {
           bus.left[i] = bus.left[i]! + v * left;
-          bus.right[i] = bus.right[i]! + v * right;
+          bus.right[i] = bus.right[i]! + w * right;
         } else {
           this.previewStereo[i * 2] = this.previewStereo[i * 2]! + v * left;
-          this.previewStereo[i * 2 + 1] = this.previewStereo[i * 2 + 1]! + v * right;
+          this.previewStereo[i * 2 + 1] = this.previewStereo[i * 2 + 1]! + w * right;
         }
       }
       if (!preview.voice.active) this.preview = null;

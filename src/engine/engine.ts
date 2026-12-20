@@ -6,10 +6,10 @@
 import { duckSource, MAX_VOLUME, NOTE_OFF, type Song } from '../core/song';
 import { Sequencer, songLengthFrames, type SongPosition, type TickEvent } from './sequencer';
 import { TrackEffects } from './effects';
-import { createVoice, type Voice } from './voices';
+import { createVoice, type PluginVoices, type Voice } from './voices';
 import { renderedKit } from './kits/bank';
 import { KitPlayer } from './kits/player';
-import { panGains } from './pan';
+import { balanceGains, panGains } from './pan';
 import { findKit } from './kits/registry';
 import { Limiter } from './limiter';
 import { delayFrames, hasTails, Sends } from './sends';
@@ -31,6 +31,8 @@ export interface EngineOptions {
    * it off here and limits after mixing in previews instead.
    */
   limit?: boolean;
+  /** Voices for plugin instruments. Missing means they are silent. */
+  plugins?: PluginVoices;
 }
 
 interface TrackState {
@@ -53,8 +55,10 @@ interface TrackState {
 interface TrackBuffers {
   /** Kit hits, interleaved stereo, after volume and pan. */
   kit: Float32Array;
-  /** The synth voice, mono, after volume and before pan. */
+  /** The synth voice, mono, after volume and before pan; the left channel of a stereo voice. */
   voice: Float32Array;
+  /** A stereo voice's right channel, after volume. */
+  voiceRight: Float32Array;
   /** The key level per frame (pan doesn't change it), when another track listens. */
   key: Float32Array;
   /** The track's duck gain per frame. */
@@ -66,6 +70,9 @@ export class Engine {
   private readonly sequencer: Sequencer;
   private readonly tracks: TrackState[];
   private scratch = new Float32Array(0);
+  /** The right channel of a stereo voice; `scratch` holds its left. */
+  private scratchRight = new Float32Array(0);
+  private readonly plugins: PluginVoices | undefined;
   private frame = 0;
   private lastEvent: TickEvent | null = null;
   private readonly peaks: number[];
@@ -82,6 +89,7 @@ export class Engine {
     options: EngineOptions,
   ) {
     this.sampleRate = options.sampleRate;
+    this.plugins = options.plugins;
     this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start, options.patternLoop);
     this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), fx: new TrackEffects(), note: null, kitNote: null, inst: null, voiceInst: null, vol: MAX_VOLUME, ducker: new Ducker(options.sampleRate) }));
     this.sends = new Sends(options.sampleRate);
@@ -119,7 +127,10 @@ export class Engine {
    * song ends; the rest of the buffer is silence.
    */
   render(out: Float32Array, frames: number): number {
-    if (this.scratch.length < frames) this.scratch = new Float32Array(frames);
+    if (this.scratch.length < frames) {
+      this.scratch = new Float32Array(frames);
+      this.scratchRight = new Float32Array(frames);
+    }
     out.fill(0, 0, frames * 2);
 
     let written = 0;
@@ -169,7 +180,7 @@ export class Engine {
           // One note per track: a new note cuts the previous one. A voice
           // with glide slides from it, if it was still sounding.
           const from = track.voice?.active && track.note !== null ? track.note : undefined;
-          track.voice = createVoice(inst, this.sampleRate, this.song.samples);
+          track.voice = this.voiceFor(track.inst, t);
           track.voiceInst = track.inst;
           track.voice?.noteOn(cell.note, from);
           track.note = cell.note;
@@ -182,6 +193,22 @@ export class Engine {
     });
   }
 
+  /** A voice for instrument `slot` on track `t`, or null for an empty slot or a silent one. */
+  private voiceFor(slot: number | null, t: number): Voice | null {
+    if (slot === null) return null;
+    return createVoice(this.song.instruments[slot], this.sampleRate, this.song.samples, this.plugins, { track: t, slot });
+  }
+
+  /** Renders a voice into `scratch` (and `scratchRight` when it is stereo). Returns whether it was stereo. */
+  private renderVoice(voice: Voice, frames: number): boolean {
+    if (voice.renderStereo) {
+      voice.renderStereo(this.scratch, this.scratchRight, 0, frames);
+      return true;
+    }
+    voice.render(this.scratch, 0, frames);
+    return false;
+  }
+
   private hitDrum(track: TrackState): void {
     const inst = track.inst === null ? null : this.song.instruments[track.inst];
     if (inst?.kind !== 'kit' || track.kitNote === null) return;
@@ -192,7 +219,7 @@ export class Engine {
 
   /** Runs each track's effect for this tick. */
   private runEffects(tick: number): void {
-    for (const track of this.tracks) {
+    for (const [t, track] of this.tracks.entries()) {
       const result = track.fx.tick(tick, track.vol);
       track.vol = result.volume;
       if (track.voice) track.voice.bend = result.bend;
@@ -200,7 +227,7 @@ export class Engine {
       if (track.note !== null) {
         // The voice may have finished and been dropped; a retrigger starts it again.
         if (!track.voice) {
-          track.voice = createVoice(track.inst === null ? null : this.song.instruments[track.inst], this.sampleRate, this.song.samples);
+          track.voice = this.voiceFor(track.inst, t);
           track.voiceInst = track.inst;
         }
         track.voice?.noteOn(track.note);
@@ -248,11 +275,15 @@ export class Engine {
       const voice = track.voice;
       if (!voice) return;
       // Muted voices still run, so unmuting comes back in time.
-      voice.render(this.scratch, 0, frames);
+      const stereo = this.renderVoice(voice, frames);
       if (!voice.active) track.voice = null;
       if (silent) return;
 
       const gain = (track.vol / MAX_VOLUME) * (settings.volume / MAX_VOLUME);
+      if (stereo) {
+        this.mixStereoVoice(out, offset, frames, t, track, gain, settings.pan);
+        return;
+      }
       const [left, right] = panGains(settings.pan);
       const l = gain * left;
       const r = gain * right;
@@ -280,6 +311,29 @@ export class Engine {
     });
   }
 
+  /** Adds a stereo voice from `scratch` and `scratchRight` to the output or its bus, with pan as balance. */
+  private mixStereoVoice(out: Float32Array, offset: number, frames: number, t: number, track: TrackState, gain: number, pan: number): void {
+    const [left, right] = balanceGains(pan);
+    const l = gain * left;
+    const r = gain * right;
+    const bus = this.voiceBus(track);
+    let peak = this.peaks[t] ?? 0;
+    for (let i = 0; i < frames; i++) {
+      const sl = (this.scratch[i] ?? 0) * l;
+      const sr = (this.scratchRight[i] ?? 0) * r;
+      if (bus) {
+        bus.left[i] = bus.left[i]! + sl;
+        bus.right[i] = bus.right[i]! + sr;
+      } else {
+        const o = (offset + i) * 2;
+        out[o] = (out[o] ?? 0) + sl;
+        out[o + 1] = (out[o + 1] ?? 0) + sr;
+      }
+      peak = Math.max(peak, Math.abs((this.scratch[i] ?? 0) * gain), Math.abs((this.scratchRight[i] ?? 0) * gain));
+    }
+    this.peaks[t] = peak;
+  }
+
   /**
    * Mixes with ducking. A track can duck under one that comes after it, so
    * every track renders into its own buffers first; then each ducked track
@@ -290,16 +344,19 @@ export class Engine {
    */
   private mixDucked(out: Float32Array, offset: number, frames: number, anySolo: boolean, sources: (number | null)[]): void {
     while (this.buffers.length < this.tracks.length) {
-      this.buffers.push({ kit: new Float32Array(0), voice: new Float32Array(0), key: new Float32Array(0), gain: new Float32Array(0) });
+      this.buffers.push({ kit: new Float32Array(0), voice: new Float32Array(0), voiceRight: new Float32Array(0), key: new Float32Array(0), gain: new Float32Array(0) });
     }
     const pans: [number, number][] = [];
     const hasVoice: boolean[] = [];
+    // A mono voice's one channel stands for both (b.voice), so its sums stay as they were.
+    const stereo: boolean[] = [];
 
     this.tracks.forEach((track, t) => {
       const b = this.buffers[t]!;
       if (b.voice.length < frames) {
         b.kit = new Float32Array(frames * 2);
         b.voice = new Float32Array(frames);
+        b.voiceRight = new Float32Array(frames);
         b.key = new Float32Array(frames);
         b.gain = new Float32Array(frames);
       }
@@ -308,14 +365,19 @@ export class Engine {
       const settings = this.song.tracks[t];
       pans[t] = panGains(settings?.pan ?? 0);
       hasVoice[t] = false;
+      stereo[t] = false;
       if (!settings) return;
       if (track.kit.active) track.kit.render(b.kit, 0, frames, settings.volume / MAX_VOLUME, settings.pan);
       const voice = track.voice;
       if (!voice) return;
-      voice.render(this.scratch, 0, frames);
+      stereo[t] = this.renderVoice(voice, frames);
       if (!voice.active) track.voice = null;
       const gain = (track.vol / MAX_VOLUME) * (settings.volume / MAX_VOLUME);
       for (let i = 0; i < frames; i++) b.voice[i] = (this.scratch[i] ?? 0) * gain;
+      if (stereo[t]) {
+        for (let i = 0; i < frames; i++) b.voiceRight[i] = (this.scratchRight[i] ?? 0) * gain;
+        pans[t] = balanceGains(settings.pan);
+      }
       hasVoice[t] = true;
     });
 
@@ -324,9 +386,10 @@ export class Engine {
     for (const s of keyed) {
       const b = this.buffers[s]!;
       const [left, right] = pans[s]!;
+      const vr = stereo[s] ? b.voiceRight : b.voice;
       for (let i = 0; i < frames; i++) {
         const l = b.kit[i * 2]! + b.voice[i]! * left;
-        const r = b.kit[i * 2 + 1]! + b.voice[i]! * right;
+        const r = b.kit[i * 2 + 1]! + vr[i]! * right;
         b.key[i] = Math.sqrt(l * l + r * r);
       }
     }
@@ -349,24 +412,26 @@ export class Engine {
 
       const [left, right] = pans[t]!;
       const bus = hasVoice[t] ? this.voiceBus(track) : null;
+      const vr = stereo[t] ? b.voiceRight : b.voice;
       let peak = this.peaks[t] ?? 0;
       for (let i = 0; i < frames; i++) {
         const g = b.gain[i]!;
         const kl = b.kit[i * 2]! * g;
         const kr = b.kit[i * 2 + 1]! * g;
         const v = b.voice[i]! * g;
+        const w = vr[i]! * g;
         const o = (offset + i) * 2;
         out[o] = out[o]! + kl;
         out[o + 1] = out[o + 1]! + kr;
         if (bus) {
           bus.left[i] = bus.left[i]! + v * left;
-          bus.right[i] = bus.right[i]! + v * right;
+          bus.right[i] = bus.right[i]! + w * right;
         } else {
           out[o] = out[o]! + v * left;
-          out[o + 1] = out[o + 1]! + v * right;
+          out[o + 1] = out[o + 1]! + w * right;
         }
         const l = kl + v * left;
-        const r = kr + v * right;
+        const r = kr + w * right;
         peak = Math.max(peak, Math.sqrt(l * l + r * r));
       }
       this.peaks[t] = peak;
@@ -388,10 +453,10 @@ export class SongRenderer {
   private readonly engine: Engine;
   private readonly block = new Float32Array(EXPORT_BLOCK_FRAMES * 2);
 
-  constructor(song: Song, sampleRate: number) {
+  constructor(song: Song, sampleRate: number, plugins?: PluginVoices) {
     this.frames = songLengthFrames(song, sampleRate);
     this.out = new Float32Array(this.frames * 2);
-    this.engine = new Engine(song, { sampleRate });
+    this.engine = new Engine(song, { sampleRate, plugins });
   }
 
   get finished(): boolean {
@@ -419,8 +484,8 @@ export class SongRenderer {
 }
 
 /** Renders one pass of the song, exactly songLengthFrames long. */
-export function renderSong(song: Song, sampleRate: number): Float32Array {
-  const renderer = new SongRenderer(song, sampleRate);
+export function renderSong(song: Song, sampleRate: number, plugins?: PluginVoices): Float32Array {
+  const renderer = new SongRenderer(song, sampleRate, plugins);
   renderer.step(renderer.frames);
   return renderer.out;
 }

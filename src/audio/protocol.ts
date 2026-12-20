@@ -48,7 +48,9 @@ export interface EngineStatus {
 export type FromEngine =
   | { type: 'ready'; output: string }
   | ({ type: 'status' } & EngineStatus)
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  /** Something went wrong that doesn't stop playback, such as a plugin that threw. */
+  | { type: 'warning'; message: string };
 
 /** How the worker sends audio out. */
 export type SinkConfig =
@@ -69,6 +71,8 @@ export interface WorkerData {
   commands: MessagePort;
   /** One Int32 the UI thread bumps and notifies after each command, to wake the worker at once. */
   wake: SharedArrayBuffer;
+  /** Plugins' audio modules, for plugin instruments. */
+  pluginAudio?: { plugin: string; url: string }[];
 }
 
 export const STATUS_INTERVAL_MS = 33; // about 30 times a second

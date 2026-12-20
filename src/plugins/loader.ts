@@ -27,18 +27,34 @@ export async function loadPlugins(dir: string, load: ImportModule = importModule
       registry.errors.push(error ?? `${name} can't be loaded`);
       continue;
     }
+    // The sound doesn't depend on the main module, so songs still play if that fails.
+    if (manifest.audio) registry.audio.push({ plugin: name, url: pathToFileURL(join(store.packageDir(name), manifest.audio)).href });
     // Rolls back whatever a failing plugin registered before it failed.
     const before = registry.tools.length;
+    const beforeInstruments = registry.instruments.length;
     try {
       // Windows paths aren't valid import specifiers; file URLs are.
       const mod = (await load(pathToFileURL(join(store.packageDir(name), manifest.main)).href)) as Partial<TrkrPlugin> & { default?: Partial<TrkrPlugin> };
       const plugin = typeof mod.default?.activate === 'function' ? mod.default : mod;
       if (typeof plugin.activate !== 'function') throw new Error('it has no activate() function');
-      plugin.activate(registry.hostFor(name));
+      plugin.activate(registry.hostFor(name, manifest.audio !== null));
     } catch (err) {
       registry.tools.splice(before);
+      registry.instruments.splice(beforeInstruments);
       registry.errors.push(`Plugin ${name} failed to load: ${(err as Error).message}`);
     }
   }
   return registry;
+}
+
+/**
+ * Just the audio modules of the installed plugins, from their manifests,
+ * without running any plugin code: what `trkr play` and `trkr render` need.
+ */
+export async function pluginAudioEntries(dir: string): Promise<{ plugin: string; url: string }[]> {
+  const store = new PluginStore(dir);
+  const plugins = await store.list().catch(() => []);
+  return plugins.flatMap(({ name, manifest }) =>
+    manifest?.audio ? [{ plugin: name, url: pathToFileURL(join(store.packageDir(name), manifest.audio)).href }] : [],
+  );
 }

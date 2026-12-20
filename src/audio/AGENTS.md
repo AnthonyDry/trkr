@@ -7,7 +7,7 @@ to render and `core/` for the song; it never imports from `tui/`.
 
 - `protocol.ts`: the message types. `ToEngine` (UI -> worker: `load`,
   `edit`, `play`, `stop`, `preview`, `kit`, `seek`, `close`), `FromEngine`
-  (`ready`, `status`, `error`), `EngineStatus`, `SinkConfig`, `WorkerData`,
+  (`ready`, `status`, `error`, `warning`), `EngineStatus`, `SinkConfig`, `WorkerData`,
   `STATUS_INTERVAL_MS` (33), `SCOPE_FRAMES` (512), `SCOPE_POINTS` (128)
   and `RING_PROCESSOR`. Besides `playing`, `position`, `levels` and
   `underruns`, `EngineStatus` carries the OUTPUT display's data, all taken
@@ -24,7 +24,13 @@ to render and `core/` for the song; it never imports from `tui/`.
   there too. Throws `AudioOutputError`.
 - `worker.ts`: the worker thread's entry (bundled as `dist/audio-worker.js`).
   Loops on `Atomics.wait` on a shared wake counter instead of timers, reads
-  commands with `receiveMessageOnPort`, and calls `EngineHost`.
+  commands with `receiveMessageOnPort`, and calls `EngineHost`. Before
+  that it loads `WorkerData.pluginAudio` with `loadPluginAudio()`.
+- `plugin-audio.ts`: `loadPluginAudio()` imports plugins' audio modules
+  and returns a `PluginAudioHost`, the engine's `PluginVoices`. It wraps
+  each `PluginVoice`: adds transpose, writes at the engine's offset, and
+  a module that throws goes silent with one warning (a `warning` message
+  from the worker, the status bar in the App, stderr for the CLI).
 - `host.ts`: `EngineHost`, the worker's logic without threads or timers,
   so it is testable. `handle(message)`, `pump()` fills the sink in
   `BLOCK_FRAMES` (128) blocks, `status()` reports the position heard (not
@@ -52,7 +58,8 @@ to render and `core/` for the song; it never imports from `tui/`.
 - `wav.ts`: `encodeWav()` (16 or 24-bit PCM) and `decodeWav()` (for loading
   samples), `WavFormatError`.
 - `export.ts`: `exportSong()` renders with `SongRenderer` a second at a
-  time, yielding between pieces. With stems it also writes `song-N.wav`
+  time, yielding between pieces. `plugins` is the main thread's
+  `PluginAudioHost`, so plugin instruments export as they play. With stems it also writes `song-N.wav`
   (`stemPath()`) for each track in `playingTracks()`, the tracks that play
   a note in a pattern the order list uses, using `soloTrack()`.
 

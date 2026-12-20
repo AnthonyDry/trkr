@@ -7,10 +7,13 @@
 // Colours follow the Instruments mockup.
 
 import { loadSample, setInstrument, type Command } from '../../core/commands';
-import { createInstrument, createKitInstrument, firstFreeSlot, fxOn, isKitInstrumentName, kitInstrumentName, MAX_NAME, fxSwitchedOff, patternsUsing, toggleFx, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
+import { createInstrument, createKitInstrument, createPluginInstrument, firstFreeSlot, fxOn, isKitInstrumentName, kitInstrumentName, MAX_NAME, fxSwitchedOff, patternsUsing, toggleFx, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
 import { applyPreset, isPresetName, presetIndex, PRESETS } from '../../core/presets';
 import { builtInKits, DRUM_COUNT, FIRST_DRUM_NOTE, PAD_LABELS, type KitDefinition } from '../../engine/kits/registry';
-import { FX_NAMES, type Envelope, type FxName, type Instrument, type Sample, type Song } from '../../core/song';
+import { FX_NAMES, isSynth, type Envelope, type FxName, type Instrument, type PluginInstrument, type Sample, type Song, type SynthInstrument } from '../../core/song';
+import { shortPluginName } from '../../plugins/install';
+import type { RegisteredInstrument } from '../../plugins/registry';
+import { defaultParams } from '../../plugins/run';
 import { boxColours, drawBox, type BoxRow } from '../box';
 import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import type { Key } from '../input';
@@ -19,7 +22,10 @@ import type { CellBuffer } from '../screen';
 import { instrumentColour, theme as T } from '../theme';
 import {
   allControlsFor,
+  ALL_FX_CONTROLS,
   controlsFor,
+  PLUGIN_FX,
+  pluginControlsFor,
   filterControlsFor,
   oscRowsFor,
   fxControlsFor,
@@ -65,6 +71,9 @@ export type InstrumentsArea = 'list' | 'edit';
  */
 export const EDIT_SECTIONS = ['inst', 'kit', 'sound', 'osc', 'filter', 'fx', 'env'] as const;
 export type EditSection = (typeof EDIT_SECTIONS)[number];
+
+/** An entry on the TYPE row: a built-in kind or a plugin's instrument type. */
+type TypeChoice = { label: string; kind: (typeof INSTRUMENT_KINDS)[number]; plugin?: undefined } | { label: string; kind?: undefined; plugin: RegisteredInstrument };
 
 const ids = (rows: [Control | null, Control | null][]): string[] => rows.flat().filter((c): c is Control => c !== null).map((c) => c.id);
 
@@ -143,7 +152,49 @@ export class InstrumentsScreen {
     private readonly song: Song,
     /** Shares the current instrument and octave with the pattern screen. */
     private readonly pattern: PatternScreen,
+    /** Instrument types the loaded plugins added; they follow the built-in kinds on the TYPE row. */
+    private readonly pluginTypes: readonly RegisteredInstrument[] = [],
   ) {}
+
+  /** The type a plugin instrument plays, or undefined while its plugin isn't loaded. */
+  private pluginType(inst: PluginInstrument): RegisteredInstrument | undefined {
+    return this.pluginTypes.find((t) => t.plugin === inst.plugin && t.type.id === inst.instrument);
+  }
+
+  /** What the TYPE row offers: the built-in kinds, then each plugin instrument type. */
+  private typeChoices(): TypeChoice[] {
+    return [...INSTRUMENT_KINDS.map((kind): TypeChoice => ({ label: kind, kind })), ...this.pluginTypes.map((plugin): TypeChoice => ({ label: plugin.type.name, plugin }))];
+  }
+
+  /** Where the instrument is among typeChoices(), or -1 (an empty slot, or a plugin that isn't loaded). */
+  private typeIndex(inst: Instrument | null): number {
+    if (!inst) return -1;
+    if (inst.kind !== 'plugin') return (INSTRUMENT_KINDS as readonly string[]).indexOf(inst.kind);
+    const at = this.pluginTypes.findIndex((t) => t.plugin === inst.plugin && t.type.id === inst.instrument);
+    return at < 0 ? -1 : INSTRUMENT_KINDS.length + at;
+  }
+
+  /** A name trkr gave the instrument itself, which follows its type, kit or preset. */
+  private isDefaultName(name: string): boolean {
+    return isDefaultName(name, this.kits) || this.pluginTypes.some((t) => t.type.name === name);
+  }
+
+  /** The SOUND grid: the kind's sliders, or a plugin type's params with volume and transpose. */
+  private controlRows(inst: Instrument): [Control | null, Control | null][] {
+    if (inst.kind !== 'plugin') return controlsFor(inst);
+    return pluginControlsFor(this.pluginType(inst)?.type.params ?? []);
+  }
+
+  /** The EFFECTS tabs an instrument has: all of them on a synth, the ones with tails on a plugin. */
+  private fxTabs(inst: Instrument): readonly FxName[] {
+    return inst.kind === 'plugin' ? PLUGIN_FX : FX_NAMES;
+  }
+
+  /** The EFFECTS tab shown: the one picked, if this instrument has it. */
+  private shownFx(inst: Instrument): FxName {
+    const tabs = this.fxTabs(inst);
+    return tabs.includes(this.fxTab) ? this.fxTab : tabs[0]!;
+  }
 
   get slot(): number {
     return this.pattern.instrument;
@@ -163,6 +214,15 @@ export class InstrumentsScreen {
     const inst = this.instrument;
     if (!inst) return [['inst', ['type']]];
     if (inst.kind === 'kit') return [['inst', ['type', 'name']], ['kit', ['kit']]];
+    if (inst.kind === 'plugin') {
+      // A plugin that isn't loaded has nothing to edit but its name: its settings stay as saved.
+      if (!this.pluginType(inst)) return [['inst', ['type', 'name']]];
+      return [
+        ['inst', ['type', 'name']],
+        ['sound', ids(this.controlRows(inst))],
+        ['fx', ['fxtab', ...ids(fxControlsFor(inst, this.shownFx(inst)))]],
+      ];
+    }
     const env = ENV_STAGES.map((s) => `env.${s}`);
     const mod = inst.kind === 'fm' ? ENV_STAGES.map((s) => `mod.${s}`) : [];
     const flt = ENV_STAGES.map((s) => `flt.${s}`);
@@ -172,7 +232,7 @@ export class InstrumentsScreen {
       ['sound', ids(controlsFor(inst))],
       ...(osc.length ? [['osc', osc] as [EditSection, string[]]] : []),
       ['filter', ids(filterControlsFor(inst))],
-      ['fx', ['fxtab', ...ids(fxControlsFor(inst, this.fxTab))]],
+      ['fx', ['fxtab', ...ids(fxControlsFor(inst, this.shownFx(inst)))]],
       ['env', [...env, ...mod, ...flt]],
     ];
   }
@@ -254,7 +314,7 @@ export class InstrumentsScreen {
         return true;
       }
       if (this.focus === 'fxtab' && inst && inst.kind !== 'kit') {
-        this.write(act, toggleFx(inst, this.fxTab));
+        this.write(act, toggleFx(inst, this.shownFx(inst)));
         return true;
       }
       if (this.focus !== 'name') this.preview(0, act);
@@ -327,14 +387,14 @@ export class InstrumentsScreen {
    * sound matches (or was last picked). A name trkr gave follows the preset;
    * one the user typed stays.
    */
-  private pickPreset(inst: Exclude<Instrument, { kind: 'kit' }>, dir: -1 | 1, act: (action: InstrumentsAction) => void): void {
+  private pickPreset(inst: SynthInstrument, dir: -1 | 1, act: (action: InstrumentsAction) => void): void {
     const presets = PRESETS[inst.kind];
     const matched = presetIndex(inst);
     const from = matched >= 0 ? matched : (this.lastPreset.get(this.slot) ?? -1);
     const at = from < 0 ? (dir > 0 ? 0 : presets.length - 1) : (from + dir + presets.length) % presets.length;
     const preset = presets[at]!;
     const next = applyPreset(inst, preset);
-    if (isDefaultName(inst.name, this.kits)) next.name = preset.name;
+    if (this.isDefaultName(inst.name)) next.name = preset.name;
     this.lastPreset.set(this.slot, at);
     this.write(act, next, `${this.slot}:preset`);
     act({ type: 'message', text: `${preset.name}: ${preset.about}` });
@@ -347,10 +407,16 @@ export class InstrumentsScreen {
   private adjust(dir: -1 | 1, fine: boolean, act: (action: InstrumentsAction) => void): void {
     const inst = this.instrument;
     if (this.focus === 'type') {
-      const kinds = INSTRUMENT_KINDS as readonly string[];
-      const at = inst ? kinds.indexOf(inst.kind) : -1;
-      const next = INSTRUMENT_KINDS[at < 0 ? (dir > 0 ? 0 : kinds.length - 1) : (at + dir + kinds.length) % kinds.length]!;
-      const keepName = inst && !isDefaultName(inst.name, this.kits) ? inst.name : null;
+      const choices = this.typeChoices();
+      const at = this.typeIndex(inst);
+      const choice = choices[at < 0 ? (dir > 0 ? 0 : choices.length - 1) : (at + dir + choices.length) % choices.length]!;
+      const keepName = inst && !this.isDefaultName(inst.name) ? inst.name : null;
+      if (choice.plugin) {
+        const { plugin, type } = choice.plugin;
+        this.write(act, createPluginInstrument(plugin, type.id, keepName ?? type.name, defaultParams(type), inst), `${this.slot}:type`);
+        return;
+      }
+      const next = choice.kind;
       if (next === 'kit') {
         // A new kit starts as the first built-in kit; KIT below picks another.
         const kit = this.kits[0]!;
@@ -360,22 +426,30 @@ export class InstrumentsScreen {
       }
       return;
     }
-    if (this.focus === 'preset' && inst && inst.kind !== 'kit') {
+    if (this.focus === 'preset' && isSynth(inst)) {
       this.pickPreset(inst, dir, act);
       return;
     }
     if (this.focus === 'kit' && inst?.kind === 'kit') {
       const at = Math.max(0, this.kits.findIndex((k) => k.id === inst.kit.id));
       const kit = this.kits[(at + dir + this.kits.length) % this.kits.length]!;
-      const name = isDefaultName(inst.name, this.kits) ? kitInstrumentName(kit) : inst.name;
+      const name = this.isDefaultName(inst.name) ? kitInstrumentName(kit) : inst.name;
       this.write(act, createKitInstrument(kit, name), `${this.slot}:kit`);
       return;
     }
     if (!inst || inst.kind === 'kit') return;
+    if (inst.kind === 'plugin' && !this.pluginType(inst)) return; // nothing to edit until the plugin is installed
     if (this.focus === 'fxtab') {
-      const at = FX_NAMES.indexOf(this.fxTab);
-      this.fxTab = FX_NAMES[(at + dir + FX_NAMES.length) % FX_NAMES.length]!;
+      const tabs = this.fxTabs(inst);
+      const at = tabs.indexOf(this.shownFx(inst));
+      this.fxTab = tabs[(at + dir + tabs.length) % tabs.length]!;
       act({ type: 'seal' });
+      return;
+    }
+    if (inst.kind === 'plugin') {
+      const control = [...this.controlRows(inst).flat(), ...ALL_FX_CONTROLS].find((c) => c?.id === this.focus);
+      const next = control?.adjust?.(inst, dir, fine);
+      if (next) this.write(act, next, `${this.slot}:${this.focus}`);
       return;
     }
     if (this.focus === 'table') {
@@ -411,7 +485,7 @@ export class InstrumentsScreen {
   }
 
   /** The envelope behind a field prefix: the volume envelope, FM's modulator envelope, or the filter's (the volume envelope until it has its own). */
-  private envelopeFor(inst: Exclude<Instrument, { kind: 'kit' }>, prefix: string): Envelope {
+  private envelopeFor(inst: SynthInstrument, prefix: string): Envelope {
     if (prefix === 'mod' && inst.kind === 'fm') return inst.modEnv;
     if (prefix === 'flt') return inst.cutoffEnv ?? inst.env;
     return inst.env;
@@ -421,6 +495,10 @@ export class InstrumentsScreen {
     const inst = this.instrument;
     if (!inst) {
       act({ type: 'message', text: 'This slot is empty. Press N to make an instrument.', error: true });
+      return;
+    }
+    if (inst.kind === 'plugin' && !this.pluginType(inst)) {
+      act({ type: 'message', text: `${inst.plugin} isn't installed: trkr plugin add ${shortPluginName(inst.plugin)}`, error: true });
       return;
     }
     if (inst.kind === 'sample' && !this.song.samples[inst.sample]) {
@@ -523,6 +601,11 @@ export class InstrumentsScreen {
       return;
     }
 
+    if (inst.kind === 'plugin') {
+      this.drawPlugin(buf, inst, x, top, editWidth, room, instTitle, colour);
+      return;
+    }
+
     // A synth or sample gets a box per section, stacked, so Tab moves the
     // accent border from box to box. On short terminals the graph gives up
     // rows first (down to one), then the preview line, then the graph's axis,
@@ -562,6 +645,36 @@ export class InstrumentsScreen {
       return [title, sectionRows(section, graphRows, axis, showPreview), lit(section)];
     });
     this.stack(buf, x, top, editWidth, room, boxes);
+  }
+
+  /**
+   * A plugin instrument: INSTRUMENT, SOUND (the type's params, volume and
+   * transpose) and EFFECTS (the ones with tails). While its plugin isn't
+   * loaded, a PLUGIN box says how to install it instead.
+   */
+  private drawPlugin(buf: CellBuffer, inst: PluginInstrument, x: number, top: number, width: number, room: number, instTitle: string, colour: string): void {
+    const inner = width - 4;
+    const lit = (section: EditSection) => boxColours(this.area === 'edit' && section === this.section);
+    const boxes: [string, BoxRow[], ReturnType<typeof boxColours>][] = [[instTitle, this.instrumentRows(colour, inner), lit('inst')]];
+    const type = this.pluginType(inst);
+    if (!type) {
+      boxes.push([
+        'PLUGIN',
+        [
+          { segs: [['missing  ', T.amber, T.bg, true], [`${inst.plugin} · ${inst.instrument}`, T.bright, T.bg, true]] },
+          { segs: [] },
+          { segs: [['This instrument is silent until its plugin is installed. In a shell:', T.label, T.bg]] },
+          { segs: [[`  trkr plugin add ${shortPluginName(inst.plugin)}`, T.bright, T.bg, true]] },
+          { segs: [['Its settings are kept as they are, and saved with the song.', T.label, T.bg]] },
+        ],
+        boxColours(false),
+      ]);
+    } else {
+      const about = type.type.description ? [{ segs: [[type.type.description.slice(0, inner), T.label, T.bg]] as Segment[] }] : [];
+      boxes.push([`SOUND · ${shortPluginName(inst.plugin)}`, [...this.soundRows(inst, inner, true, colour), ...about], lit('sound')]);
+      boxes.push([BOX_TITLES.fx, this.fxRows(inst, colour), lit('fx')]);
+    }
+    this.stack(buf, x, top, width, room, boxes);
   }
 
   /** Draws `boxes` one under the other from `top`, padding the last down to fill `room` rows. */
@@ -620,15 +733,19 @@ export class InstrumentsScreen {
   private typeRow(colour: string, width: number): Segment[] {
     const inst = this.instrument;
     const row: Segment[] = [this.label('TYPE ', this.lit === 'type')];
-    const at = inst ? INSTRUMENT_KINDS.indexOf(inst.kind) : 0;
-    const { first, last, gap } = typeWindow(INSTRUMENT_KINDS, at, width - TYPE_LABEL);
+    // A plugin instrument whose plugin isn't loaded gets a chip of its own at the end, in amber.
+    const missing = inst?.kind === 'plugin' && !this.pluginType(inst) ? inst.instrument : null;
+    const labels = [...this.typeChoices().map((c) => c.label), ...(missing ? [missing] : [])];
+    const current = missing ? labels.length - 1 : Math.max(0, this.typeIndex(inst));
+    const { first, last, gap } = typeWindow(labels, current, width - TYPE_LABEL);
     if (first > 0) row.push(['‹', T.accent, T.bg, true]);
     for (let i = first; i <= last; i++) {
-      const kind = INSTRUMENT_KINDS[i]!;
+      const label = labels[i]!;
       if (i > first && gap) row.push([' ', T.text, T.bg]);
-      row.push(inst?.kind === kind ? [` ${kind} `, T.bg, colour, true] : [` ${kind} `, T.label, T.chip]);
+      if (inst && i === current) row.push([` ${label} `, T.bg, missing ? T.amber : colour, true]);
+      else row.push([` ${label} `, T.label, T.chip]);
     }
-    if (last < INSTRUMENT_KINDS.length - 1) row.push(['›', T.accent, T.bg, true]);
+    if (last < labels.length - 1) row.push(['›', T.accent, T.bg, true]);
     return row;
   }
 
@@ -638,7 +755,7 @@ export class InstrumentsScreen {
     // Older files may hold names longer than MAX_NAME; show what fits.
     const name = inst.name.slice(0, Math.max(MAX_NAME, width - PRESET_WIDTH - 8));
     const nameRow: Segment[] = [this.label('NAME  ', naming), [name, T.bright, T.bg, true], ...(naming ? [[' ', T.bg, T.bright] as Segment] : [])];
-    if (inst.kind === 'kit') return [nameRow];
+    if (!isSynth(inst)) return [nameRow];
     const preset = this.presetSegments(inst);
     const taken = 6 + name.length + (naming ? 1 : 0);
     if (taken + 2 + PRESET_WIDTH > width) return [nameRow, preset];
@@ -646,7 +763,7 @@ export class InstrumentsScreen {
   }
 
   /** PRESET ‹ name › n/n, or "custom" once a setting no longer matches one. */
-  private presetSegments(inst: Exclude<Instrument, { kind: 'kit' }>): Segment[] {
+  private presetSegments(inst: SynthInstrument): Segment[] {
     const focused = this.lit === 'preset';
     const presets = PRESETS[inst.kind];
     const at = presetIndex(inst);
@@ -701,8 +818,8 @@ export class InstrumentsScreen {
   }
 
   /** The SOUND box: the kind's sliders, and the preview line (or the WAV path being typed). */
-  private soundRows(inst: Exclude<Instrument, { kind: 'kit' }>, width: number, preview: boolean, colour: string): BoxRow[] {
-    const rows: BoxRow[] = this.gridRows(controlsFor(inst), inst, colour);
+  private soundRows(inst: Instrument, width: number, preview: boolean, colour: string): BoxRow[] {
+    const rows: BoxRow[] = this.gridRows(this.controlRows(inst), inst, colour);
     if (this.prompt !== null) {
       rows.push({ segs: [['FILE     ', T.bright, T.bg, true], [this.prompt.slice(-(width - 10)), T.bright, T.bg], [' ', T.bg, T.bright]] });
     } else if (preview) {
@@ -748,24 +865,25 @@ export class InstrumentsScreen {
    * The EFFECTS box: a chip per effect, lit while it is heard, with ▸ at
    * the one shown; that effect's controls; and a line on what it does.
    */
-  private fxRows(inst: Exclude<Instrument, { kind: 'kit' }>, colour: string): BoxRow[] {
+  private fxRows(inst: SynthInstrument | PluginInstrument, colour: string): BoxRow[] {
     const chips: Segment[] = [];
-    for (const fx of FX_NAMES) {
-      const shown = fx === this.fxTab;
+    const tab = this.shownFx(inst);
+    for (const fx of this.fxTabs(inst)) {
+      const shown = fx === tab;
       chips.push(shown ? ['▸', this.lit === 'fxtab' ? T.accent : T.label, T.bg, true] : [' ', T.text, T.bg]);
       const text = ` ${FX_TABS[fx].label} `;
       chips.push(fxOn(inst, fx) ? [text, T.bg, colour, true] : [text, shown ? T.bright : T.label, T.chip, shown]);
     }
-    const pairs = fxControlsFor(inst, this.fxTab);
+    const pairs = fxControlsFor(inst, tab);
     const rows: BoxRow[] = [{ segs: chips }, ...this.gridRows(pairs, inst, colour)];
     for (let i = pairs.length; i < FX_CONTROL_ROWS; i++) rows.push({ segs: [] });
-    const off = fxSwitchedOff(inst, this.fxTab);
-    rows.push({ segs: [...(off ? [['OFF ', T.amber, T.bg, true] as Segment] : []), [FX_TABS[this.fxTab].about, T.label, T.bg]] });
+    const off = fxSwitchedOff(inst, tab);
+    rows.push({ segs: [...(off ? [['OFF ', T.amber, T.bg, true] as Segment] : []), [FX_TABS[tab].about, T.label, T.bg]] });
     return rows;
   }
 
   /** The ENVELOPE box (or WAVE TABLE, while the table is focused): the values, a graph `graphRows` tall, and its axis. */
-  private graphRows(inst: Exclude<Instrument, { kind: 'kit' }>, colour: string, width: number, graphRows: number, axis = true): BoxRow[] {
+  private graphRows(inst: SynthInstrument, colour: string, width: number, graphRows: number, axis = true): BoxRow[] {
     const rows: BoxRow[] = [];
     const add = (...segs: Segment[]) => rows.push({ segs });
     if (this.focus === 'table' && inst.kind === 'wave') {
@@ -823,7 +941,7 @@ export class InstrumentsScreen {
    * (the filter's), and MOD on FM. FILT is dimmed while it is still the
    * volume envelope. FM puts FILT on a line of its own.
    */
-  private envelopeHeader(inst: Exclude<Instrument, { kind: 'kit' }>): Segment[][] {
+  private envelopeHeader(inst: SynthInstrument): Segment[][] {
     const stages = (prefix: 'env' | 'mod' | 'flt', env: Envelope, dim = false): Segment[] =>
       ENV_STAGES.flatMap((stage, i): Segment[] => {
         const focused = this.lit === `${prefix}.${stage}`;

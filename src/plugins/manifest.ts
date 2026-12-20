@@ -1,12 +1,16 @@
 // A plugin is an npm package whose package.json has a "trkr" field:
 //
-//   "trkr": { "api": 1, "main": "dist/index.js", "contributes": { "patternTools": ["euclid"] } }
+//   "trkr": { "api": 2, "main": "dist/index.js", "audio": "dist/audio.js",
+//             "contributes": { "patternTools": ["euclid"], "instruments": ["sine"] } }
+//
+// `audio` is the module that makes an instrument's sound, loaded on the
+// audio thread and for exports; `main` runs on the UI thread.
 //
 // `contributes` is what `trkr plugin list` shows before the plugin is
 // loaded; what the plugin registers when it runs is what counts.
 
 import { isAbsolute, normalize } from 'node:path';
-import { PLUGIN_API_VERSION } from './api';
+import { MIN_PLUGIN_API, PLUGIN_API_VERSION } from './api';
 
 export class PluginError extends Error {}
 
@@ -17,7 +21,10 @@ export interface PluginManifest {
   api: number;
   /** The module trkr imports, relative to the package folder. */
   main: string;
+  /** The module that makes instruments' sound (API 2), relative to the package folder. */
+  audio: string | null;
   patternTools: string[];
+  instruments: string[];
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
@@ -28,25 +35,33 @@ export function parseManifest(pkg: unknown): PluginManifest {
   const { name } = pkg;
   const trkr = pkg.trkr;
   if (!isObject(trkr)) throw new PluginError(`${name} is not a trkr plugin (its package.json has no "trkr" field)`);
-  if (trkr.api !== PLUGIN_API_VERSION) {
-    const newer = typeof trkr.api === 'number' && trkr.api > PLUGIN_API_VERSION;
+  const api = trkr.api;
+  if (typeof api !== 'number' || !Number.isInteger(api) || api < MIN_PLUGIN_API || api > PLUGIN_API_VERSION) {
+    const newer = typeof api === 'number' && api > PLUGIN_API_VERSION;
+    const speaks = `APIs ${MIN_PLUGIN_API} to ${PLUGIN_API_VERSION}`;
     throw new PluginError(
-      `${name} is built for plugin API ${String(trkr.api)}, but this trkr speaks API ${PLUGIN_API_VERSION}. ` +
+      `${name} is built for plugin API ${String(api)}, but this trkr speaks ${speaks}. ` +
         (newer ? 'Update trkr (npx termtrkr@latest).' : `Update the plugin (trkr plugin update).`),
     );
   }
-  const main = trkr.main ?? pkg.main ?? 'index.js';
-  if (typeof main !== 'string' || isAbsolute(main) || normalize(main).startsWith('..')) {
-    throw new PluginError(`${name}: "trkr.main" must be a path inside the package`);
-  }
+  const inside = (path: unknown, field: string): string => {
+    if (typeof path !== 'string' || isAbsolute(path) || normalize(path).startsWith('..')) {
+      throw new PluginError(`${name}: "trkr.${field}" must be a path inside the package`);
+    }
+    return path;
+  };
+  const main = inside(trkr.main ?? pkg.main ?? 'index.js', 'main');
+  const audio = trkr.audio === undefined ? null : inside(trkr.audio, 'audio');
   const contributes = isObject(trkr.contributes) ? trkr.contributes : {};
-  const tools = contributes.patternTools;
+  const names = (list: unknown) => (Array.isArray(list) ? list.filter((t): t is string => typeof t === 'string') : []);
   return {
     name,
     version: typeof pkg.version === 'string' ? pkg.version : '0.0.0',
     description: typeof pkg.description === 'string' ? pkg.description : '',
-    api: trkr.api,
+    api,
     main,
-    patternTools: Array.isArray(tools) ? tools.filter((t): t is string => typeof t === 'string') : [],
+    audio,
+    patternTools: names(contributes.patternTools),
+    instruments: names(contributes.instruments),
   };
 }

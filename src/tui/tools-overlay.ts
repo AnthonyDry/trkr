@@ -3,6 +3,7 @@
 // selection. It has the keys while it is open; Esc closes it.
 
 import type { ToolParam, ToolParams } from '../plugins/api';
+import { shortPluginName } from '../plugins/install';
 import type { RegisteredTool } from '../plugins/registry';
 import { defaultValue, type ToolTarget } from '../plugins/run';
 import { drawBox, type BoxRow } from './box';
@@ -118,7 +119,7 @@ export class ToolsOverlay {
             ? [name, T.bg, T.accent, true]
             : [name, T.bright, T.chip, true]
           : [name, T.text, T.bg];
-        line([style, [`  ${shortPlugin(entry.plugin)}`, T.dim, T.bg]]);
+        line([style, [`  ${shortPluginName(entry.plugin)}`, T.dim, T.bg]]);
       });
       const entry = this.current!;
       line([]);
@@ -151,10 +152,6 @@ function valid(p: ToolParam, v: number | string | undefined): v is number | stri
   return typeof v === 'string' && p.options.includes(v);
 }
 
-/** `@termtrkr/plugin-tools` reads as `tools`. */
-function shortPlugin(name: string): string {
-  return name.replace(/^@termtrkr\/plugin-/, '').replace(/^trkr-plugin-/, '');
-}
 
 function cut(segs: Segment[], max: number): Segment[] {
   const out: Segment[] = [];

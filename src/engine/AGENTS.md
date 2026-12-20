@@ -34,9 +34,19 @@ exports match what you hear.
   4, A, R), with `00` recalling the last value per command.
   `EFFECT_NAMES` labels them in the pattern screen.
 - `envelope.ts`: `EnvelopeGenerator`, a linear ADSR stepped per sample.
-- `pan.ts`: `panGains()`, equal-power pan for -64..63.
+- `pan.ts`: `panGains()`, equal-power pan for -64..63, and
+  `balanceGains()`, pan as balance for stereo voices (centre leaves both
+  sides as they are).
 - `voices/voice.ts`: the `Voice` interface (`noteOn`, `noteOff`,
-  `render`, `bend`, `active`).
+  `render`, `bend`, `active`). A voice with `renderStereo` is stereo:
+  the engine renders it into a second buffer (`TrackBuffers.voiceRight`)
+  and pans it with `balanceGains()`. Built-in voices are mono, and their
+  mixing code is unchanged.
+- `voices/plugin.ts`: `PluginVoices` and `VoiceContext`, how the engine
+  asks for a plugin instrument's voice without doing I/O itself.
+  `src/audio/plugin-audio.ts` implements it; `EngineOptions.plugins`,
+  `SongRenderer` and `renderSong()` take it. Without it, plugin
+  instruments are silent.
 - `voices/synth.ts`: `SynthVoice`, the base for synth kinds: envelope,
   volume, transpose, detune, vibrato, glide (`noteOn(note, from)`; the
   engine passes the track's last note while its voice still sounds) and
@@ -66,7 +76,8 @@ exports match what you hear.
   `super.ts`: `SuperVoice`, a unison stack of up to 7 detuned
   oscillators morphing from sine through triangle, saw and square to a
   thin pulse, plus a sub sine an octave down.
-- `voices/index.ts`: `createVoice()`, the kind -> voice switch.
+- `voices/index.ts`: `createVoice()`, the kind -> voice switch; `plugin`
+  goes to `PluginVoices` with the track and slot.
 - `kits/drums.ts`: the 12 `DRUM_ROLES` in fixed order on notes C-1..B-1
   (`FIRST_DRUM_NOTE = 24`), `KitDefinition`, `STANDARD_MIX`, `drumSettings()`.
 - `kits/synth.ts`: deterministic drum building blocks: seeded noise,

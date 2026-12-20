@@ -19,8 +19,9 @@ export function defaultValue(param: ToolParam): number | string {
   return param.kind === 'number' ? param.default : (param.default ?? param.options[0]!);
 }
 
-export function defaultParams(tool: PatternTool): ToolParams {
-  return Object.fromEntries((tool.params ?? []).map((p) => [p.id, defaultValue(p)]));
+/** Every param at its default, for a pattern tool or an instrument type. */
+export function defaultParams(owner: { params?: readonly ToolParam[] }): ToolParams {
+  return Object.fromEntries((owner.params ?? []).map((p) => [p.id, defaultValue(p)]));
 }
 
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;

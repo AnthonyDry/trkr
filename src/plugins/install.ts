@@ -14,6 +14,20 @@ const OFFICIAL_PREFIX = `${OFFICIAL_SCOPE}plugin-`;
 /** Third-party plugins without a scope use this prefix, so a bare word can mean an official plugin. */
 export const THIRD_PARTY_PREFIX = 'trkr-plugin-';
 
+/** What to type after `trkr plugin add`: `tools` for `@termtrkr/plugin-tools`, the full name otherwise. */
+export function shortPluginName(name: string): string {
+  return name.startsWith(OFFICIAL_PREFIX) ? name.slice(OFFICIAL_PREFIX.length) : name;
+}
+
+/** The plugins a song needs that aren't loaded, and a line saying how to get them; null when nothing is missing. */
+export function missingPluginsMessage(needed: readonly string[], loaded: Iterable<string>): string | null {
+  const have = new Set(loaded);
+  const missing = needed.filter((p) => !have.has(p));
+  if (!missing.length) return null;
+  const commands = missing.map((p) => `trkr plugin add ${shortPluginName(p)}`).join(', ');
+  return `This song uses ${missing.join(', ')}, which ${missing.length === 1 ? "isn't" : "aren't"} installed; its instruments stay silent. Install with: ${commands}`;
+}
+
 export interface PluginSpec {
   /** What to pass to npm install. */
   spec: string;

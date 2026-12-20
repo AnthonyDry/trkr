@@ -2,7 +2,7 @@
 // its own PluginHost, which checks what it is given, so a malformed
 // contribution fails when the plugin loads, not when someone uses it.
 
-import { PLUGIN_API_VERSION, type PatternTool, type PluginHost, type ToolParam } from './api';
+import { PLUGIN_API_VERSION, type InstrumentType, type PatternTool, type PluginHost, type ToolParam } from './api';
 import { PluginError } from './manifest';
 
 export interface RegisteredTool {
@@ -11,15 +11,38 @@ export interface RegisteredTool {
   tool: PatternTool;
 }
 
+export interface RegisteredInstrument {
+  /** The package that registered it; what a song's plugin instrument names. */
+  plugin: string;
+  type: InstrumentType;
+}
+
+/** The longest name a plugin instrument type can show on the TYPE row. */
+export const MAX_TYPE_NAME = 8;
+
 export class PluginRegistry {
   readonly tools: RegisteredTool[] = [];
+  readonly instruments: RegisteredInstrument[] = [];
+  /** The audio modules to load where sound is made (the worker, exports). */
+  readonly audio: { plugin: string; url: string }[] = [];
   /** A line per plugin that failed to load, for the status bar. */
   readonly errors: string[] = [];
 
-  /** The host one plugin's `activate()` gets. */
-  hostFor(plugin: string): PluginHost {
+  /** The instrument type a plugin instrument in a song plays, if that plugin registered it. */
+  instrumentType(plugin: string, id: string): InstrumentType | undefined {
+    return this.instruments.find((i) => i.plugin === plugin && i.type.id === id)?.type;
+  }
+
+  /** The host one plugin's `activate()` gets. `hasAudio`: its manifest names an audio module. */
+  hostFor(plugin: string, hasAudio = false): PluginHost {
     return {
       apiVersion: PLUGIN_API_VERSION,
+      registerInstrument: (type) => {
+        checkInstrument(type, plugin);
+        if (!hasAudio) throw new PluginError(`${plugin} registered the instrument ${type.id}, but its package.json names no "trkr.audio" module`);
+        if (this.instrumentType(plugin, type.id)) throw new PluginError(`${plugin} registered the instrument ${type.id} twice`);
+        this.instruments.push({ plugin, type });
+      },
       registerPatternTool: (tool) => {
         checkTool(tool, plugin);
         if (this.tools.some((t) => t.plugin === plugin && t.tool.id === tool.id)) {
@@ -28,6 +51,20 @@ export class PluginRegistry {
         this.tools.push({ plugin, tool });
       },
     };
+  }
+}
+
+function checkInstrument(type: InstrumentType, plugin: string): void {
+  const bad = (what: string) => new PluginError(`${plugin}: instrument ${typeof type?.id === 'string' ? type.id : '?'} ${what}`);
+  if (typeof type !== 'object' || type === null) throw new PluginError(`${plugin}: registerInstrument needs an instrument object`);
+  if (typeof type.id !== 'string' || !type.id) throw bad('needs an id');
+  if (typeof type.name !== 'string' || !type.name) throw bad('needs a name');
+  if ([...type.name].length > MAX_TYPE_NAME) throw bad(`has a name longer than ${MAX_TYPE_NAME} characters`);
+  if (type.description !== undefined && typeof type.description !== 'string') throw bad('has a description that is not text');
+  if (type.params !== undefined && !Array.isArray(type.params)) throw bad('has params that are not a list');
+  for (const param of type.params ?? []) {
+    const problem = paramProblem(param);
+    if (problem) throw bad(`param ${typeof param?.id === 'string' ? param.id : '?'} ${problem}`);
   }
 }
 

@@ -10,8 +10,13 @@ import type { Cell, Effect } from '../core/song';
 
 export type { Cell, Effect };
 
-/** The plugin API version this trkr speaks. A plugin's manifest names the one it was built for. */
-export const PLUGIN_API_VERSION = 1;
+/**
+ * The plugin API version this trkr speaks. A plugin's manifest names the
+ * one it was built for; trkr loads anything from MIN_PLUGIN_API up.
+ * 2 added instruments.
+ */
+export const PLUGIN_API_VERSION = 2;
+export const MIN_PLUGIN_API = 1;
 
 /** What a plugin's main module exports, as its default export or as named `activate`. */
 export interface TrkrPlugin {
@@ -22,6 +27,8 @@ export interface TrkrPlugin {
 export interface PluginHost {
   readonly apiVersion: typeof PLUGIN_API_VERSION;
   registerPatternTool(tool: PatternTool): void;
+  /** Since API 2. Needs an audio module ("trkr.audio" in package.json) that makes the sound. */
+  registerInstrument(type: InstrumentType): void;
 }
 
 export interface NumberParam {
@@ -72,4 +79,64 @@ export interface PatternTool {
   description: string;
   params?: ToolParam[];
   run(input: PatternToolInput): Cell[][];
+}
+
+// --- Instruments (API 2) -----------------------------------------------------
+
+/**
+ * An instrument type a plugin adds to the Instr screen's TYPE row. Its
+ * params are edited there and saved in the song; the audio module gets
+ * them for each note.
+ */
+export interface InstrumentType {
+  /** Unique within the plugin, such as 'sine'. Saved in songs, so never change it. */
+  id: string;
+  /** Shown on the TYPE row: at most 8 characters. */
+  name: string;
+  description: string;
+  params?: ToolParam[];
+}
+
+/** What the audio module gets about the instrument a note plays. */
+export interface PluginInstrumentData {
+  /** The InstrumentType id. */
+  instrument: string;
+  /** The param values saved in the song, by id. One the plugin added in a later version may be missing: use its default. */
+  params: ToolParams;
+  /** What the plugin saved for this instrument, if anything. */
+  state?: string;
+}
+
+export interface VoiceContext {
+  sampleRate: number;
+  /** The track, 0–5, or -1 for a preview from the Instr screen. */
+  track: number;
+  /** The instrument slot, 00–FF. */
+  slot: number;
+}
+
+/**
+ * One note on one track. trkr applies the volume column, the track's
+ * volume and pan, and the effects with tails afterwards.
+ */
+export interface PluginVoice {
+  /** False once the note has died away; trkr then stops rendering it. */
+  readonly active: boolean;
+  /** Semitones added to the note by slides, vibrato and arpeggio; set between renders. */
+  bend: number;
+  /** Starts `note` (MIDI 0–127, with the instrument's transpose added). `from` is the track's previous note, for glides. */
+  noteOn(note: number, from?: number): void;
+  noteOff(): void;
+  /** Writes `frames` samples into each channel from index 0, replacing what is there. */
+  render(left: Float32Array, right: Float32Array, frames: number): void;
+}
+
+/**
+ * The audio module's default export. It runs on the audio thread and in
+ * exports, so it must not touch the terminal, files or timers, must not
+ * allocate much while rendering, and must give the same output for the
+ * same input, so an export sounds like playback.
+ */
+export interface PluginAudio {
+  createVoice(inst: PluginInstrumentData, ctx: VoiceContext): PluginVoice | null;
 }

@@ -43,7 +43,8 @@ import {
   WAVE_PRESETS,
 } from '../../core/instruments';
 import { noteName } from '../../core/notes';
-import { FX_NAMES, MAX_VOLUME, type AnalogInstrument, type AnalogOsc, type Envelope, type FxName, type Instrument } from '../../core/song';
+import type { ToolParam } from '../../plugins/api';
+import { FX_NAMES, MAX_VOLUME, type AnalogInstrument, type AnalogOsc, type Envelope, type FxName, type Instrument, type SynthInstrument } from '../../core/song';
 
 export interface Control {
   id: string;
@@ -101,7 +102,9 @@ function slider(
   };
 }
 
-type Synth = Exclude<Instrument, { kind: 'kit' }>;
+type Synth = SynthInstrument;
+// Controls are only offered for kinds that have their setting; the shared
+// ones (volume, transpose, the sends) apply to plugin instruments too.
 const synth = (inst: Instrument) => inst as Synth;
 
 const volume = slider('volume', 'VOLUME', {
@@ -539,7 +542,7 @@ const reverbTone = slider('reverbTone', 'TONE', {
  * resonance, and how far the envelope moves the cutoff.
  */
 export function filterControlsFor(inst: Instrument): [Control | null, Control | null][] {
-  if (inst.kind === 'kit') return [];
+  if (inst.kind === 'kit' || inst.kind === 'plugin') return [];
   return [[filterType, cutoff], [resonance, filterEnv]];
 }
 
@@ -568,9 +571,13 @@ export const FX_TABS: Record<FxName, FxTab> = {
   reverb: { label: 'REVERB', pairs: [[reverb, reverbTone]], about: 'Sends to the big room the whole song shares.' },
 };
 
-/** The controls of one EFFECTS tab, for every kind but kit. */
+/** The effects a plugin instrument has: the ones with tails, which run after its sound. */
+export const PLUGIN_FX: readonly FxName[] = ['chorus', 'delay', 'reverb'];
+
+/** The controls of one EFFECTS tab: every tab for a synth, the tails for a plugin, none for a kit. */
 export function fxControlsFor(inst: Instrument, tab: FxName): [Control | null, Control | null][] {
-  return inst.kind === 'kit' ? [] : FX_TABS[tab].pairs;
+  if (inst.kind === 'kit' || (inst.kind === 'plugin' && !PLUGIN_FX.includes(tab))) return [];
+  return FX_TABS[tab].pairs;
 }
 
 /** Every effect control, on whichever tab it is. */
@@ -601,9 +608,59 @@ export function controlsFor(inst: Instrument): [Control | null, Control | null][
       return [[sampleFile, volume], [root, transpose], [loop, detune]];
     case 'analog':
       return [[glide, volume], [noise, transpose], [vibrato, detune]];
+    case 'plugin':
+      return [[null, volume], [null, transpose]];
     case 'kit':
       return [];
   }
+}
+
+// --- Plugin instruments ------------------------------------------------------
+
+/** The control for one of a plugin instrument type's params: a slider for a number, a stepper for a choice. */
+export function pluginParamControl(p: ToolParam): Control {
+  const id = `param.${p.id}`;
+  const label = p.name.toUpperCase().slice(0, 9);
+  const params = (i: Instrument) => (i.kind === 'plugin' ? i.params : {});
+  const set = (i: Instrument, v: number | string): Instrument | null => (i.kind === 'plugin' ? { ...i, params: { ...i.params, [p.id]: v } } : null);
+  if (p.kind === 'number') {
+    const get = (i: Instrument) => {
+      const v = params(i)[p.id];
+      return typeof v === 'number' ? clamp(v, p.min, p.max) : p.default;
+    };
+    return {
+      id,
+      label,
+      value: (i) => String(get(i)),
+      fraction: (i) => (p.max === p.min ? 1 : (get(i) - p.min) / (p.max - p.min)),
+      adjust(i, dir, fine) {
+        const now = get(i);
+        const next = clamp(now + dir * (fine ? 1 : (p.bigStep ?? 4)), p.min, p.max);
+        return next === now ? null : set(i, next);
+      },
+    };
+  }
+  const get = (i: Instrument) => {
+    const v = params(i)[p.id];
+    return typeof v === 'string' && p.options.includes(v) ? v : (p.default ?? p.options[0]!);
+  };
+  return {
+    id,
+    label,
+    value: get,
+    adjust(i, dir) {
+      if (p.options.length < 2) return null;
+      const at = p.options.indexOf(get(i));
+      return set(i, p.options[(at + dir + p.options.length) % p.options.length]!);
+    },
+  };
+}
+
+/** A plugin instrument's SOUND grid: its params down the left, volume and transpose on the right. */
+export function pluginControlsFor(params: readonly ToolParam[]): [Control | null, Control | null][] {
+  const left = params.map(pluginParamControl);
+  const right = [volume, transpose];
+  return Array.from({ length: Math.max(left.length, right.length) }, (_, r) => [left[r] ?? null, right[r] ?? null]);
 }
 
 // --- Envelopes ---------------------------------------------------------------

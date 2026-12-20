@@ -11,6 +11,7 @@
 
 import { parentPort, receiveMessageOnPort, workerData } from 'node:worker_threads';
 import { EngineHost } from './host';
+import { loadPluginAudio } from './plugin-audio';
 import { spawnFirst } from './out-pipe';
 import { STATUS_INTERVAL_MS, type FromEngine, type ToEngine, type WorkerData } from './protocol';
 import { ClockSink, PipeSink, RingSink, type Sink } from './sinks';
@@ -19,7 +20,7 @@ const SLICE_MS = 20;
 
 if (!parentPort) throw new Error('worker.ts must run in a worker thread');
 const port = parentPort;
-const { sampleRate, sink: sinkConfig, commands, wake: wakeBuffer } = workerData as WorkerData;
+const { sampleRate, sink: sinkConfig, commands, wake: wakeBuffer, pluginAudio = [] } = workerData as WorkerData;
 const wake = new Int32Array(wakeBuffer);
 const post = (message: FromEngine) => port.postMessage(message);
 
@@ -76,8 +77,10 @@ function run(host: EngineHost, waitMs: number): void {
 }
 
 try {
+  // Before the sink opens, so the output doesn't sit waiting for the imports.
+  const plugins = await loadPluginAudio(pluginAudio, (message) => post({ type: 'warning', message }));
   const { sink, output, bufferFrames } = await createSink();
-  const host = new EngineHost(sink, sampleRate);
+  const host = new EngineHost(sink, sampleRate, plugins);
   // Wake at least four times per buffer, so the output never drops below 3/4 full.
   const waitMs = Math.max(1, Math.min(20, Math.floor((bufferFrames / sampleRate) * 250)));
   post({ type: 'ready', output });

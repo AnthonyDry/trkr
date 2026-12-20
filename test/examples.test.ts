@@ -7,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseSong, serializeSong } from '../src/core/serialize';
-import { duckSource, type Instrument, type Song } from '../src/core/song';
+import { duckSource, isSynth, type Instrument, type Song } from '../src/core/song';
 import { Engine } from '../src/engine/engine';
 import { songLengthFrames } from '../src/engine/sequencer';
 import { FM_RATIOS, MAX_SWEEP_STEPS, SWEEP_UNIT } from '../src/tui/screens/instrument-params';
@@ -106,7 +106,7 @@ describe('the examples together', () => {
   });
 
   it('use every instrument effect and every filter type', async () => {
-    const synths = instruments(await all()).filter((i) => i.kind !== 'kit');
+    const synths = instruments(await all()).filter(isSynth);
     for (const key of ['drive', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb'] as const) {
       expect(synths.some((i) => (i[key] ?? 0) !== 0), key).toBe(true);
     }
