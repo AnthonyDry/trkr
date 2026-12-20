@@ -31,6 +31,9 @@ import { drawHelp } from './help';
 import { PluginError } from '../plugins/manifest';
 import type { ToolParams } from '../plugins/api';
 import type { PluginRegistry } from '../plugins/registry';
+import { missingPluginsMessage } from '../plugins/install';
+import type { PluginVoices } from '../engine/voices';
+import { requiredPlugins } from '../core/song';
 import { runPatternTool } from '../plugins/run';
 import { ToolsOverlay } from './tools-overlay';
 import { drawTooSmall } from './too-small';
@@ -88,8 +91,10 @@ export interface AppOptions {
   trueColour?: boolean;
   /** Called between pieces of a WAV export; tests make it instant. */
   pause?: () => Promise<void>;
-  /** What the installed plugins added (pattern tools). Missing means none. */
+  /** What the installed plugins added (pattern tools, instruments). Missing means none. */
   plugins?: PluginRegistry;
+  /** Voices for plugin instruments on this thread, for exports. Missing means they export silent. */
+  pluginVoices?: PluginVoices;
 }
 
 /** A question in the status bar, answered by typing and Enter. */
@@ -158,7 +163,7 @@ export class App implements ConfigHost, FileHost {
     setKeyLayout(this.config.keyboard.layout);
     this.pattern = new PatternScreen(this.song);
     this.pattern.step = this.config.keyboard.editStep;
-    this.instruments = new InstrumentsScreen(this.song, this.pattern);
+    this.instruments = new InstrumentsScreen(this.song, this.pattern, options.plugins?.instruments);
     this.kits = new KitsScreen(this.song, this.pattern);
     this.songScreen = new SongScreen(this.song, this.pattern);
     this.configScreen = new ConfigScreen(this);
@@ -556,6 +561,14 @@ export class App implements ConfigHost, FileHost {
       // No autosave: the file holds the latest changes.
     }
     this.showMessage(`Opened ${this.fileName}${note}`);
+    this.checkPlugins();
+  }
+
+  /** Says which plugins the song needs that aren't installed, if any. */
+  checkPlugins(): void {
+    const loaded = (this.options.plugins?.audio ?? []).map((a) => a.plugin);
+    const missing = missingPluginsMessage(requiredPlugins(this.song), loaded);
+    if (missing) this.showMessage(missing, true);
   }
 
   private replaceSong(next: Song): void {
@@ -589,7 +602,7 @@ export class App implements ConfigHost, FileHost {
       const result = await exportSong(
         structuredClone(this.song),
         path,
-        { sampleRate: exportRate, bits: exportBits, stems },
+        { sampleRate: exportRate, bits: exportBits, stems, plugins: this.options.pluginVoices },
         {
           write: (p, data) => this.options.writeFile(p, data),
           progress: (f) => this.exporting && (this.exporting.progress = f),

@@ -19,7 +19,10 @@ import { applyTheme, colourModeFor } from './tui/theme';
 import { EXAMPLE_SONGS, examplePath, findExample, findGuide, GUIDES, guidePath, packageRoot } from './resources';
 import { PLUGIN_USAGE, pluginCommand, type PluginDeps } from './plugins/cli';
 import { PluginError } from './plugins/manifest';
-import { loadPlugins } from './plugins/loader';
+import { loadPlugins, pluginAudioEntries } from './plugins/loader';
+import { missingPluginsMessage } from './plugins/install';
+import { loadPluginAudio, type PluginAudioEntry } from './audio/plugin-audio';
+import { requiredPlugins } from './core/song';
 import { pluginsDir } from './plugins/paths';
 import type { PluginRegistry } from './plugins/registry';
 
@@ -73,6 +76,8 @@ export interface Deps {
   plugins?: PluginDeps;
   /** Loads the installed plugins for the tracker. Missing means none, so tests never load the user's. */
   loadPlugins?: () => Promise<PluginRegistry>;
+  /** The installed plugins' audio modules, for `play` and `render`. Missing means none. */
+  pluginAudio?: () => Promise<PluginAudioEntry[]>;
 }
 
 const defaultDeps: Deps = {
@@ -83,6 +88,7 @@ const defaultDeps: Deps = {
   splashMs: 250,
   page: pageText,
   loadPlugins: () => loadPlugins(pluginsDir()),
+  pluginAudio: () => pluginAudioEntries(pluginsDir()),
 };
 
 const USAGE = `Usage:
@@ -181,7 +187,15 @@ async function render(args: string[], io: Io, deps: Deps): Promise<number> {
   const [input, output, ...extra] = args;
   if (!input || !output || extra.length > 0) throw new UsageError('render needs a song and an output file');
   const song = await readSong(await songPath(input, deps));
-  const { frames } = await exportSong(song, output, { sampleRate: DEFAULT_SAMPLE_RATE, bits: 16, stems: false }, { write: writeFile, pause: async () => {} });
+  const plugins = await loadPluginAudio((await deps.pluginAudio?.()) ?? [], (message) => io.err(message));
+  const missing = missingPluginsMessage(requiredPlugins(song), plugins.plugins);
+  if (missing) io.err(missing);
+  const { frames } = await exportSong(
+    song,
+    output,
+    { sampleRate: DEFAULT_SAMPLE_RATE, bits: 16, stems: false, plugins },
+    { write: writeFile, pause: async () => {} },
+  );
   io.out(`Wrote ${output}: ${frames} frames, ${formatDuration(frames / DEFAULT_SAMPLE_RATE)} at ${DEFAULT_SAMPLE_RATE} Hz`);
   return 0;
 }
@@ -240,8 +254,16 @@ async function play(args: string[], io: Io, deps: Deps): Promise<number> {
   let error: string | null = null;
   let status: EngineStatus | null = null;
   let heardPlaying = false;
+  const pluginAudio = (await deps.pluginAudio?.()) ?? [];
+  const missing = missingPluginsMessage(
+    requiredPlugins(song),
+    pluginAudio.map((e) => e.plugin),
+  );
+  if (missing) io.err(missing);
   const player = await deps.openPlayer(song, {
     audio,
+    pluginAudio,
+    onWarning: (message) => io.err(message),
     onStatus: (s) => {
       status = s;
       heardPlaying ||= s.playing;
@@ -422,13 +444,18 @@ async function runTracker(source: TrackerSource, io: Io, deps: Deps): Promise<nu
     step({ step: 'plugins' });
     const plugins = deps.loadPlugins ? await untilQuit(deps.loadPlugins()) : undefined;
     if (plugins === QUIT) return 0;
+    // The main thread's own copy of the plugins' sound, for exports (Ctrl+E).
+    const warnings: string[] = [];
+    const pluginVoices = await loadPluginAudio(plugins?.audio ?? [], (message) => (app ? app.showMessage(message, true) : warnings.push(message)));
 
     step({ step: 'audio', audio: audio.device ? `${audio.backend}, ${audio.device}` : audio.backend });
     const open = (settings: AudioConfig) =>
       deps.openPlayer(app?.song ?? song, {
         audio: settings,
+        pluginAudio: plugins?.audio,
         onStatus: (s) => app?.onStatus(s),
         onError: (message) => app?.showMessage(`Audio stopped: ${message}`, true),
+        onWarning: (message) => app?.showMessage(message, true),
       });
     opening = open(audio);
     const opened = await untilQuit(
@@ -469,12 +496,14 @@ async function runTracker(source: TrackerSource, io: Io, deps: Deps): Promise<nu
       },
       trueColour,
       plugins,
+      pluginVoices,
     });
-    const pluginError = plugins?.errors[0];
+    const pluginError = plugins?.errors[0] ?? warnings[0];
     if (pluginError) {
-      const more = plugins.errors.length - 1;
+      const more = (plugins?.errors.length ?? 0) + warnings.length - 1;
       app.showMessage(`${pluginError}${more ? ` (and ${more} more; see trkr plugin list)` : ''}`, true);
     }
+    app.checkPlugins();
     if (audioError) app.showMessage(`No audio: ${audioError}`, true);
     session.show(app);
     await session.quit;

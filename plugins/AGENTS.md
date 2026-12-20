@@ -52,6 +52,40 @@ Rules for pattern tools:
 - Import from `@termtrkr/plugin-api` with `import type` only, so the
   built plugin has no runtime dependencies.
 
+## Writing an instrument plugin
+
+An instrument plugin has two modules. `main` registers the type for the
+Instr screen; `audio` makes the sound, in the audio worker and for
+export, and must not touch the UI, files or timers. The manifest says
+`"api": 2` and names both:
+
+```json
+"trkr": { "api": 2, "main": "dist/index.js", "audio": "dist/audio.js",
+          "contributes": { "instruments": ["sine"] } }
+```
+
+```ts
+// main: what the TYPE row shows (name up to 8 characters) and the params
+host.registerInstrument({ id: 'sine', name: 'sine', description: '…', params: [...] });
+
+// audio: default-exports a PluginAudio
+const audio: PluginAudio = {
+  createVoice(inst, ctx) {          // inst.instrument, inst.params, inst.state
+    return { active, bend, noteOn(note) {}, noteOff() {}, render(left, right, frames) {} };
+  },
+};
+```
+
+- `ctx` has the sample rate, the track (-1 for a preview) and the slot.
+- `render()` fills `left` and `right` from index 0. Report `active:
+  false` once silent, so trkr stops calling it. Add `bend` (semitones,
+  from slides and vibrato) to the note.
+- Be deterministic: the same notes give the same samples, or exports
+  differ from playback.
+- trkr applies transpose, the volume column, track volume and pan, and
+  the sends. A module that throws is switched off until trkr restarts.
+- `test/fixtures/plugins/sine/` is a small complete example.
+
 ## Adding a plugin to this repo
 
 1. `plugins/<name>/` with `package.json` (version `0.0.0`, `"files":

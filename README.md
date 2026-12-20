@@ -380,6 +380,20 @@ and each tool remembers its settings until trkr quits.
 | Humanize | moves each note's volume up or down at random, by up to the amount; the same seed gives the same result |
 | Reverse | reverses the rows of each track in the block |
 
+### Instrument plugins
+
+A plugin can also add instrument types. They appear on the Instr
+screen's TYPE row after the built-in kinds. Their settings show in the
+SOUND box, beside volume and transpose, and they get the chorus, delay
+and reverb sends. trkr adds the volume column, track volume, pan (as
+balance, for stereo instruments) and ducking, as for any instrument.
+Exports sound the same as playback.
+
+A song that uses an instrument plugin you don't have still opens and
+plays: those instruments stay silent, keep their settings, and trkr says
+what to install. `trkr play` and `trkr render` load instrument plugins
+too.
+
 To write a plugin, see `plugins/AGENTS.md` in the repository.
 
 ## Song format
@@ -421,6 +435,11 @@ tracks 1–6), `duckDepth` (0–64, hex 00–40) and `duckRelease` (rows,
 
 Version 1 songs had 4 tracks. They open with empty tracks 5 and 6 added,
 and are saved as version 2.
+
+An instrument from a plugin has `"kind": "plugin"`, the package in
+`plugin`, the instrument type in `instrument`, its settings in `params`
+(numbers or text) and, for some plugins, an opaque `state` string. It
+also has the volume, transpose and send settings of other instruments.
 
 In a cell, `note` is a MIDI note (60 is C-4), `-1` for note off, or
 `null`. `inst` of `null` keeps the track's last instrument. `vol` runs

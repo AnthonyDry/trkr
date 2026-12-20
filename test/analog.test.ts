@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { createInstrument, instrumentProblem } from '../src/core/instruments';
 import { parseSong, serializeSong } from '../src/core/serialize';
-import { createEmptyPattern, type AnalogInstrument, type Instrument } from '../src/core/song';
+import { createEmptyPattern, isSynth, type AnalogInstrument, type Instrument, type SynthInstrument } from '../src/core/song';
 import { Engine } from '../src/engine/engine';
 import { AnalogVoice, lfoHz, naiveWave } from '../src/engine/voices/analog';
 import { createVoice } from '../src/engine/voices';
@@ -103,7 +103,7 @@ describe('analog instruments in the song', () => {
   it('leave older songs as they were: no filter envelope means the volume envelope moves the cutoff', () => {
     const song = fourInstrumentSong();
     const back = parseSong(serializeSong(song));
-    for (const inst of back.instruments) if (inst && inst.kind !== 'kit') expect(inst.cutoffEnv).toBeUndefined();
+    for (const inst of back.instruments) if (isSynth(inst)) expect(inst.cutoffEnv).toBeUndefined();
   });
 });
 
@@ -377,13 +377,13 @@ describe('the Instruments screen', () => {
     h.app.screen = 1;
     h.app.pattern.instrument = 1; // the starter song's pulse lead
     h.app.instruments.area = 'edit';
-    const before = h.app.song.instruments[1] as Exclude<Instrument, { kind: 'kit' }>;
+    const before = h.app.song.instruments[1] as SynthInstrument;
     expect(before.cutoffEnv).toBeUndefined();
     expect(h.app.instruments.fields()).toContain('flt.decay');
     h.app.instruments.focus = 'flt.decay';
     expect(text(h)).toContain('ENVELOPE · FILTER');
     type(h.app, LEFT);
-    const after = h.app.song.instruments[1] as Exclude<Instrument, { kind: 'kit' }>;
+    const after = h.app.song.instruments[1] as SynthInstrument;
     expect(after.env).toEqual(before.env);
     expect(after.cutoffEnv).toMatchObject({ attack: before.env.attack, sustain: before.env.sustain, release: before.env.release });
     expect(after.cutoffEnv!.decay).toBeLessThan(before.env.decay);

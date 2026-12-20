@@ -4,6 +4,7 @@ import { kitInstrumentName } from '../src/core/instruments';
 import { PRESETS, presetIndex } from '../src/core/presets';
 import { parseSong, serializeSong } from '../src/core/serialize';
 import { builtInKits } from '../src/engine/kits/registry';
+import { isSynth } from '../src/core/song';
 
 describe('the starter song a new file gets', () => {
   const song = createStarterSong();
@@ -16,7 +17,7 @@ describe('the starter song a new file gets', () => {
   it('uses each preset as it is, named after it, so PRESET shows its name', () => {
     STARTER_INSTRUMENTS.forEach((entry, i) => {
       const inst = song.instruments[i + 1]!;
-      if (entry === 'kit' || inst.kind === 'kit') return;
+      if (entry === 'kit' || !isSynth(inst)) return;
       const [kind, name] = entry;
       expect(inst.kind).toBe(kind);
       expect(inst.name).toBe(name);

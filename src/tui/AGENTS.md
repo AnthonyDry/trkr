@@ -20,6 +20,11 @@ the whole UI can be tested with `test/app-harness.ts`.
   duck gain from the status (`ducks`). `gridLayout()` picks
   how many tracks fit (at least `MIN_VISIBLE_TRACKS` = 4, scrolling sideways).
 - `screens/instruments.ts`: `InstrumentsScreen`: slot list and edit box.
+  Plugin instrument types (from the registry) follow the built-in kinds
+  on the TYPE row. A plugin instrument has INSTRUMENT, SOUND (its params,
+  volume, transpose) and EFFECTS (chorus, delay, reverb); when its plugin
+  isn't loaded, a PLUGIN box says what to install and nothing is
+  editable.
   Every slot starts with an INSTRUMENT box (section `inst`: TYPE, then
   NAME and PRESET on one row, or two when narrow; the title says how
   many patterns use it. It stands in for the info line other screens

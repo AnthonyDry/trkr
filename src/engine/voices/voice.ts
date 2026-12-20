@@ -9,6 +9,12 @@ export interface Voice {
    */
   noteOn(note: number, from?: number): void;
   noteOff(): void;
-  /** Writes `frames` mono samples into `out`, starting at `offset`. */
+  /** Writes `frames` mono samples into `out`, starting at `offset`. Stereo voices leave `out` alone and use renderStereo. */
   render(out: Float32Array, offset: number, frames: number): void;
+  /**
+   * Only on voices with their own stereo picture (plugin instruments):
+   * writes `frames` samples into each channel, starting at `offset`. The
+   * engine calls this instead of render(), and track pan works as balance.
+   */
+  renderStereo?(left: Float32Array, right: Float32Array, offset: number, frames: number): void;
 }

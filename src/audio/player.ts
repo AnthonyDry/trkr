@@ -18,6 +18,10 @@ export interface PlayerOptions {
   audio: AudioConfig;
   onStatus?: (status: EngineStatus) => void;
   onError?: (message: string) => void;
+  /** A problem that doesn't stop playback, such as a plugin that threw. */
+  onWarning?: (message: string) => void;
+  /** Plugins' audio modules for the worker to load, for plugin instruments. */
+  pluginAudio?: { plugin: string; url: string }[];
   /** Built files; the defaults are next to the bundle. */
   workerUrl?: URL;
   workletUrl?: URL;
@@ -76,7 +80,7 @@ export class Player {
         }
         const { port1, port2 } = new MessageChannel();
         const wake = new SharedArrayBuffer(4);
-        const workerData: WorkerData = { sampleRate, sink, commands: port2, wake };
+        const workerData: WorkerData = { sampleRate, sink, commands: port2, wake, pluginAudio: options.pluginAudio ?? [] };
         const worker = new Worker(workerUrl, { workerData, transferList: [port2] });
         const output = await waitForReady(worker);
         const name = webaudio ? `${output} (${webaudio.deviceName})` : output;
@@ -178,6 +182,8 @@ export class Player {
         options.onStatus?.(status);
       } else if (message.type === 'error') {
         options.onError?.(message.message);
+      } else if (message.type === 'warning') {
+        options.onWarning?.(message.message);
       }
     });
     this.worker.on('error', (err) => options.onError?.(err.message));

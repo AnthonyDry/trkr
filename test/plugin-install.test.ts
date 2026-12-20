@@ -31,8 +31,20 @@ describe('parseManifest', () => {
       description: 'd',
       api: PLUGIN_API_VERSION,
       main: 'dist/index.js',
+      audio: null,
       patternTools: ['euclid'],
+      instruments: [],
     });
+  });
+
+  it('reads the audio module and instruments of an API 2 plugin', () => {
+    const m = parseManifest(pkg({ api: 2, main: 'index.js', audio: 'audio.js', contributes: { instruments: ['sine'] } }));
+    expect(m).toMatchObject({ api: 2, audio: 'audio.js', instruments: ['sine'] });
+    expect(() => parseManifest(pkg({ api: 2, audio: '../x.js' }))).toThrow(/"trkr.audio" must be a path inside/);
+  });
+
+  it('still loads API 1 plugins', () => {
+    expect(parseManifest(pkg({ api: 1 })).api).toBe(1);
   });
 
   it('falls back to the package main, then index.js', () => {

@@ -4,6 +4,7 @@
 
 import type { Song } from '../core/song';
 import { SongRenderer } from '../engine/engine';
+import type { PluginVoices } from '../engine/voices';
 import { encodeWav, type WavBits } from './wav';
 
 export interface ExportOptions {
@@ -11,6 +12,8 @@ export interface ExportOptions {
   bits: WavBits;
   /** Also write one file per track, next to the mix. */
   stems: boolean;
+  /** Voices for plugin instruments, from the same audio modules playback uses. */
+  plugins?: PluginVoices;
 }
 
 export interface ExportHooks {
@@ -56,7 +59,7 @@ export async function exportSong(song: Song, path: string, options: ExportOption
   const pause = hooks.pause ?? yieldToEvents;
   let frames = 0;
   for (const [i, job] of jobs.entries()) {
-    const renderer = new SongRenderer(job.song, options.sampleRate);
+    const renderer = new SongRenderer(job.song, options.sampleRate, options.plugins);
     frames = renderer.frames;
     while (!renderer.finished) {
       renderer.step(options.sampleRate);

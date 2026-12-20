@@ -17,6 +17,10 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
   (`SONG_FORMAT_VERSION = 2`, `TRACK_COUNT = 6`, `V1_TRACK_COUNT = 4`,
   `INSTRUMENT_SLOTS = 256`, `MAX_VOLUME = 0x40`, `NOTE_OFF = -1`, BPM and
   pan ranges), and `createEmptyCell/Pattern/Song()`.
+  `PluginInstrument` (`kind: 'plugin'`: package, instrument type, params,
+  opaque `state`, and the common volume, transpose and send settings).
+  Use `isSynth(inst)` / `SynthInstrument` for "a built-in synth", not
+  `kind !== 'kit'`; `hasSendSettings()` and `requiredPlugins(song)`.
 - `serialize.ts`: `serializeSong()` and `parseSong()`. Validates every
   field and throws `SongFormatError` with the field path. Samples are
   base64 16-bit PCM. `upgrade()` pads version 1 songs to 6 tracks.
@@ -38,7 +42,8 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
 - `instruments.ts`: instrument kinds, `createInstrument()` (keeps the
   envelope and synth settings when switching kind; a new analog or
   super gets a filter unless the old instrument had a filter),
-  `createKitInstrument()`, `ANALOG_WAVES`,
+  `createKitInstrument()`, `createPluginInstrument()` (keeps volume,
+  transpose and sends), `ANALOG_WAVES`,
   `WAVE_PRESETS`, `firstFreeSlot()`, `patternsUsing()`, and
   `instrumentProblem()`, the per-kind validation `parseSong()` uses.
 - `notes.ts`: `noteName()` (60 -> `C-4`), `parseNote()`, `noteFrequency()`.

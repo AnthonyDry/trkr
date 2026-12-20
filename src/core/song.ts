@@ -220,6 +220,27 @@ export interface KitInstrument {
   tweaks: (DrumTweak | null)[]; // 12 entries, C-1 to B-1
 }
 
+/** The settings trkr applies after a plugin's sound: level, pitch and the effects with tails. */
+export type PluginSettings = Pick<
+  SynthSettings,
+  'volume' | 'transpose' | 'chorus' | 'chorusRate' | 'chorusDepth' | 'delay' | 'delayRows' | 'feedback' | 'pingPong' | 'reverb' | 'reverbTone' | 'fxOff'
+>;
+
+/**
+ * An instrument a plugin plays (see src/plugins). The song keeps what is
+ * needed to play it again: which plugin and which of its instrument types,
+ * the type's settings, and any state the plugin saves. A song opened
+ * without the plugin keeps all of it, and the instrument is silent.
+ */
+export interface PluginInstrument extends PluginSettings {
+  kind: 'plugin';
+  name: string;
+  plugin: string; // npm package name, e.g. '@termtrkr/plugin-vst'
+  instrument: string; // the plugin's instrument type id
+  params: Record<string, number | string>;
+  state?: string; // opaque to trkr, e.g. base64
+}
+
 export type Instrument =
   | PulseInstrument
   | WaveInstrument
@@ -228,7 +249,25 @@ export type Instrument =
   | SuperInstrument
   | SampleInstrument
   | AnalogInstrument
-  | KitInstrument;
+  | KitInstrument
+  | PluginInstrument;
+
+/** The instruments trkr synthesizes itself: every kind but kit and plugin. */
+export type SynthInstrument = Exclude<Instrument, KitInstrument | PluginInstrument>;
+
+export function isSynth(inst: Instrument | null | undefined): inst is SynthInstrument {
+  return !!inst && inst.kind !== 'kit' && inst.kind !== 'plugin';
+}
+
+/** Instruments with the effects with tails (chorus, delay, reverb): synths and plugins. */
+export function hasSendSettings(inst: Instrument | null | undefined): inst is Exclude<Instrument, KitInstrument> {
+  return !!inst && inst.kind !== 'kit';
+}
+
+/** The plugin packages a song's instruments need. */
+export function requiredPlugins(song: Pick<Song, 'instruments'>): string[] {
+  return [...new Set(song.instruments.flatMap((i) => (i?.kind === 'plugin' ? [i.plugin] : [])))].sort();
+}
 
 // v1: built-in kits only. Later, a KitRef can point to user samples instead.
 export interface KitRef {
