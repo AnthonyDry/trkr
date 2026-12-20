@@ -81,6 +81,7 @@ export class Bus {
     const delay = delayMix(s.delay ?? 0);
     const feedback = feedbackGain(s.feedback ?? DEFAULT_FEEDBACK);
     const send = reverb ? reverbSend(s.reverb ?? 0) : 0;
+    const pingPong = s.pingPong ?? false;
     if (delay > 0 && !this.delayLeft) {
       const size = Math.floor(MAX_DELAY_SECONDS * this.sampleRate);
       this.delayLeft = new Float32Array(size);
@@ -113,8 +114,17 @@ export class Bus {
         const el = dl[back]!;
         const er = dr[back]!;
         // Feed silence in once the delay is off, so the line empties.
-        dl[this.delayAt] = flush((delay > 0 ? l : 0) + el * feedback);
-        dr[this.delayAt] = flush((delay > 0 ? r : 0) + er * feedback);
+        const inL = delay > 0 ? l : 0;
+        const inR = delay > 0 ? r : 0;
+        if (pingPong) {
+          // Both sides go in on the left, and each echo crosses over, so
+          // they bounce from side to side.
+          dl[this.delayAt] = flush((inL + inR) * 0.5 + er * feedback);
+          dr[this.delayAt] = flush(el * feedback);
+        } else {
+          dl[this.delayAt] = flush(inL + el * feedback);
+          dr[this.delayAt] = flush(inR + er * feedback);
+        }
         this.delayAt = (this.delayAt + 1) % size;
         l += el * delay;
         r += er * delay;

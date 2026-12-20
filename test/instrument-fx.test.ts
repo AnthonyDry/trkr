@@ -282,11 +282,11 @@ describe('the EFFECTS tabs on the Instruments screen', () => {
     expect(text).toMatch(/CHORUS ▸ DELAY/);
     expect(text).toMatch(/DELAY {6}00 ─+ {2}DLY ROWS {3}03/);
     expect(screenText(app).at(-1)).toMatch(/←→ +effect +Enter +on\/off/);
-    type(app, DOWN.repeat(4));
+    type(app, DOWN.repeat(5));
     expect(app.instruments.focus).toBe('env.attack');
     type(app, KEYS.up);
-    expect(app.instruments.focus).toBe('feedback');
-    type(app, KEYS.up + KEYS.up + KEYS.up);
+    expect(app.instruments.focus).toBe('pingPong');
+    type(app, KEYS.up.repeat(4));
     expect(app.instruments.focus).toBe('fxtab');
     type(app, LEFT.repeat(4));
     expect(app.instruments.fxTab).toBe('reverb'); // wraps round

@@ -212,7 +212,8 @@ and pan:
 7. **Delay** (00–40) sets how loud the echoes are. **Dly rows** (01–10)
    is the time between echoes in rows, so it follows the tempo; 03 is a
    dotted eighth at 4 rows a beat. **Feedback** (00–40) is how much of
-   each echo comes back; even at 40 they die away.
+   each echo comes back; even at 40 they die away. **Ping-pong**
+   (←→ turns it on or off) bounces the echoes left, right, left.
 8. **Reverb** (00–40) sends the sound to a reverb, a big room shared by
    the whole song.
 

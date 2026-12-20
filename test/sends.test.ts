@@ -128,6 +128,21 @@ describe('tail effects in the engine', () => {
     expect(instrumentProblem(blip({ chorusDepth: 0x29 }), 0)).toMatch(/chorusDepth/);
   });
 
+  it('bounces the echoes from side to side with ping-pong', () => {
+    const at = Math.round(3 * ROW);
+    const echo = (out: Float32Array, n: number) => rms(out.subarray(n * at + 200, n * at + 1200));
+    const out = render(song(blip({ delay: 0x40, feedback: 0x40, pingPong: true })), 1);
+    const [l, r] = [left(out), right(out)];
+    expect(echo(l, 1)).toBeGreaterThan(0.01);
+    expect(echo(r, 1)).toBeLessThan(echo(l, 1) / 100);
+    expect(echo(r, 2)).toBeGreaterThan(0.01);
+    expect(echo(l, 2)).toBeLessThan(echo(r, 2) / 100);
+    // Off, both sides echo alike.
+    const plain = render(song(blip({ delay: 0x40, feedback: 0x40 })), 1);
+    expect(firstDifference(left(plain), right(plain))).toBe(-1);
+    expect(instrumentProblem(blip({ pingPong: 1 as unknown as boolean }), 0)).toMatch(/pingPong/);
+  });
+
   it('feed nothing from a muted track, so it stays silent', () => {
     expect(peak(render(song(blip({ delay: 0x40, reverb: 0x40, chorus: 0x40 }), true), 1))).toBe(0);
   });
@@ -238,7 +253,7 @@ describe('tail effects on the Instruments screen', () => {
     };
     expect(tab('chorus')).toMatch(/CHORUS +00 ─+/);
     expect(tab('delay')).toMatch(/DELAY +00 ─+ +DLY ROWS +03/);
-    expect(tab('delay')).toMatch(/FEEDBACK +20 [─━]+/);
+    expect(tab('delay')).toMatch(/FEEDBACK +20 [─━]+ +PING-PONG +off/);
     expect(tab('reverb')).toMatch(/REVERB +00 ─+/);
   });
 
