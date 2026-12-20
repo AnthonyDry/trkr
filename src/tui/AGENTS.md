@@ -18,7 +18,18 @@ the whole UI can be tested with `test/app-harness.ts`.
   change song-wide track settings with `setTrackMix()`. `gridLayout()` picks
   how many tracks fit (at least `MIN_VISIBLE_TRACKS` = 4, scrolling sideways).
 - `screens/instruments.ts`: `InstrumentsScreen`: slot list and edit box.
-- `screens/instrument-params.ts`: `Control`s per kind (`controlsFor()`),
+  A synth or sample gets a stacked box per section (`EDIT_SECTIONS`:
+  SOUND, FILTER, EFFECTS, ENVELOPE; `sections()`), which Tab steps
+  through after the list; ↑↓ run through every field (`fields()`).
+  `section` is the one holding `focus`, and its box gets the accent
+  border (the graph box while the wave table is focused). A kit or an
+  empty slot has one EDIT box. On short terminals the graph shrinks
+  first, then the preview line and the graph's axis go; on tall ones it
+  grows (to `MAX_GRAPH_ROWS`) and the ENVELOPE box pads down. The slot
+  list runs to the same bottom row, with the selected slot kept near
+  its middle.
+- `screens/instrument-params.ts`: `Control`s per kind (`controlsFor()`,
+  then `filterControlsFor()` and `fxControlsFor()` for those sections),
   sliders, envelope values and graph.
 - `screens/kits.ts`: `KitsScreen`: kit list, drum table, pads.
 - `screens/song.ts`: `SongScreen`: order list, `+ add a new pattern`
@@ -136,5 +147,6 @@ plus `test/navigation.test.ts` and `test/help.test.ts`.
 ## Adding an instrument control
 
 Add a `Control` in `screens/instrument-params.ts` (use `slider()` for
-numbers) and place it in `controlsFor()`. The core field comes first (see
+numbers) and place it in `controlsFor()`, `filterControlsFor()` or
+`fxControlsFor()`, by the section it belongs in. The core field comes first (see
 `src/core/AGENTS.md`). Test in `test/instruments-screen.test.ts`.

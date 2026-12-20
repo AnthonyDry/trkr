@@ -53,11 +53,11 @@ recorded.)
 To use your own sound, put the cursor on SAMPLE and press Enter: trkr
 asks for a WAV file.
 
-Then the wear and tear, in the EFFECTS rows:
+Then the wear and tear, in the FILTER and EFFECTS boxes:
 
 | Setting | Value | Does |
 | --- | --- | --- |
-| FILTER, CUTOFF | low-pass, 2C | takes the shine off |
+| TYPE, CUTOFF (FILTER) | low-pass, 2C | takes the shine off |
 | BITCRUSH | 06 | 10 bits instead of 16: a gritty, quantized edge |
 | DECIMATE | 02 | holds each sample about 1.6 times as long: the slight fizz of a lower sample rate |
 | CHORUS | 1C | a little wobble, like a warped record |

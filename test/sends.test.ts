@@ -216,9 +216,9 @@ describe('tail effects on the Instruments screen', () => {
 
   it('shows chorus, delay, its rows and feedback, and reverb, off or at their defaults', () => {
     const text = screenText(editing().app).join('\n');
-    expect(text).toMatch(/CHORUS +00 ─+ +FILT ENV +00/);
-    expect(text).toMatch(/DELAY +00 ─+ +REVERB +00/);
-    expect(text).toMatch(/DLY ROWS +03 [─━]+ +FEEDBACK +20/);
+    expect(text).toMatch(/DECIMATE +00 ─+ +CHORUS +00/);
+    expect(text).toMatch(/DELAY +00 ─+ +DLY ROWS +03/);
+    expect(text).toMatch(/FEEDBACK +20 [─━]+ +REVERB +00/);
   });
 
   it('sets them with ←→, by 4 or by 1 with Shift, and sends the change to the player', () => {

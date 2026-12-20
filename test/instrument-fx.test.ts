@@ -115,7 +115,7 @@ describe('effects in the song', () => {
   });
 });
 
-describe('the EFFECTS rows on the Instruments screen', () => {
+describe('the FILTER and EFFECTS rows on the Instruments screen', () => {
   const editing = () => {
     const h = harness();
     h.app.screen = 1;
@@ -128,14 +128,16 @@ describe('the EFFECTS rows on the Instruments screen', () => {
     const { app } = editing();
     const fields = app.instruments.fields();
     expect(fields.slice(fields.indexOf('detune') + 1, fields.indexOf('env.attack'))).toEqual([
-      'drive', 'filter', 'crush', 'cutoff', 'decimate', 'resonance', 'chorus', 'filterEnv', 'delay', 'reverb', 'delayRows', 'feedback',
+      'filter', 'cutoff', 'resonance', 'filterEnv',
+      'drive', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb',
     ]);
     const text = screenText(app).join('\n');
-    expect(text).toContain('EFFECTS   per note, then chorus, delay and reverb ring on');
-    expect(text).toMatch(/DRIVE {6}00 ─+ {2}FILTER {4}off/);
-    expect(text).toMatch(/BITCRUSH {3}00 ─+ {2}CUTOFF {5}30/);
-    expect(text).toMatch(/DECIMATE {3}00 ─+ {2}RESONANCE {2}10/);
-    expect(text).toContain('FILT ENV   00');
+    expect(text).toContain('╭─ FILTER ─');
+    expect(text).toMatch(/TYPE {6}off {15}CUTOFF {5}30/);
+    expect(text).toMatch(/RESONANCE {2}10 [━─]+ {2}FILT ENV {3}00/);
+    expect(text).toContain('╭─ EFFECTS ─');
+    expect(text).toMatch(/DRIVE {6}00 ─+ {2}BITCRUSH {3}00/);
+    expect(text).toMatch(/DECIMATE {3}00 ─+ {2}CHORUS {5}00/);
   });
 
   it('turns the filter on and steps through its types with ←→', () => {
@@ -143,7 +145,7 @@ describe('the EFFECTS rows on the Instruments screen', () => {
     app.instruments.focus = 'filter';
     type(app, RIGHT);
     expect(inst(app).filter).toBe('lowpass');
-    expect(screenText(app).join('\n')).toContain('FILTER    low-pass');
+    expect(screenText(app).join('\n')).toContain('TYPE      low-pass');
     expect(player.edits.at(-1)).toMatchObject({ kind: 'setInstrument', slot: 1, instrument: { filter: 'lowpass' } });
     type(app, RIGHT + RIGHT);
     expect(inst(app).filter).toBe('bandpass');
@@ -173,13 +175,15 @@ describe('the EFFECTS rows on the Instruments screen', () => {
     const { app } = editing();
     app.instruments.focus = 'detune';
     type(app, DOWN);
-    expect(app.instruments.focus).toBe('drive');
+    expect(app.instruments.focus).toBe('filter');
   });
 
   it('are not there for a kit', () => {
     const { app } = editing();
     app.song.instruments[1] = createKitInstrument({ id: '808', version: 1 }, 'drums');
     expect(app.instruments.fields()).not.toContain('drive');
-    expect(screenText(app).join('\n')).not.toContain('EFFECTS');
+    const text = screenText(app).join('\n');
+    for (const box of ['SOUND', 'FILTER', 'EFFECTS', 'ENVELOPE']) expect(text).not.toContain(`╭─ ${box}`);
+    expect(text).toContain('╭─ EDIT · 01 drums');
   });
 });
