@@ -5,7 +5,8 @@ import type { Sink } from '../src/audio/sinks';
 import { encodeWav } from '../src/audio/wav';
 import { createStarterSong } from '../src/core/demo';
 import type { SongEdit } from '../src/core/edits';
-import { createInstrument, SYNTH_KINDS } from '../src/core/instruments';
+import { createInstrument, createKitInstrument, SYNTH_KINDS } from '../src/core/instruments';
+import { applyPreset, PRESETS } from '../src/core/presets';
 import type { Envelope, Instrument } from '../src/core/song';
 import { App, cleanPath, newFrame, type PlaybackControl } from '../src/tui/app';
 import { typeWindow } from '../src/tui/screens/instruments';
@@ -417,13 +418,13 @@ describe('sample instruments', () => {
 });
 
 describe('screen details', () => {
-  it('shows the slot, type, name and usage across patterns in the INSTRUMENT box, and the status chip', () => {
+  it('shows the slot, usage across patterns, type, name and preset in the INSTRUMENT box, and the status chip', () => {
     const { app } = setup();
     app.song.patterns[0]!.rows[0]![0]!.inst = 1;
     const text = lines(app).lines();
-    expect(text[2]!.slice(31)).toMatch(/^╭─ INSTRUMENT · 01 ─+╮$/);
+    expect(text[2]!.slice(31)).toMatch(/^╭─ INSTRUMENT · 01 · used in 1 pattern ─+╮$/);
     expect(text[3]).toContain('TYPE  pulse  wave');
-    expect(text[4]!.slice(31)).toMatch(/^│ NAME {2}lead +used in 1 pattern │$/);
+    expect(text[4]!.slice(31)).toMatch(/^│ NAME {2}lead +PRESET ‹ custom {5}› –\/6 │$/);
     expect(text[5]!.slice(31)).toMatch(/^╰─+╯$/);
     expect(text[6]!.slice(31)).toMatch(/^╭─ SOUND ─+╮$/);
     expect(text[25]).toContain(' 01 lead ');
@@ -459,6 +460,73 @@ describe('screen details', () => {
     expect(app.instruments.sections()).toEqual([['inst', ['type', 'name']], ['kit', ['kit']]]);
     app.pattern.instrument = 9;
     expect(lines(app).lines().join('\n')).toContain('press N for a pulse');
+  });
+});
+
+describe('presets', () => {
+  it('steps through the kind’s presets with ←→ on PRESET, as one undo step, saying what each is', () => {
+    const { app, player } = setup();
+    app.song.instruments[1] = createInstrument('fm', 'fm'); // a name trkr gave, so it follows the preset
+    focusOn(app, 'preset');
+    expect(app.instruments.hints()).toContainEqual(['←→', 'preset']);
+    type(app, RIGHT);
+    expect(inst(app)).toEqual(applyPreset(createInstrument('fm', 'e-piano'), PRESETS.fm[0]!));
+    expect(lines(app).lines()[4]).toContain('PRESET ‹ e-piano    › 1/6');
+    expect(lines(app).lines()[25]).toContain('e-piano: A soft electric piano with chorus.');
+    type(app, RIGHT + RIGHT);
+    expect(inst(app)).toMatchObject({ name: 'fm bass', ratio: 1, index: 3, transpose: -12 });
+    type(app, LEFT);
+    expect(inst(app)?.name).toBe('bell');
+    expect(player.edits.length).toBeGreaterThan(0); // the worker hears each one
+    type(app, '\x1a'); // one undo step for the whole run
+    expect(inst(app)).toEqual(createInstrument('fm', 'fm'));
+  });
+
+  it('wraps round, starting from the first going right and the last going left', () => {
+    const { app } = setup();
+    focusOn(app, 'preset');
+    type(app, LEFT);
+    expect(inst(app)).toEqual(applyPreset(inst(app) as never, PRESETS.pulse.at(-1)!));
+    type(app, RIGHT);
+    expect(inst(app)).toEqual(applyPreset(inst(app) as never, PRESETS.pulse[0]!));
+  });
+
+  it('keeps a name the user typed', () => {
+    const { app } = setup();
+    focusOn(app, 'preset');
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ name: 'lead', width: 0.5, vibrato: 2 });
+  });
+
+  it('says custom once a setting is changed, and goes on from the preset picked last', () => {
+    const { app } = setup();
+    focusOn(app, 'preset');
+    type(app, RIGHT + RIGHT); // thin lead
+    focusOn(app, 'volume');
+    type(app, LEFT);
+    expect(lines(app).lines()[4]).toContain('PRESET ‹ custom     › –/6');
+    focusOn(app, 'preset');
+    type(app, RIGHT);
+    expect(inst(app)).toEqual(applyPreset(inst(app) as never, PRESETS.pulse[2]!)); // chip bass, after thin lead
+  });
+
+  it('has no PRESET on a kit or an empty slot', () => {
+    const { app } = setup();
+    app.song.instruments[1] = createKitInstrument({ id: '808', version: 1 }, '808 kit');
+    expect(app.instruments.fields()).not.toContain('preset');
+    expect(lines(app).lines().join('\n')).not.toContain('PRESET');
+    app.pattern.instrument = 9;
+    expect(app.instruments.fields()).toEqual(['type']);
+  });
+
+  it('puts PRESET on a row of its own when it does not fit beside the name', () => {
+    const { app } = setup();
+    app.song.instruments[1] = createInstrument('pulse', 'abcdefghij');
+    const buf = newFrame(72, 30);
+    app.draw(buf);
+    const text = buf.lines();
+    expect(text[4]).toMatch(/NAME {2}abcdefghij +│$/);
+    expect(text[5]).toContain('PRESET ‹ custom');
   });
 });
 

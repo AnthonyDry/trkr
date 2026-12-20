@@ -128,8 +128,8 @@ describe('Instruments: the sections of the edit box', () => {
 
   it('↑↓ still run on across the sections', () => {
     const { app } = on(1);
-    type(app, TAB + TAB + KEYS.up); // sound, then up into the name
-    expect(app.instruments.focus).toBe('name');
+    type(app, TAB + TAB + KEYS.up); // sound, then up into the preset
+    expect(app.instruments.focus).toBe('preset');
     type(app, TAB + TAB + KEYS.up); // filter, then up into the sound
     expect(app.instruments.focus).toBe('detune');
     type(app, TAB + TAB + KEYS.up); // effects, then up into the filter

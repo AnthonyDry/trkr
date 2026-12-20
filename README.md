@@ -155,7 +155,7 @@ pick yours on the Config screen.
 
 | Screen | Keys |
 | --- | --- |
-| Instr | Tab: slot list, then the INSTRUMENT (type and name), SOUND, OSCILLATORS (analog only), FILTER, EFFECTS and ENVELOPE boxes, or INSTRUMENT and KIT on a kit (Shift+Tab goes back). In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In a box ↑↓ setting (on into the next box), ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. NAME takes up to 10 characters. On the EFFECTS chips ←→ picks the effect to show and Enter switches it on or off. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
+| Instr | Tab: slot list, then the INSTRUMENT (type, name and preset), SOUND, OSCILLATORS (analog only), FILTER, EFFECTS and ENVELOPE boxes, or INSTRUMENT and KIT on a kit (Shift+Tab goes back). In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In a box ↑↓ setting (on into the next box), ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. NAME takes up to 10 characters. On PRESET ←→ picks a ready-made sound for the type (see [Presets](#presets)). On the EFFECTS chips ←→ picks the effect to show and Enter switches it on or off. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
 | Kits | Tab: kit list or drums. In the list ↑↓ kit; in the drums ↑↓ drum, ←→ adjust, Shift+←→ pitch, volume, pan or choke. Z–M audition, Enter use kit (a synth in the slot is kept: the kit goes in the next free slot) |
 | Song | ↑↓ order, A or Ins add (repeat the pattern), D add a copy to change, Enter on `+ add a new pattern` adds an empty one, Del remove, + − pattern, L loop, Enter play here; Tab to the SONG and PATTERN boxes, where ↑↓ picks a setting, ←→ changes it (Shift: by 10 BPM or a bar of rows) and Enter types it; T B S N R type tempo, rows a beat, song name, pattern name and rows from anywhere |
 | Config | Tab next box, ↑↓ setting, ←→ change, Enter apply or edit, Esc back |
@@ -175,6 +175,27 @@ A value of `00` repeats the last value that command had on the track.
 | `4xy` | vibrato: speed x, depth y eighths of a semitone |
 | `Axy` | volume slide: up x or down y a tick |
 | `Rxy` | retrigger every y ticks; x changes the volume each time, as in FastTracker 2 (1–5 down by 1 to 16, 6 ×⅔, 7 ×½, 9–D up by 1 to 16, E ×1.5, F ×2) |
+
+## Presets
+
+Every type but kit has a few ready-made sounds. On the Instruments
+screen, go to **PRESET** (beside NAME) and press ←→ to step through
+them; the bottom line says what each one is. A preset sets every setting
+of the instrument, so it sounds the same whatever you had before, and a
+run of ←→ undoes in one step. An instrument still called by its type or
+a preset's name takes the new preset's name; a name you typed stays. A
+sample keeps its WAV, root note and loop: its presets set the envelope
+and effects. PRESET shows `custom` once you change a setting.
+
+| Type | Presets |
+| --- | --- |
+| pulse | square, thin lead, chip bass, arp pluck, kick blip, soft pad |
+| wave | sine sub, organ, soft lead, wave bass, glass |
+| noise | hi-hat, snare, crash, metal, wind |
+| fm | e-piano, bell, fm bass, brass, mallet, clang |
+| super | fat bass, supersaw, reese, warm pad, fat square |
+| analog | mono bass, acid, mono lead, wobble, brass |
+| sample | one-shot, chop, pad, lo-fi, echo |
 
 ## Analog instruments
 

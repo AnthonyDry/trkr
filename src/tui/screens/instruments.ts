@@ -1,5 +1,5 @@
 // The Instruments screen: the slot list on the left; on the right a box
-// per section: INSTRUMENT (type and name), SOUND (the kind's sliders),
+// per section: INSTRUMENT (type, name and preset), SOUND (the kind's sliders),
 // OSCILLATORS (analog only), FILTER, EFFECTS and ENVELOPE (or the wave
 // table); a kit has KIT instead of the sound boxes. Tab moves from the
 // list through the boxes and back. EFFECTS has a chip per effect, lit
@@ -8,6 +8,7 @@
 
 import { loadSample, setInstrument, type Command } from '../../core/commands';
 import { createInstrument, createKitInstrument, firstFreeSlot, fxOn, isKitInstrumentName, kitInstrumentName, MAX_NAME, fxSwitchedOff, patternsUsing, toggleFx, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
+import { applyPreset, isPresetName, presetIndex, PRESETS } from '../../core/presets';
 import { builtInKits, DRUM_COUNT, FIRST_DRUM_NOTE, PAD_LABELS, type KitDefinition } from '../../engine/kits/registry';
 import { FX_NAMES, type Envelope, type FxName, type Instrument, type Sample, type Song } from '../../core/song';
 import { boxColours, drawBox, type BoxRow } from '../box';
@@ -107,17 +108,20 @@ export function typeWindow(kinds: readonly string[], selected: number, room: num
   return { first, last, gap: false };
 }
 
-/** True for a name trkr gave the instrument itself, which follows its type or kit. */
+/** True for a name trkr gave the instrument itself, which follows its type, kit or preset. */
 function isDefaultName(name: string, kits: readonly KitDefinition[]): boolean {
-  return (INSTRUMENT_KINDS as readonly string[]).includes(name) || isKitInstrumentName(name, kits);
+  return name === '' || (INSTRUMENT_KINDS as readonly string[]).includes(name) || isKitInstrumentName(name, kits) || isPresetName(name);
 }
+
+/** Columns the PRESET field takes on the NAME row: label, ‹ name ›, and " n/n". */
+const PRESET_WIDTH = 'PRESET '.length + MAX_NAME + 4 + ' 0/0'.length;
 
 
 export class InstrumentsScreen {
   /** Where the keys go: the slot list or the edit box. */
   area: InstrumentsArea = 'list';
   /**
-   * The focused field in the edit box: 'type', 'name', 'kit', a control id,
+   * The focused field in the edit box: 'type', 'name', 'preset', 'kit', a control id,
    * 'fxtab' (the row of effect chips) or 'env.<stage>' / 'mod.<stage>' /
    * 'flt.<stage>'.
    */
@@ -129,6 +133,11 @@ export class InstrumentsScreen {
   tableStep = 0;
   /** The WAV path being typed, while asking for one. */
   prompt: string | null = null;
+  /**
+   * The preset last picked per slot, so ←→ goes on from it after a
+   * setting has been changed and the sound no longer matches a preset.
+   */
+  private readonly lastPreset = new Map<number, number>();
 
   constructor(
     private readonly song: Song,
@@ -159,7 +168,7 @@ export class InstrumentsScreen {
     const flt = ENV_STAGES.map((s) => `flt.${s}`);
     const osc = oscRowsFor(inst).flatMap((r) => r.controls.map((c) => c.id));
     return [
-      ['inst', ['type', 'name']],
+      ['inst', ['type', 'name', 'preset']],
       ['sound', ids(controlsFor(inst))],
       ...(osc.length ? [['osc', osc] as [EditSection, string[]]] : []),
       ['filter', ids(filterControlsFor(inst))],
@@ -313,6 +322,24 @@ export class InstrumentsScreen {
     act({ type: 'command', command: setInstrument(this.song, this.slot, inst, mergeKey) });
   }
 
+  /**
+   * ←→ on PRESET: the next or previous preset of the kind, from the one the
+   * sound matches (or was last picked). A name trkr gave follows the preset;
+   * one the user typed stays.
+   */
+  private pickPreset(inst: Exclude<Instrument, { kind: 'kit' }>, dir: -1 | 1, act: (action: InstrumentsAction) => void): void {
+    const presets = PRESETS[inst.kind];
+    const matched = presetIndex(inst);
+    const from = matched >= 0 ? matched : (this.lastPreset.get(this.slot) ?? -1);
+    const at = from < 0 ? (dir > 0 ? 0 : presets.length - 1) : (from + dir + presets.length) % presets.length;
+    const preset = presets[at]!;
+    const next = applyPreset(inst, preset);
+    if (isDefaultName(inst.name, this.kits)) next.name = preset.name;
+    this.lastPreset.set(this.slot, at);
+    this.write(act, next, `${this.slot}:preset`);
+    act({ type: 'message', text: `${preset.name}: ${preset.about}` });
+  }
+
   private rename(inst: Instrument, name: string, act: (action: InstrumentsAction) => void): void {
     this.write(act, { ...inst, name }, `${this.slot}:name`);
   }
@@ -331,6 +358,10 @@ export class InstrumentsScreen {
       } else {
         this.write(act, createInstrument(next, keepName ?? next, inst), `${this.slot}:type`);
       }
+      return;
+    }
+    if (this.focus === 'preset' && inst && inst.kind !== 'kit') {
+      this.pickPreset(inst, dir, act);
       return;
     }
     if (this.focus === 'kit' && inst?.kind === 'kit') {
@@ -446,6 +477,7 @@ export class InstrumentsScreen {
     const after = next[next.indexOf(this.section) + 1];
     const tab: [string, string] = ['Tab', after ? SECTION_HINTS[after] : 'list'];
     if (this.focus === 'fxtab') return [tab, ['↑↓', 'setting'], ['←→', 'effect'], ['Enter', 'on/off']];
+    if (this.focus === 'preset') return [tab, ['↑↓', 'setting'], ['←→', 'preset'], ['Enter', 'audition']];
     return [tab, ['↑↓', 'setting'], ['←→', 'adjust'], ['Shift+←→', 'fine'], ['Enter', 'audition']];
   }
 
@@ -477,7 +509,8 @@ export class InstrumentsScreen {
     const x = LIST_WIDTH + 1;
     const inner = editWidth - 4;
     const room = buf.height - top - 2;
-    const instTitle = `INSTRUMENT · ${hex2(this.slot)}`;
+    const used = patternsUsing(this.song, this.slot);
+    const instTitle = inst ? `INSTRUMENT · ${hex2(this.slot)} · used in ${used} pattern${used === 1 ? '' : 's'}` : `INSTRUMENT · ${hex2(this.slot)}`;
 
     if (!inst || inst.kind === 'kit') {
       // An empty slot has only the INSTRUMENT box, a kit a KIT box under it:
@@ -598,25 +631,41 @@ export class InstrumentsScreen {
     return row;
   }
 
-  /** The NAME row, with how many patterns use the instrument at the right of `width`. */
-  private nameRow(inst: Instrument, width: number): Segment[] {
+  /** NAME, and on a synth or sample PRESET at the right of `width` (on a row of its own when they don't fit side by side). */
+  private nameRows(inst: Instrument, width: number): Segment[][] {
     const naming = this.lit === 'name';
-    const used = patternsUsing(this.song, this.slot);
-    const usedText = `used in ${used} pattern${used === 1 ? '' : 's'}`;
     // Older files may hold names longer than MAX_NAME; show what fits.
-    const name = inst.name.slice(0, Math.max(MAX_NAME, width - usedText.length - 9));
-    const row: Segment[] = [this.label('NAME  ', naming), [name, T.bright, T.bg, true], ...(naming ? [[' ', T.bg, T.bright] as Segment] : [])];
+    const name = inst.name.slice(0, Math.max(MAX_NAME, width - PRESET_WIDTH - 8));
+    const nameRow: Segment[] = [this.label('NAME  ', naming), [name, T.bright, T.bg, true], ...(naming ? [[' ', T.bg, T.bright] as Segment] : [])];
+    if (inst.kind === 'kit') return [nameRow];
+    const preset = this.presetSegments(inst);
     const taken = 6 + name.length + (naming ? 1 : 0);
-    if (taken + 2 + usedText.length <= width) row.push([' '.repeat(width - taken - usedText.length), T.text, T.bg], [usedText, T.label, T.bg]);
-    return row;
+    if (taken + 2 + PRESET_WIDTH > width) return [nameRow, preset];
+    return [[...nameRow, [' '.repeat(width - taken - PRESET_WIDTH), T.text, T.bg], ...preset]];
   }
 
-  /** The INSTRUMENT box: TYPE and NAME, or what to do with an empty slot. */
+  /** PRESET ‹ name › n/n, or "custom" once a setting no longer matches one. */
+  private presetSegments(inst: Exclude<Instrument, { kind: 'kit' }>): Segment[] {
+    const focused = this.lit === 'preset';
+    const presets = PRESETS[inst.kind];
+    const at = presetIndex(inst);
+    const name = at >= 0 ? presets[at]!.name : 'custom';
+    const count = at >= 0 ? ` ${at + 1}/${presets.length}` : ` –/${presets.length}`;
+    return [
+      this.label('PRESET ', focused),
+      ['‹ ', focused ? T.accent : T.dim, T.bg, true],
+      [name.padEnd(MAX_NAME), at >= 0 ? T.bright : T.label, focused ? T.edit : T.bg, at >= 0],
+      [' ›', focused ? T.accent : T.dim, T.bg, true],
+      [count.padEnd(4), T.label, T.bg],
+    ];
+  }
+
+  /** The INSTRUMENT box: TYPE, NAME and PRESET, or what to do with an empty slot. */
   private instrumentRows(colour: string, width: number): BoxRow[] {
     const inst = this.instrument;
     const rows: BoxRow[] = [{ segs: this.typeRow(colour, width) }];
     if (inst) {
-      rows.push({ segs: this.nameRow(inst, width) });
+      for (const segs of this.nameRows(inst, width)) rows.push({ segs });
       return rows;
     }
     rows.push({ segs: [] });
