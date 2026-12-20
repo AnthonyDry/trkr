@@ -39,7 +39,7 @@ function type(app: App, data: string): void {
 }
 
 const screenText = (app: App) => {
-  const buf = newFrame(92, 32);
+  const buf = newFrame(92, 34);
   app.draw(buf);
   return buf.lines().join('\n');
 };

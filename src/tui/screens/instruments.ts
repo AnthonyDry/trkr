@@ -526,9 +526,10 @@ export class InstrumentsScreen {
     // A synth or sample gets a box per section, stacked, so Tab moves the
     // accent border from box to box. On short terminals the graph gives up
     // rows first (down to one), then the preview line, then the graph's axis,
-    // and last the graph's final row (super's fourth row of sliders needs
-    // it at 26 rows). On tall ones the graph grows, and the ENVELOPE box
-    // runs down level with the list.
+    // and last the graph's final row. At MIN_HEIGHT (34) every type keeps
+    // its axis and at least one graph row; analog, with its OSCILLATORS
+    // box, is the tightest. On tall ones the graph grows, and the ENVELOPE
+    // box runs down level with the list.
     const table = this.focus === 'table' && inst.kind === 'wave';
     // The wave table is a SOUND setting, but its keys work on the graph, so that box gets the border.
     const lit = (section: EditSection) => boxColours(this.area === 'edit' && (table ? section === 'env' : section === this.section));

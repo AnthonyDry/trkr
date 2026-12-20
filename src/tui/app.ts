@@ -35,7 +35,12 @@ const FILE_SCREEN = SCREENS.indexOf('File');
 /** The order Ctrl+N and Ctrl+P go through the screens: as drawn, left to right. */
 const SCREEN_RING = [FILE_SCREEN, ...SCREENS.flatMap((_, i) => (i === FILE_SCREEN ? [] : [i]))];
 export const MIN_WIDTH = MIN_PANEL_WIDTH + 1;
-export const MIN_HEIGHT = 14;
+/**
+ * The Instruments screen needs this many rows to show every box with room
+ * to spare (a full envelope graph on most types, and analog's OSCILLATORS
+ * box with its graph's axis); the other screens are laid out for it too.
+ */
+export const MIN_HEIGHT = 34;
 const MESSAGE_MS = 3000;
 /** A4, for the test tone. */
 const TEST_TONE_NOTE = 69;
@@ -93,6 +98,12 @@ export class App implements ConfigHost, FileHost {
   quit = false;
   /** Whether the terminal speaks the kitty keyboard protocol; runApp sets it. */
   kitty = false;
+  /**
+   * Below this many rows the app only says the terminal is too small.
+   * Always MIN_HEIGHT, except where tests compare a screen with a mockup
+   * drawn at fewer rows.
+   */
+  minHeight = MIN_HEIGHT;
   status: EngineStatus | null = null;
   /** Peak-hold markers for the OUTPUT meters. */
   readonly peakHold = new PeakHold();
@@ -643,9 +654,9 @@ export class App implements ConfigHost, FileHost {
   // --- Drawing -----------------------------------------------------------------
 
   draw(buf: CellBuffer): void {
-    if (buf.width < MIN_WIDTH || buf.height < MIN_HEIGHT) {
+    if (buf.width < MIN_WIDTH || buf.height < this.minHeight) {
       const p = new Painter(buf, 0, T.text, T.bg);
-      p.put(` trkr needs at least ${MIN_WIDTH}×${MIN_HEIGHT}; this terminal is ${buf.width}×${buf.height}.`, T.label);
+      p.put(` trkr needs at least ${MIN_WIDTH}×${this.minHeight}; this terminal is ${buf.width}×${buf.height}.`, T.label);
       return;
     }
     this.pattern.clampCursor();

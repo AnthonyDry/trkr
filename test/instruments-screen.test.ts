@@ -8,7 +8,7 @@ import type { SongEdit } from '../src/core/edits';
 import { createInstrument, createKitInstrument, SYNTH_KINDS } from '../src/core/instruments';
 import { applyPreset, PRESETS } from '../src/core/presets';
 import type { Envelope, Instrument } from '../src/core/song';
-import { App, cleanPath, newFrame, type PlaybackControl } from '../src/tui/app';
+import { App, cleanPath, MIN_HEIGHT, newFrame, type PlaybackControl } from '../src/tui/app';
 import { typeWindow } from '../src/tui/screens/instruments';
 import { InputParser, isKey } from '../src/tui/input';
 import { envelopeShape, envValue, graphRow, MAX_ENV_SECONDS, withEnvValue } from '../src/tui/screens/instrument-params';
@@ -64,7 +64,7 @@ const focusOn = (app: App, field: string) => {
 };
 const inst = (app: App, slot = app.pattern.instrument): Instrument | null => app.song.instruments[slot] ?? null;
 const lines = (app: App) => {
-  const buf = newFrame(92, 26);
+  const buf = newFrame(92, 34);
   app.draw(buf);
   return buf;
 };
@@ -258,18 +258,19 @@ describe('editing', () => {
     expect(lines(app).lines().join('\n')).toMatch(/VOL {2}A .*FILT A 00 D 14/);
   });
 
-  it('fits the fourth row of super sliders, with every box on screen', () => {
+  it('fits every box of every type at the minimum height, with the envelope graph and its axis', () => {
     const { app } = setup();
-    type(app, RIGHT.repeat(5));
-    for (const height of [26, 34]) {
-      const buf = newFrame(92, height);
+    for (const kind of SYNTH_KINDS) {
+      app.song.instruments[1] = createInstrument(kind, kind);
+      const buf = newFrame(92, MIN_HEIGHT);
       app.draw(buf);
       const text = buf.lines();
-      expect(text.join('\n')).toContain('SUB');
-      // The ENVELOPE box closes above the footer, giving up its graph at 26 rows.
+      if (kind === 'super') expect(text.join('\n')).toContain('SUB'); // its fourth row of sliders
+      // The ENVELOPE box closes level with the list, above the blank line and the hints.
       const bottom = text.map((l) => /^╰─+╯/.test(l.slice(31))).lastIndexOf(true);
-      expect(bottom).toBeGreaterThan(text.length - 4);
-      expect(text[bottom - 1]).toContain(height === 26 ? 'FILT A 00' : '──R──');
+      expect(bottom, kind).toBe(MIN_HEIGHT - 3);
+      expect(text[bottom - 1], kind).toContain('──R──');
+      expect(text[bottom - 2], kind).toMatch(/[█▇▆▅▄▃▂▁]/);
     }
   });
 
@@ -337,7 +338,7 @@ describe('preview', () => {
     app.pattern.instrument = 0x30;
     type(app, 'x');
     expect(player.previews).toEqual([]);
-    expect(lines(app).lines()[25]).toContain('This slot is empty');
+    expect(lines(app).lines()[33]).toContain('This slot is empty');
   });
 });
 
@@ -352,7 +353,7 @@ describe('sample instruments', () => {
     type(app, LEFT.repeat(4)); // pulse → kit → analog → super → sample
     app.song.instruments[1]!.name = 'sample';
     type(app, 'x');
-    expect(lines(app).lines()[25]).toContain('No sample yet');
+    expect(lines(app).lines()[33]).toContain('No sample yet');
     focusOn(app, 'sample');
     type(app, '\r');
     expect(app.instruments.capturesText).toBe(true);
@@ -364,7 +365,7 @@ describe('sample instruments', () => {
     expect(app.song.samples[0]).toMatchObject({ name: 'kick 1', rate: 22050 });
     expect(inst(app)).toMatchObject({ kind: 'sample', sample: 0, name: 'kick 1' });
     expect(player.edits.map((e) => e.kind)).toContain('addSample');
-    expect(lines(app).lines()[25]).toContain('Loaded kick 1.wav: 0.10 s at 22050 Hz');
+    expect(lines(app).lines()[33]).toContain('Loaded kick 1.wav: 0.10 s at 22050 Hz');
     type(app, 'x');
     expect(player.previews).toEqual([[1, 60]]);
   });
@@ -374,7 +375,7 @@ describe('sample instruments', () => {
     type(app, LEFT.repeat(4)); // pulse → kit → analog → super → sample
     focusOn(app, 'loop');
     type(app, RIGHT);
-    expect(lines(app).lines()[25]).toContain('Load a sample first');
+    expect(lines(app).lines()[33]).toContain('Load a sample first');
     focusOn(app, 'sample');
     type(app, '\r/k.wav\r');
     await flush();
@@ -394,10 +395,10 @@ describe('sample instruments', () => {
     expect(app.song.samples).toHaveLength(0);
     type(app, '\r/bad.wav\r');
     await flush();
-    expect(lines(app).lines()[25]).toContain('Could not load bad.wav: not a WAV file');
+    expect(lines(app).lines()[33]).toContain('Could not load bad.wav: not a WAV file');
     type(app, '\r/missing.wav\r');
     await flush();
-    expect(lines(app).lines()[25]).toContain('Could not load missing.wav: no such file');
+    expect(lines(app).lines()[33]).toContain('Could not load missing.wav: no such file');
   });
 
   it('cleans up typed and dropped paths', () => {
@@ -427,7 +428,7 @@ describe('screen details', () => {
     expect(text[4]!.slice(31)).toMatch(/^│ NAME {2}lead +PRESET ‹ custom {5}› –\/6 │$/);
     expect(text[5]!.slice(31)).toMatch(/^╰─+╯$/);
     expect(text[6]!.slice(31)).toMatch(/^╭─ SOUND ─+╮$/);
-    expect(text[25]).toContain(' 01 lead ');
+    expect(text[33]).toContain(' 01 lead ');
   });
 
   it('fits a 10-character name in the slot list with a space before its type', () => {
@@ -472,7 +473,7 @@ describe('presets', () => {
     type(app, RIGHT);
     expect(inst(app)).toEqual(applyPreset(createInstrument('fm', 'e-piano'), PRESETS.fm[0]!));
     expect(lines(app).lines()[4]).toContain('PRESET ‹ e-piano    › 1/6');
-    expect(lines(app).lines()[25]).toContain('e-piano: A soft electric piano with chorus.');
+    expect(lines(app).lines()[33]).toContain('e-piano: A soft electric piano with chorus.');
     type(app, RIGHT + RIGHT);
     expect(inst(app)).toMatchObject({ name: 'fm bass', ratio: 1, index: 3, transpose: -12 });
     type(app, LEFT);
@@ -522,7 +523,7 @@ describe('presets', () => {
   it('puts PRESET on a row of its own when it does not fit beside the name', () => {
     const { app } = setup();
     app.song.instruments[1] = createInstrument('pulse', 'abcdefghij');
-    const buf = newFrame(72, 30);
+    const buf = newFrame(72, 34);
     app.draw(buf);
     const text = buf.lines();
     expect(text[4]).toMatch(/NAME {2}abcdefghij +│$/);

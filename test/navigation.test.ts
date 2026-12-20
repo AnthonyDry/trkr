@@ -57,7 +57,7 @@ describe('Instruments: the list and the edit box', () => {
 
   it('stretches the list to the bottom, level with the boxes beside it', () => {
     const { app } = on(1);
-    for (const height of [30, 34, 50]) {
+    for (const height of [34, 40, 50]) {
       const f = newFrame(92, height);
       app.draw(f);
       const lines = f.lines();
@@ -195,10 +195,10 @@ describe('Instruments: the sections of the edit box', () => {
     expect(f.get(31, 2).fg).toBe(theme.border); // INSTRUMENT
   });
 
-  it('keeps every box on screen in a short terminal', () => {
+  it('keeps every box on screen at the minimum height and above', () => {
     const { app } = on(1);
     type(app, TAB);
-    for (const height of [26, 30, 34]) {
+    for (const height of [34, 40]) {
       const f = newFrame(92, height);
       app.draw(f);
       const lines = f.lines();

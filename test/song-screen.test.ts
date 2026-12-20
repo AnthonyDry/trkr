@@ -401,6 +401,8 @@ describe('the OUTPUT box', () => {
 
   it('is dropped before the arrangement on short terminals', () => {
     const { app } = playing();
+    // Below MIN_HEIGHT the app draws nothing but a note; the layout still copes, should that change.
+    app.minHeight = 14;
     // 24 rows: no room for the settings boxes; the output still fits under the arrangement.
     expect(titles(screenText(app, 92, 24))).toEqual(['ORDER', 'ARRANGEMENT', 'OUTPUT']);
     // With the settings boxes showing, the arrangement keeps the room.
