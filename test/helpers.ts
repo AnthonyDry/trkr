@@ -1,3 +1,4 @@
+import { createDemoSong } from '../src/core/demo';
 import { createEmptySong, type PulseInstrument, type Song } from '../src/core/song';
 
 export const SQUARE: PulseInstrument = {
@@ -12,6 +13,17 @@ export const SQUARE: PulseInstrument = {
 export function songWithSquare(): Song {
   const song = createEmptySong();
   song.instruments[1] = SQUARE;
+  return song;
+}
+
+/**
+ * An empty song with the demo's four pulse instruments in 01, 02, 03 and
+ * 08. Screen tests count slots against it: the starter song a new file
+ * gets fills 01–0C, which would leave them no empty slot nearby.
+ */
+export function fourInstrumentSong(): Song {
+  const song = createEmptySong();
+  song.instruments = createDemoSong().instruments;
   return song;
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { BLOCK_FRAMES, EngineHost } from '../src/audio/host';
 import type { Sink } from '../src/audio/sinks';
 import { encodeWav } from '../src/audio/wav';
-import { createStarterSong } from '../src/core/demo';
+import { fourInstrumentSong } from './helpers';
 import type { SongEdit } from '../src/core/edits';
 import { createInstrument, createKitInstrument, SYNTH_KINDS } from '../src/core/instruments';
 import { applyPreset, PRESETS } from '../src/core/presets';
@@ -30,7 +30,7 @@ class FakePlayer implements PlaybackControl {
 function setup(files: Record<string, Buffer> = {}) {
   const player = new FakePlayer();
   const app = new App({
-    song: createStarterSong(),
+    song: fourInstrumentSong(),
     path: '/songs/s.json',
     player,
     writeFile: async () => {},
@@ -617,7 +617,7 @@ describe('done when: every instrument type can be created, edited and heard from
     }
 
     // The audio worker's copy of the song, built only from the edits sent to it.
-    const workerSong = createStarterSong();
+    const workerSong = fourInstrumentSong();
     const sink = new RecordingSink();
     const host = new EngineHost(sink, 44100);
     host.handle({ type: 'load', song: workerSong });

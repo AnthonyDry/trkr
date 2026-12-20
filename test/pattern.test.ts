@@ -1,6 +1,5 @@
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { createStarterSong } from '../src/core/demo';
 import type { SongEdit } from '../src/core/edits';
 import { createEmptyPattern, NOTE_OFF, type Cell } from '../src/core/song';
 import type { SongPosition } from '../src/engine/sequencer';
@@ -12,7 +11,7 @@ import { brailleScope } from '../src/tui/output-view';
 import { NIGHT } from '../src/tui/theme';
 import type { CellBuffer } from '../src/tui/screen';
 import { engineStatus, harness } from './app-harness';
-import { channel, peak } from './helpers';
+import { channel, fourInstrumentSong, peak } from './helpers';
 
 class FakePlayer implements PlaybackControl {
   plays: [SongPosition, boolean, boolean][] = [];
@@ -38,7 +37,7 @@ function setup(options: { path?: string | null; player?: FakePlayer | null; writ
   const saved: [string, string][] = [];
   let now = 0;
   const app = new App({
-    song: createStarterSong(),
+    song: fourInstrumentSong(),
     path: options.path === undefined ? '/songs/new.json' : options.path,
     player,
     audioError: 'no sound card',

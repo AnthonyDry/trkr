@@ -200,6 +200,11 @@ and effects. PRESET shows `custom` once you change a setting.
 | analog | mono bass, acid, mono lead, wobble, brass |
 | sample | one-shot, chop, pad, lo-fi, echo |
 
+A new song starts with twelve of them in slots 01–0C, so there is
+something to play at once: 01 square, 02 thin lead, 03 chip bass,
+04 the 808 kit, 05 arp pluck, 06 e-piano, 07 organ, 08 supersaw,
+09 fat bass, 0A acid, 0B warm pad and 0C bell.
+
 ## Analog instruments
 
 The analog type is a mono synth in the style of the classic

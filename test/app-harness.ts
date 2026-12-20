@@ -3,12 +3,12 @@
 
 import type { EngineStatus } from '../src/audio/protocol';
 import { DEFAULT_CONFIG, type Config } from '../src/config';
-import { createStarterSong } from '../src/core/demo';
 import type { SongEdit } from '../src/core/edits';
 import type { Instrument, Song } from '../src/core/song';
 import type { SongPosition } from '../src/engine/sequencer';
 import { App, newFrame, type AppOptions, type PlaybackControl } from '../src/tui/app';
 import { InputParser, isKey } from '../src/tui/input';
+import { fourInstrumentSong } from './helpers';
 
 export class MemoryFiles {
   readonly files = new Map<string, Buffer>();
@@ -54,7 +54,7 @@ export function harness(options: Partial<AppOptions> & { config?: Config } = {})
   let now = 0;
   const savedConfigs: Config[] = [];
   const app = new App({
-    song: createStarterSong(),
+    song: fourInstrumentSong(),
     path: '/songs/tune.trkr',
     player,
     writeFile: files.write,

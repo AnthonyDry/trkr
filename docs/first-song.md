@@ -34,8 +34,16 @@ The line above the grid shows the pattern number (`PAT`), its length
 (`LEN 40` is 64 rows in hex), the octave (`OCT`), the edit step (`STEP`)
 and the instrument new notes get (`INST`).
 
-New songs come with four instruments: `01` lead, `02` thin lead, `03` sub
-bass and `08` blip kick.
+New songs come with twelve instruments, all presets you can change:
+
+| Slot | Instrument | Slot | Instrument |
+| --- | --- | --- | --- |
+| `01` | square (pulse lead) | `07` | organ (wave) |
+| `02` | thin lead (pulse) | `08` | supersaw (super) |
+| `03` | chip bass (pulse) | `09` | fat bass (super) |
+| `04` | 808 kit (drums) | `0A` | acid (analog bass) |
+| `05` | arp pluck (pulse) | `0B` | warm pad (super) |
+| `06` | e-piano (FM) | `0C` | bell (FM) |
 
 ## 2. Play some notes
 
@@ -55,18 +63,18 @@ row and loops the pattern, which is handy while you work on one part.
 Clear what you typed before going on: hold `Shift` and press `↓` to
 select the notes, then `Ctrl+X`.
 
-## 3. Make a drum kit
+## 3. Find the drum kit
 
 Drums are kit instruments.
 
 1. Press **F2** (or `Ctrl+N`) for the Instruments screen. The list on
-   the left has the keys, with `01 lead` selected.
-2. Press `↓` three times to get to slot `04`, which is empty.
-3. Press `Tab` to move to the edit box on the right, where `TYPE` is
-   selected. Press `←`: the type wraps round to `kit`, and slot `04`
-   becomes an 808 kit.
-4. The bottom-row keys play its drums, so listen to it. To try another
-   kit, press `↓` twice to get to `KIT` and use `←` and `→`.
+   the left has the keys, with `01 square` selected.
+2. Press `↓` three times to get to slot `04`, the 808 kit.
+3. The bottom-row keys play its drums, so listen to it.
+4. Press `Tab` to move to the edit box on the right, where `TYPE` is
+   selected. To try another kit, press `↓` twice to get to `KIT` and
+   use `←` and `→`. On a synth, `PRESET` beside `NAME` steps through
+   ready-made sounds the same way.
 
 Every screen works like this: `Tab` moves between its areas, `↑` and `↓`
 move inside the area, and `←` and `→` change things. To tune, mix and
@@ -96,7 +104,7 @@ Press `Enter` on row `00` to hear it loop.
 
 1. Press `Tab` to move to track 3, go to row `00`, and set the step
    back to 4 (`Ctrl+↓` four times).
-2. Press `[` until `INST` says `03 sub bass`.
+2. Press `[` until `INST` says `03 chip bass`.
 3. Press `−` to drop an octave, then type a line, one note a beat. For
    example `Z Z V V B B N N` (C, F, G, A) or whatever sounds good to you.
 
@@ -105,7 +113,7 @@ note) and type two hex digits: `20` is half volume.
 
 ## 6. Add a melody with an effect
 
-1. Press `Tab` to move to track 4 and choose `01 lead` with `[` or `]`. Press `+` to
+1. Press `Tab` to move to track 4 and choose `01 square` with `[` or `]`. Press `+` to
    go back to octave 4.
 2. Set the step to 2 and type a short tune on the top row, an octave
    above the bass: start with `Q W E R`.

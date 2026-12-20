@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BLOCK_FRAMES, EngineHost } from '../src/audio/host';
 import type { Sink } from '../src/audio/sinks';
-import { createStarterSong } from '../src/core/demo';
 import type { SongEdit } from '../src/core/edits';
 import { createInstrument, createKitInstrument } from '../src/core/instruments';
 import type { Instrument, KitInstrument } from '../src/core/song';
@@ -10,7 +9,7 @@ import { DRUM_ROLES, FIRST_DRUM_NOTE, findKit } from '../src/engine/kits/registr
 import { App, newFrame, type PlaybackControl } from '../src/tui/app';
 import { InputParser, isKey } from '../src/tui/input';
 import { shapeText } from '../src/tui/screens/kits';
-import { brightness, ringTime } from './helpers';
+import { brightness, fourInstrumentSong, ringTime } from './helpers';
 
 class FakePlayer implements PlaybackControl {
   edits: SongEdit[] = [];
@@ -27,7 +26,7 @@ class FakePlayer implements PlaybackControl {
 
 function setup() {
   const player = new FakePlayer();
-  const app = new App({ song: createStarterSong(), path: '/songs/s.json', player, writeFile: async () => {} });
+  const app = new App({ song: fourInstrumentSong(), path: '/songs/s.json', player, writeFile: async () => {} });
   app.screen = 2;
   app.kits.area = 'drums'; // most tests here are about the drums; the kit list has its own tests
   return { app, player };

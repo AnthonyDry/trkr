@@ -5,11 +5,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { BLOCK_FRAMES, EngineHost } from '../src/audio/host';
 import type { Sink } from '../src/audio/sinks';
-import { createStarterSong } from '../src/core/demo';
 import { parseSong } from '../src/core/serialize';
 import { songLengthFrames } from '../src/engine/sequencer';
 import { flush, harness, KEYS, type } from './app-harness';
-import { rms } from './helpers';
+import { fourInstrumentSong, rms } from './helpers';
 
 /** Records what the audio worker plays, in stereo. */
 class RecordingSink implements Sink {
@@ -87,7 +86,7 @@ describe('done when: a full song can be written, saved, reopened and exported, a
     expect(parseSong(files.text(path))).toEqual(written);
 
     // --- Reopen it in a fresh tracker, as after a restart.
-    const later = harness({ path: null, song: createStarterSong() });
+    const later = harness({ path: null, song: fourInstrumentSong() });
     later.files.files.set(path, files.files.get(path)!);
     type(later.app, KEYS.open + KEYS.clearLine + '~/songs/first.trkr' + KEYS.enter);
     await flush();

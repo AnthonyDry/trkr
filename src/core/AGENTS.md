@@ -42,8 +42,12 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
   `WAVE_PRESETS`, `firstFreeSlot()`, `patternsUsing()`, and
   `instrumentProblem()`, the per-kind validation `parseSong()` uses.
 - `notes.ts`: `noteName()` (60 -> `C-4`), `parseNote()`, `noteFrequency()`.
-- `demo.ts`: `createStarterSong()` (a new song: 4 instruments) and
-  `createDemoSong()` (for `trkr render`, the tests and `test/songs/demo.json`).
+- `demo.ts`: `createStarterSong()` (a new song: the presets and 808 kit
+  listed in `STARTER_INSTRUMENTS`, in slots 01–0C) and `createDemoSong()`
+  (for `trkr render`, the tests and `test/songs/demo.json`; it keeps its
+  own four pulse instruments so the golden files stay put). Screen tests
+  that count slots use `fourInstrumentSong()` from `test/helpers.ts`.
+  `docs/first-song.md` names starter slots, so change both together.
 
 ## Rules
 

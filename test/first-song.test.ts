@@ -1,5 +1,6 @@
 // Follows docs/first-song.md key by key, so the tutorial keeps working.
 import { describe, expect, it } from 'vitest';
+import { createStarterSong } from '../src/core/demo';
 import { NOTE_OFF } from '../src/core/song';
 import { flush, harness, KEYS, screenText, statusBar, type } from './app-harness';
 
@@ -13,12 +14,15 @@ const ALT_RIGHT = '\x1b[1;3C';
 
 describe('the first-song tutorial', () => {
   it('works as written', async () => {
-    const { app, files } = harness({ path: '/home/me/my-song.trkr' });
+    const { app, files } = harness({ path: '/home/me/my-song.trkr', song: createStarterSong() });
     const pat = (i: number) => app.song.patterns[i]!.rows;
     const notes = (i: number, track: number) => pat(i).map((r) => r[track]!.note);
 
     // 1. The starter instruments.
-    expect(app.song.instruments.flatMap((inst, slot) => (inst ? [`${slot} ${inst.name}`] : []))).toEqual(['1 lead', '2 thin lead', '3 sub bass', '8 blip kick']);
+    expect(app.song.instruments.flatMap((inst, slot) => (inst ? [`${slot} ${inst.name}`] : []))).toEqual([
+      '1 square', '2 thin lead', '3 chip bass', '4 808 kit', '5 arp pluck', '6 e-piano',
+      '7 organ', '8 supersaw', '9 fat bass', '10 acid', '11 warm pad', '12 bell',
+    ]);
     expect(screenText(app)[2]).toContain('LEN 40');
 
     // 2. Play some notes, then cut them.
@@ -27,12 +31,14 @@ describe('the first-song tutorial', () => {
     type(app, KEYS.up.repeat(3) + SHIFT_DOWN.repeat(2) + CUT);
     expect(notes(0, 0).slice(0, 3)).toEqual([null, null, null]);
 
-    // 3. Make an 808 kit in slot 04, on the Instruments screen.
-    type(app, F[2] + KEYS.down.repeat(3));
+    // 3. Find the 808 kit in slot 04, on the Instruments screen.
+    type(app, F[2]);
+    expect(screenText(app).join('\n')).toContain('01 square');
+    type(app, KEYS.down.repeat(3));
     expect(app.pattern.instrument).toBe(4);
-    expect(app.song.instruments[4]).toBeNull();
-    type(app, TAB + KEYS.left);
     expect(app.song.instruments[4]).toMatchObject({ kind: 'kit', kit: { id: '808' } });
+    type(app, TAB);
+    expect(app.instruments.focus).toBe('type');
     type(app, KEYS.down.repeat(2));
     expect(app.instruments.focus).toBe('kit');
 
@@ -58,7 +64,7 @@ describe('the first-song tutorial', () => {
     type(app, '\x1b[1;5B'.repeat(4));
     expect(app.pattern.step).toBe(4);
     for (let i = 0; i < 10 && app.pattern.instrument !== 3; i++) type(app, '[');
-    expect(screenText(app)[2]).toContain('03  sub bass');
+    expect(screenText(app)[2]).toContain('03  chip bass');
     type(app, '-zzvvbbnn');
     expect(notes(0, 2).filter((n) => n !== null)).toEqual([48, 48, 53, 53, 55, 55, 57, 57]);
     app.pattern.row = 4;
