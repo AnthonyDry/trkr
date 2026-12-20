@@ -1,6 +1,7 @@
-// The trkr logo: the name as pixel letters, with a colour gradient from
-// top to bottom, faint scanlines and a drop shadow, and a row of pattern
-// cells under it.
+// The trkr logo: a small "term" over the name, then the name as pixel
+// letters, with a colour gradient from top to bottom, faint scanlines and
+// a drop shadow, and a row of pattern cells under it. "term" makes the
+// logo read as termtrkr, the name trkr has on npm.
 //
 // The letters are drawn on a pixel grid twice as tall as the text rows:
 // each character cell shows two pixels with ▀, ▄ or █, using the text
@@ -23,6 +24,11 @@ const LETTER_GAP = 2;
 const PIXEL_ROWS = 10;
 /** Every fourth pixel row of the letters is darker, like rows in a pattern. */
 const SCANLINE = 4;
+
+/** The word over the name, spaced out like a label. */
+const HEADER = 't e r m';
+/** Text rows above the pixel art: the header. */
+export const LOGO_ART_TOP = 1;
 
 /** Three tracks of one pattern row: note, instrument, volume, effect. */
 const PATTERN = 'C-4 01 40 ...  E-4 02 .. 304  G-4 03 .. ...';
@@ -61,7 +67,9 @@ const pixel = (x: number, y: number): Pixel => PIXELS[y]?.[x] ?? null;
 const solid = (p: Pixel) => p !== null && p !== 'shadow';
 
 function build(): string[] {
-  const rows: string[] = [];
+  // The header sits over the T, centred on its bar.
+  const headerPad = Math.floor((LETTERS.t[0]!.length - HEADER.length) / 2);
+  const rows: string[] = [(' '.repeat(headerPad) + HEADER).padEnd(PIXEL_WIDTH)];
   for (let row = 0; row < ART_ROWS; row++) {
     let line = '';
     for (let x = 0; x < PIXEL_WIDTH; x++) {
@@ -117,9 +125,15 @@ function patternColour(x: number, line: string): string {
 
 /** What the logo shows at text cell (x, y): a character with its colours, or null for an empty cell. */
 export function logoCell(x: number, y: number): { ch: string; fg: string; bg: string } | null {
-  if (y < ART_ROWS) {
-    const top = pixelColour(x, y * 2);
-    const bottom = pixelColour(x, y * 2 + 1);
+  if (y < LOGO_ART_TOP) {
+    const ch = [...(LOGO[y] ?? '')][x] ?? ' ';
+    // The top colour of the letters' gradient, so "term" leads into them.
+    return ch === ' ' ? null : { ch, fg: T.accent2, bg: T.bg };
+  }
+  const art = y - LOGO_ART_TOP;
+  if (art < ART_ROWS) {
+    const top = pixelColour(x, art * 2);
+    const bottom = pixelColour(x, art * 2 + 1);
     if (!top && !bottom) return null;
     if (top === bottom) return { ch: '█', fg: top!, bg: T.bg };
     if (!bottom) return { ch: '▀', fg: top!, bg: T.bg };

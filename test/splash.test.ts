@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { newFrame } from '../src/tui/app';
 import { key } from '../src/tui/input';
-import { drawLogo, LOGO, logoCell, LOGO_HEIGHT, LOGO_WIDTH, mixHex, pixelColour } from '../src/tui/logo';
+import { drawLogo, LOGO, LOGO_ART_TOP, logoCell, LOGO_HEIGHT, LOGO_WIDTH, mixHex, pixelColour } from '../src/tui/logo';
 import { CellBuffer } from '../src/tui/screen';
 import { drawSplash, progressText, Splash, SPLASH_STEPS, TAGLINE, type SplashState } from '../src/tui/splash';
 import { applyTheme, NIGHT, PAPER } from '../src/tui/theme';
@@ -43,6 +43,17 @@ describe('LOGO', () => {
     for (const line of LOGO) expect(line).toMatch(/^[ -~█▀▄]*$/u);
   });
 
+  it('says term over the T, so it reads termtrkr like the npm package', () => {
+    expect(LOGO[0]!.trim()).toBe('t e r m');
+    // Over the T's bar, which is the first 10 columns.
+    expect(LOGO[0]!.trimEnd().length).toBeLessThanOrEqual(10);
+    // In the top colour of the letters' gradient, and the art starts under it.
+    const x = LOGO[0]!.indexOf('t');
+    expect(logoCell(x, 0)).toEqual({ ch: 't', fg: NIGHT.accent2, bg: NIGHT.bg });
+    expect(logoCell(x + 1, 0)).toBeNull();
+    expect(LOGO[LOGO_ART_TOP]![0]).toBe('█');
+  });
+
   it('has a row of pattern cells under the name', () => {
     expect(LOGO.at(-1)).toContain('C-4 01 40 ...');
   });
@@ -62,7 +73,7 @@ describe('LOGO', () => {
     let mixed = 0;
     for (let y = 0; y < 6; y++) {
       for (let x = 0; x < LOGO_WIDTH; x++) {
-        const cell = buf.get(x, y);
+        const cell = buf.get(x, LOGO_ART_TOP + y);
         const top = pixelColour(x, y * 2);
         const bottom = pixelColour(x, y * 2 + 1);
         if (top && bottom && top !== bottom) {
@@ -123,10 +134,12 @@ describe('drawSplash', () => {
 
   it('still fits the logo on the smallest terminal the app runs in, 70×14', () => {
     const buf = splash(70, 14);
-    expect(find(buf, drawnLogoRow(1))).toEqual({ x: centred(70, LOGO[1]!), y: 1 }); // the splash fills all 14 rows, from row 0
+    // The splash fills all 14 rows: "term" on row 0, the progress on row 13.
+    expect(find(buf, 't e r m')!.y).toBe(0);
+    expect(find(buf, drawnLogoRow(LOGO_ART_TOP))).toEqual({ x: centred(70, LOGO[LOGO_ART_TOP]!), y: LOGO_ART_TOP });
     expect(find(buf, 'trkr v1.2.3')).not.toBeNull();
     expect(find(buf, TAGLINE)).not.toBeNull();
-    expect(find(buf, 'reading song…')!.y).toBe(12);
+    expect(find(buf, 'reading song…')!.y).toBe(13);
   });
 
   it('shows just the name and the progress line when the logo does not fit', () => {
@@ -156,7 +169,7 @@ describe('drawSplash', () => {
   it('draws in the theme in use', () => {
     applyTheme('paper');
     const buf = splash(92, 34);
-    const logo = find(buf, drawnLogoRow(0))!;
+    const logo = find(buf, drawnLogoRow(LOGO_ART_TOP))!;
     const x = [...Array(LOGO_WIDTH).keys()].find((c) => pixelColour(c, 0) === PAPER.accent2 && pixelColour(c, 1) !== null)!;
     expect(buf.get(logo.x + x, logo.y).fg).toBe(PAPER.accent2);
     expect(buf.get(0, 0).bg).toBe(PAPER.bg);
