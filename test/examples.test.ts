@@ -91,7 +91,7 @@ describe('the examples together', () => {
 
   it('use every instrument kind and every built-in kit', async () => {
     const insts = instruments(await all());
-    expect(new Set(insts.map((i) => i.kind))).toEqual(new Set(['pulse', 'wave', 'noise', 'fm', 'sample', 'kit']));
+    expect(new Set(insts.map((i) => i.kind))).toEqual(new Set(['pulse', 'wave', 'noise', 'fm', 'sample', 'analog', 'kit']));
     expect(new Set(insts.flatMap((i) => (i.kind === 'kit' ? [i.kit.id] : [])))).toEqual(new Set(['808', '909', 'lofi', 'chip']));
   });
 
@@ -105,6 +105,18 @@ describe('the examples together', () => {
     for (const key of ['drive', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb'] as const) {
       expect(synths.some((i) => (i[key] ?? 0) !== 0), key).toBe(true);
     }
-    expect(new Set(synths.map((i) => i.filter).filter(Boolean))).toEqual(new Set(['lowpass', 'highpass', 'bandpass']));
+    expect(new Set(synths.map((i) => i.filter).filter(Boolean))).toEqual(new Set(['lowpass', 'highpass', 'bandpass', 'ladder']));
+    expect(synths.some((i) => i.cutoffEnv), 'cutoffEnv').toBe(true);
+  });
+
+  it('use every part of the analog instrument', async () => {
+    const analogs = instruments(await all()).filter((i) => i.kind === 'analog');
+    expect(new Set(analogs.flatMap((i) => i.osc.filter((o) => o.level > 0).map((o) => o.wave))).size, 'sounding waves').toBeGreaterThanOrEqual(3);
+    expect(analogs.some((i) => i.osc.some((o) => o.pitch !== 0 && o.level > 0)), 'pitch').toBe(true);
+    expect(analogs.some((i) => i.osc.some((o) => o.fine !== 0 && o.level > 0)), 'fine').toBe(true);
+    expect(analogs.some((i) => i.glide > 0), 'glide').toBe(true);
+    expect(analogs.some((i) => i.noise > 0), 'noise').toBe(true);
+    expect(analogs.some((i) => i.lfo && i.lfoPitch > 0), 'lfoPitch').toBe(true);
+    expect(analogs.some((i) => i.lfo && i.lfoCutoff > 0), 'lfoCutoff').toBe(true);
   });
 });

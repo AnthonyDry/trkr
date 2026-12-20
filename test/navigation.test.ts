@@ -214,7 +214,7 @@ describe('Instruments: kits', () => {
     expect(app.song.instruments[4]).toMatchObject({ name: '909 kit', kit: { id: '909' } });
     type(app, KEYS.left.repeat(2)); // wraps to the last kit
     expect((app.song.instruments[4] as KitInstrument).kit.id).toBe('chip');
-    expect(screenText(app).join('\n')).toContain('KIT     808   909   Lo-fi Dust   Chip');
+    expect(screenText(app).join('\n')).toContain('KIT   808   909   Lo-fi Dust   Chip');
   });
 
   it('keeps a name the user chose, and one undo takes back a run of kit changes', () => {

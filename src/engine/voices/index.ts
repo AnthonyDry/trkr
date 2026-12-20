@@ -1,4 +1,5 @@
 import type { Instrument, Sample } from '../../core/song';
+import { AnalogVoice } from './analog';
 import { FmVoice } from './fm';
 import { NoiseVoice } from './noise';
 import { PulseVoice } from './pulse';
@@ -19,6 +20,8 @@ export function createVoice(inst: Instrument | null | undefined, sampleRate: num
       return new NoiseVoice(inst, sampleRate);
     case 'fm':
       return new FmVoice(inst, sampleRate);
+    case 'analog':
+      return new AnalogVoice(inst, sampleRate);
     case 'sample': {
       const sample = samples[inst.sample];
       return sample ? new SampleVoice(inst, sample, sampleRate) : null;

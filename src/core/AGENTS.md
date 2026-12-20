@@ -8,8 +8,11 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
 ## Files
 
 - `song.ts`: types (`Song`, `Pattern`, `Cell`, `Instrument` kinds,
-  `SynthSettings` with the per-note effects and the tail effects chorus,
-  delay, `delayRows`, feedback and reverb, `KitRef`, `DrumTweak`,
+  `SynthSettings` with the per-note effects (filter types include
+  `ladder`; `cutoffEnv` is the filter's own envelope, missing = follow
+  the volume envelope) and the tail effects chorus, delay, `delayRows`,
+  feedback and reverb, `AnalogInstrument` with its three `AnalogOsc`s,
+  noise, glide and the oscillator-3 LFO, `KitRef`, `DrumTweak`,
   `Sample`), constants
   (`SONG_FORMAT_VERSION = 2`, `TRACK_COUNT = 6`, `V1_TRACK_COUNT = 4`,
   `INSTRUMENT_SLOTS = 256`, `MAX_VOLUME = 0x40`, `NOTE_OFF = -1`, BPM and
@@ -26,7 +29,9 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
   `setTrackMix` for volume and pan (undoable, merged per setting)) and
   `History` (undo, redo, merge, `seal()`).
 - `instruments.ts`: instrument kinds, `createInstrument()` (keeps the
-  envelope and synth settings when switching kind), `createKitInstrument()`,
+  envelope and synth settings when switching kind; a new analog gets
+  the ladder filter unless the old instrument had a filter),
+  `createKitInstrument()`, `ANALOG_WAVES`,
   `WAVE_PRESETS`, `firstFreeSlot()`, `patternsUsing()`, and
   `instrumentProblem()`, the per-kind validation `parseSong()` uses.
 - `notes.ts`: `noteName()` (60 -> `C-4`), `parseNote()`, `noteFrequency()`.

@@ -167,7 +167,7 @@ the start of the session.
 
 - Shape your own sounds on the **Instruments** screen: `N` makes a new
   instrument, and `←` and `→` on its type choose pulse, wave, noise, FM, a
-  WAV sample or a kit. `Z`, `X` and `C` play it low, middle and high while
+  WAV sample, a three-oscillator analog synth or a kit. `Z`, `X` and `C` play it low, middle and high while
   you change it.
 - Choose a theme or your keyboard layout on the **Config** screen.
 - Render a song without opening the editor: `trkr render my-song.trkr

@@ -1,9 +1,11 @@
 // New instruments, changing an instrument's kind, wave presets, and checks
 // for instruments read from song files.
 
-import { FX_NAMES, type Envelope, type FxName, type Instrument, type KitInstrument, type KitRef, type Song, type SynthSettings } from './song';
+import { FX_NAMES, type AnalogOsc, type AnalogWave, type Envelope, type FxName, type Instrument, type KitInstrument, type KitRef, type Song, type SynthSettings } from './song';
 
-export const SYNTH_KINDS = ['pulse', 'wave', 'noise', 'fm', 'sample'] as const;
+// Analog comes last of the synths so stepping through the types from pulse
+// reaches it just before kit, which keeps none of its filter settings.
+export const SYNTH_KINDS = ['pulse', 'wave', 'noise', 'fm', 'sample', 'analog'] as const;
 export type SynthKind = (typeof SYNTH_KINDS)[number];
 export const INSTRUMENT_KINDS = [...SYNTH_KINDS, 'kit'] as const;
 export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
@@ -18,7 +20,7 @@ export const MAX_VIBRATO = 15;
 export const MAX_DRIVE = 0x40;
 /** Tone settings (drive, reverb) run 00–40; at 40 the sound is left open. */
 export const MAX_TONE = 0x40;
-export const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass'] as const;
+export const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass', 'ladder'] as const;
 export const MAX_CUTOFF = 0x40;
 export const DEFAULT_CUTOFF = 0x30;
 export const MAX_RESONANCE = 0x40;
@@ -39,8 +41,19 @@ export const DEFAULT_DELAY_ROWS = 3;
 export const MAX_FEEDBACK = 0x40;
 export const DEFAULT_FEEDBACK = 0x20;
 export const MAX_REVERB = 0x40;
+export const ANALOG_WAVES: readonly AnalogWave[] = ['triangle', 'shark', 'saw', 'ramp', 'square', 'wide', 'narrow'];
+export const ANALOG_OSCS = 3;
+export const MAX_OSC_PITCH = 24;
+export const MAX_OSC_FINE = 50;
+export const MAX_OSC_LEVEL = 0x40;
+export const MAX_NOISE = 0x40;
+export const MAX_GLIDE = 0x40;
+export const MAX_LFO_RATE = 0x40;
+export const DEFAULT_LFO_RATE = 0x20;
+export const MAX_LFO_PITCH = 0x40;
+export const MAX_LFO_CUTOFF = 0x40;
 /** Synth settings every kind shares; they carry over when the kind changes. */
-const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'chorusRate', 'chorusDepth', 'delay', 'delayRows', 'feedback', 'pingPong', 'reverb', 'reverbTone', 'fxOff'] as const;
+const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'cutoffEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'chorusRate', 'chorusDepth', 'delay', 'delayRows', 'feedback', 'pingPong', 'reverb', 'reverbTone', 'fxOff'] as const;
 
 /** Drums in a kit instrument, on notes C-1 to B-1. */
 export const KIT_DRUMS = 12;
@@ -68,6 +81,27 @@ export const WAVE_PRESETS: { name: string; table: number[] }[] = [
   { name: 'organ', table: wave((x) => (Math.sin(2 * Math.PI * x) + 0.5 * Math.sin(4 * Math.PI * x) + 0.3 * Math.sin(6 * Math.PI * x)) / 1.4) },
 ];
 
+/** A new analog instrument's oscillators: two saws a few cents apart, and a square an octave down, silent until turned up. */
+function analogOscs(): [AnalogOsc, AnalogOsc, AnalogOsc] {
+  return [
+    { wave: 'saw', pitch: 0, fine: 0, level: MAX_OSC_LEVEL },
+    { wave: 'saw', pitch: 0, fine: 7, level: 0x30 },
+    { wave: 'square', pitch: -12, fine: -5, level: 0 },
+  ];
+}
+
+/**
+ * The filter a new analog instrument starts with: the ladder, half closed,
+ * opened on each note by its own short envelope.
+ */
+const ANALOG_FILTER: SynthSettings = {
+  filter: 'ladder',
+  cutoff: 0x20,
+  resonance: 0x18,
+  filterEnv: 0x18,
+  cutoffEnv: { attack: 0, decay: 0.35, sustain: 0.15, release: 0.2 },
+};
+
 /**
  * A new instrument of `kind`. When `from` is given, its name, envelope and
  * synth settings carry over, so switching kind keeps what still applies.
@@ -93,6 +127,24 @@ function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null)
       return { kind, name, env, short: false, ...(common as SynthSettings) };
     case 'fm':
       return { kind, name, env, ratio: 2, index: 2, modEnv: { attack: 0, decay: 0.3, sustain: 0.25, release: 0.2 }, ...(common as SynthSettings) };
+    case 'analog': {
+      // The filter is half of this sound, so it comes with one unless the old instrument had its own.
+      const filter = from && from.kind !== 'kit' && from.filter !== undefined ? {} : structuredClone(ANALOG_FILTER);
+      return {
+        kind,
+        name,
+        env,
+        osc: analogOscs(),
+        noise: 0,
+        glide: 0,
+        lfo: false,
+        lfoRate: DEFAULT_LFO_RATE,
+        lfoPitch: 0,
+        lfoCutoff: 0,
+        ...filter,
+        ...(common as SynthSettings),
+      };
+    }
     case 'sample':
       return {
         kind,
@@ -231,6 +283,10 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
     return `fxOff must list each of ${FX_NAMES.join(', ')} at most once`;
   }
   if (i.filter !== undefined && !(FILTER_TYPES as readonly unknown[]).includes(i.filter)) return `filter must be one of ${FILTER_TYPES.join(', ')}`;
+  if (i.cutoffEnv !== undefined) {
+    const cutoffEnv = envelopeProblem(i.cutoffEnv);
+    if (cutoffEnv) return `cutoffEnv ${cutoffEnv}`;
+  }
   switch (i.kind) {
     case 'pulse':
       return range('width', 0, 1, false) ?? range('sweep', -1000, 1000, false);
@@ -247,6 +303,15 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
       const mod = envelopeProblem(i.modEnv);
       return range('ratio', 0.125, 32, false) ?? range('index', 0, 32, false) ?? (mod ? `modEnv ${mod}` : null);
     }
+    case 'analog': {
+      if (!Array.isArray(i.osc) || i.osc.length !== ANALOG_OSCS) return `osc must have ${ANALOG_OSCS} oscillators`;
+      for (const [n, osc] of i.osc.entries()) {
+        const problem = oscProblem(osc);
+        if (problem) return `osc[${n}] ${problem}`;
+      }
+      if (typeof i.lfo !== 'boolean') return 'lfo must be true or false';
+      return range('noise', 0, MAX_NOISE) ?? range('glide', 0, MAX_GLIDE) ?? range('lfoRate', 0, MAX_LFO_RATE) ?? range('lfoPitch', 0, MAX_LFO_PITCH) ?? range('lfoCutoff', 0, MAX_LFO_CUTOFF);
+    }
     case 'sample': {
       const problem = range('sample', -1, sampleCount - 1) ?? range('rootNote', 0, 127);
       if (problem) return problem;
@@ -257,6 +322,17 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
       return null;
     }
   }
+  return null;
+}
+
+function oscProblem(osc: unknown): string | null {
+  if (typeof osc !== 'object' || osc === null) return 'must be an object';
+  const o = osc as Record<string, unknown>;
+  const whole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+  if (!(ANALOG_WAVES as readonly unknown[]).includes(o.wave)) return `wave must be one of ${ANALOG_WAVES.join(', ')}`;
+  if (!whole(o.pitch, -MAX_OSC_PITCH, MAX_OSC_PITCH)) return `pitch must be a whole number from -${MAX_OSC_PITCH} to ${MAX_OSC_PITCH}`;
+  if (!whole(o.fine, -MAX_OSC_FINE, MAX_OSC_FINE)) return `fine must be a whole number from -${MAX_OSC_FINE} to ${MAX_OSC_FINE}`;
+  if (!whole(o.level, 0, MAX_OSC_LEVEL)) return `level must be a whole number from 0 to ${MAX_OSC_LEVEL}`;
   return null;
 }
 

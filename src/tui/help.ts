@@ -72,6 +72,7 @@ function screenSection(screen: HelpScreen): Section {
         keys: [
           ['Tab Shift+Tab', 'list, sound, filter,'],
           ['', 'effects, envelope'],
+          ['', 'and analog oscillators'],
           ['↑↓', 'slot, or setting'],
           ['←→ Shift', 'adjust, fine'],
           ['PgUp PgDn', '16 slots'],

@@ -18,6 +18,7 @@ export const EXAMPLE_SONGS: readonly ExampleSong[] = [
   { name: '808-nights', summary: 'slow jam: FM bass and bell, a chorus pad, delay and reverb, the 808 kit' },
   { name: 'acid-909', summary: 'acid: a resonant filter line with slides, drive, bitcrush, the 909 kit' },
   { name: 'dusty-tape', summary: 'lo-fi: a sample, bitcrush and decimate, FM tines, a tape stop, Lo-fi Dust' },
+  { name: 'analog-drive', summary: 'synthwave: analog bass, lead and pad, the ladder filter, glide, the 808 kit' },
 ];
 
 export interface Guide {
