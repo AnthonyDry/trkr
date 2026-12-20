@@ -240,7 +240,8 @@ Releases are automatic from Conventional Commits (`.github/workflows/release.yml
 1. On every push to `main`, release-please updates one open release PR
    ("chore(main): release x.y.z"): the version in `package.json` and
    `.release-please-manifest.json`, and a new CHANGELOG.md section.
-   Before 1.0, `feat` bumps the minor and `fix` the patch.
+   `feat` bumps the minor, `fix` the patch, and a breaking change
+   (`!`) the major.
 2. The user merges that PR when they want a release. release-please
    then tags `vx.y.z` and creates the GitHub release.
 3. The `publish` job runs `npm publish` with npm trusted publishing
