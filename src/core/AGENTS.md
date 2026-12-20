@@ -26,7 +26,7 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
   command builders (`setCell`, `setCells`, `setInstrument`, `loadSample`,
   `setSongInfo`, `setOrder`, `setOrderPattern`, `addPattern`,
   `setPatternInfo`, `setTrack` for mute and solo (not undoable),
-  `setTrackMix` for volume and pan (undoable, merged per setting)) and
+  `setTrackMix` for volume, pan and ducking (undoable, merged per setting)) and
   `History` (undo, redo, merge, `seal()`).
 - `instruments.ts`: instrument kinds, `createInstrument()` (keeps the
   envelope and synth settings when switching kind; a new analog or

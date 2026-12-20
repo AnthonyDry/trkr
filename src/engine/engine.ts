@@ -3,7 +3,7 @@
 // here, so nothing outside this function can push the groove off. Live
 // playback and WAV export both call it.
 
-import { MAX_VOLUME, NOTE_OFF, type Song } from '../core/song';
+import { duckSource, MAX_VOLUME, NOTE_OFF, type Song } from '../core/song';
 import { Sequencer, songLengthFrames, type SongPosition, type TickEvent } from './sequencer';
 import { TrackEffects } from './effects';
 import { createVoice, type Voice } from './voices';
@@ -13,6 +13,7 @@ import { panGains } from './pan';
 import { findKit } from './kits/registry';
 import { Limiter } from './limiter';
 import { delayFrames, hasTails, Sends } from './sends';
+import { Ducker, duckReleaseFrames } from './duck';
 
 export const MASTER_GAIN = 0.5;
 const EXPORT_BLOCK_FRAMES = 4096;
@@ -44,6 +45,20 @@ interface TrackState {
   /** The instrument the voice was made from, whose bus it feeds. */
   voiceInst: number | null;
   vol: number; // 00–40, the volume of the current note
+  /** Follows the key track's level, when this track ducks. */
+  ducker: Ducker;
+}
+
+/** One track's sound for a block, kept apart until ducking is applied. */
+interface TrackBuffers {
+  /** Kit hits, interleaved stereo, after volume and pan. */
+  kit: Float32Array;
+  /** The synth voice, mono, after volume and before pan. */
+  voice: Float32Array;
+  /** The key level per frame (pan doesn't change it), when another track listens. */
+  key: Float32Array;
+  /** The track's duck gain per frame. */
+  gain: Float32Array;
 }
 
 export class Engine {
@@ -57,6 +72,10 @@ export class Engine {
   private readonly limiter: Limiter | null;
   /** Chorus, delay and reverb, which ring on after their notes. */
   private readonly sends: Sends;
+  /** Per-track buffers for mixing with ducking; empty until a track ducks. */
+  private buffers: TrackBuffers[] = [];
+  /** Each track's lowest duck gain since the last takeDucks(). */
+  private readonly ducks: number[];
 
   constructor(
     private readonly song: Song,
@@ -64,9 +83,10 @@ export class Engine {
   ) {
     this.sampleRate = options.sampleRate;
     this.sequencer = new Sequencer(song, options.sampleRate, options.loop ?? false, options.start, options.patternLoop);
-    this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), fx: new TrackEffects(), note: null, kitNote: null, inst: null, voiceInst: null, vol: MAX_VOLUME }));
+    this.tracks = song.tracks.map(() => ({ voice: null, kit: new KitPlayer(), fx: new TrackEffects(), note: null, kitNote: null, inst: null, voiceInst: null, vol: MAX_VOLUME, ducker: new Ducker(options.sampleRate) }));
     this.sends = new Sends(options.sampleRate);
     this.peaks = song.tracks.map(() => 0);
+    this.ducks = song.tracks.map(() => 1);
     this.limiter = options.limit === false ? null : new Limiter(options.sampleRate);
   }
 
@@ -84,6 +104,13 @@ export class Engine {
     const levels = [...this.peaks];
     this.peaks.fill(0);
     return levels;
+  }
+
+  /** Each track's lowest duck gain since the last call: 1 when it didn't duck. */
+  takeDucks(): number[] {
+    const ducks = [...this.ducks];
+    this.ducks.fill(1);
+    return ducks;
   }
 
   /**
@@ -187,7 +214,30 @@ export class Engine {
   private mix(out: Float32Array, offset: number, frames: number): void {
     const anySolo = this.song.tracks.some((t) => t.solo);
     this.sends.begin(frames);
+    const sources = this.tracks.map((_, t) => duckSource(this.song, t));
+    if (sources.some((s) => s !== null)) this.mixDucked(out, offset, frames, anySolo, sources);
+    else this.mixDirect(out, offset, frames, anySolo);
+    this.sends.finish(
+      out,
+      offset,
+      (slot) => {
+        const inst = this.song.instruments[slot];
+        return inst && inst.kind !== 'kit' ? inst : null;
+      },
+      (rows) => delayFrames(rows, this.song.bpm, this.song.rowsPerBeat, this.sampleRate),
+    );
+  }
+
+  /** The bus a track's voice feeds, or null when it goes straight to the output. */
+  private voiceBus(track: TrackState): { left: Float32Array; right: Float32Array } | null {
+    const inst = track.voiceInst === null ? null : this.song.instruments[track.voiceInst];
+    return track.voiceInst !== null && inst?.kind !== 'kit' && hasTails(inst) ? this.sends.bus(track.voiceInst) : null;
+  }
+
+  /** Mixes each track straight into the output: the path when no track ducks. */
+  private mixDirect(out: Float32Array, offset: number, frames: number, anySolo: boolean): void {
     this.tracks.forEach((track, t) => {
+      track.ducker.reset();
       const settings = this.song.tracks[t];
       if (!settings) return;
       const silent = settings.mute || (anySolo && !settings.solo);
@@ -228,15 +278,99 @@ export class Engine {
       }
       this.peaks[t] = peak;
     });
-    this.sends.finish(
-      out,
-      offset,
-      (slot) => {
-        const inst = this.song.instruments[slot];
-        return inst && inst.kind !== 'kit' ? inst : null;
-      },
-      (rows) => delayFrames(rows, this.song.bpm, this.song.rowsPerBeat, this.sampleRate),
-    );
+  }
+
+  /**
+   * Mixes with ducking. A track can duck under one that comes after it, so
+   * every track renders into its own buffers first; then each ducked track
+   * gets its gain from its key track's level, and all of them are added to
+   * the output (or their bus). Keys are measured before their own ducking,
+   * so chains work and nothing loops. They are also measured before mute
+   * and solo, so a muted "ghost" kick still ducks, and so do solo'd stems.
+   */
+  private mixDucked(out: Float32Array, offset: number, frames: number, anySolo: boolean, sources: (number | null)[]): void {
+    while (this.buffers.length < this.tracks.length) {
+      this.buffers.push({ kit: new Float32Array(0), voice: new Float32Array(0), key: new Float32Array(0), gain: new Float32Array(0) });
+    }
+    const pans: [number, number][] = [];
+    const hasVoice: boolean[] = [];
+
+    this.tracks.forEach((track, t) => {
+      const b = this.buffers[t]!;
+      if (b.voice.length < frames) {
+        b.kit = new Float32Array(frames * 2);
+        b.voice = new Float32Array(frames);
+        b.key = new Float32Array(frames);
+        b.gain = new Float32Array(frames);
+      }
+      b.kit.fill(0, 0, frames * 2);
+      b.voice.fill(0, 0, frames);
+      const settings = this.song.tracks[t];
+      pans[t] = panGains(settings?.pan ?? 0);
+      hasVoice[t] = false;
+      if (!settings) return;
+      if (track.kit.active) track.kit.render(b.kit, 0, frames, settings.volume / MAX_VOLUME, settings.pan);
+      const voice = track.voice;
+      if (!voice) return;
+      voice.render(this.scratch, 0, frames);
+      if (!voice.active) track.voice = null;
+      const gain = (track.vol / MAX_VOLUME) * (settings.volume / MAX_VOLUME);
+      for (let i = 0; i < frames; i++) b.voice[i] = (this.scratch[i] ?? 0) * gain;
+      hasVoice[t] = true;
+    });
+
+    // Equal-power pan keeps L² + R² the same, so this level ignores pan.
+    const keyed = new Set(sources.filter((s): s is number => s !== null));
+    for (const s of keyed) {
+      const b = this.buffers[s]!;
+      const [left, right] = pans[s]!;
+      for (let i = 0; i < frames; i++) {
+        const l = b.kit[i * 2]! + b.voice[i]! * left;
+        const r = b.kit[i * 2 + 1]! + b.voice[i]! * right;
+        b.key[i] = Math.sqrt(l * l + r * r);
+      }
+    }
+
+    this.tracks.forEach((track, t) => {
+      const settings = this.song.tracks[t];
+      const b = this.buffers[t]!;
+      if (!settings) return;
+      const source = sources[t] ?? null;
+      if (source === null) {
+        track.ducker.reset();
+        b.gain.fill(1, 0, frames);
+      } else {
+        // Runs while muted too, so unmuting comes back in time.
+        const release = duckReleaseFrames(settings.duckRelease, this.song.bpm, this.song.rowsPerBeat, this.sampleRate);
+        const lowest = track.ducker.process(this.buffers[source]!.key, b.gain, frames, settings.duckDepth ?? 0, release);
+        this.ducks[t] = Math.min(this.ducks[t] ?? 1, lowest);
+      }
+      if (settings.mute || (anySolo && !settings.solo)) return;
+
+      const [left, right] = pans[t]!;
+      const bus = hasVoice[t] ? this.voiceBus(track) : null;
+      let peak = this.peaks[t] ?? 0;
+      for (let i = 0; i < frames; i++) {
+        const g = b.gain[i]!;
+        const kl = b.kit[i * 2]! * g;
+        const kr = b.kit[i * 2 + 1]! * g;
+        const v = b.voice[i]! * g;
+        const o = (offset + i) * 2;
+        out[o] = out[o]! + kl;
+        out[o + 1] = out[o + 1]! + kr;
+        if (bus) {
+          bus.left[i] = bus.left[i]! + v * left;
+          bus.right[i] = bus.right[i]! + v * right;
+        } else {
+          out[o] = out[o]! + v * left;
+          out[o + 1] = out[o + 1]! + v * right;
+        }
+        const l = kl + v * left;
+        const r = kr + v * right;
+        peak = Math.max(peak, Math.sqrt(l * l + r * r));
+      }
+      this.peaks[t] = peak;
+    });
   }
 }
 

@@ -149,7 +149,8 @@ pick yours on the Config screen.
 | Delete / Backspace on a note | clear the whole cell; the notes below stay where they are |
 | Enter | play from this row, looping the pattern |
 | F9 / F10 | mute / solo the track |
-| ↑ from row 00 | go up to the track's `vol` and `pan` lines, under the track headers. There ←→ change the value (by 4 or 8; Shift by 1), Enter types one (volume 00–40, pan L64–R63 or C), Tab moves to the next track, ↓ goes back to the grid |
+| ↑ from row 00 | go up to the track's `duck`, `pan` and `vol` lines, under the track headers. There ←→ change the value (by 4 or 8; Shift by 1), Enter types one (volume 00–40, pan L64–R63 or C), Tab moves to the next track, ↓ goes back to the grid |
+| on the `duck` line | 1–6 picks the track this one ducks under (its own number, 0 or Delete turns it off), ←→ the depth, `[` `]` the release in rows, Enter types all three (`1 20 4`). See "Sidechain ducking" |
 
 ### Instr, Kits, Song and Config
 
@@ -285,6 +286,35 @@ don't have effects. An instrument's `fxOff` lists the effects switched
 off on their chips (`drive`, `crush`, `chorus`, `delay`, `reverb`); it is
 left out when none are.
 
+## Sidechain ducking
+
+A track can duck: get quieter while another track sounds, and swell back
+after. Put it on a pad or bass under the kick and the mix "pumps" in time
+with the beat, or duck a pad under a lead to make room for it.
+
+It is the `duck` line under the track headers on the Pattern screen. To
+make the pad on track 2 pump with the kick on track 1:
+
+1. Go to row 00, press ↑ to reach the `duck` line, and Tab to track 2.
+2. Press `1`: track 2 now ducks under track 1, at depth 20. The line
+   shows `◂1 20 r4`.
+3. ←→ sets the **depth** (00–40). At 40 the pad all but vanishes on each
+   kick; at 20 it dips by half.
+4. `[` and `]` set the **release** (1–10 rows): how long it takes to come
+   back up. 4 rows is one beat at 4 rows a beat, and it follows the tempo.
+5. Press Space. The bar beside the setting shows the pad dipping.
+
+Enter types all three at once (`1 20 4`, or `off`). The track's own
+number, `0` or Delete turns ducking off.
+
+The duck follows the other track's sound, not just its notes: a soft kick
+(a low volume column) ducks less than a loud one, and a long note holds
+the duck down. It listens before mute and solo, so a muted track still
+ducks the others. Put a kick on a spare track and mute it, and you get
+the pump without hearing that kick. Stems keep their ducking too. The
+ducked track's chorus, delay and reverb tails aren't ducked, only the
+notes themselves.
+
 ## Song format
 
 A song is one JSON file, samples included, so it can be shared as is.
@@ -317,6 +347,10 @@ extension, and a song saved as `.json` keeps that name.
   "samples": [{ "name": "kick.wav", "rate": 44100, "data": "<base64 16-bit PCM>" }]
 }
 ```
+
+A track can also have `duckFrom` (the track it ducks under, 0–5 for
+tracks 1–6), `duckDepth` (0–64, hex 00–40) and `duckRelease` (rows,
+1–16). They are left out when a track doesn't duck.
 
 Version 1 songs had 4 tracks. They open with empty tracks 5 and 6 added,
 and are saved as version 2.

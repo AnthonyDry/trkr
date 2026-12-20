@@ -14,6 +14,15 @@ exports match what you hear.
   master `Limiter` (off with `limit: false`, which the live host uses).
   `takeLevels()` returns per-track peaks. `SongRenderer` and
   `renderSong()` render one pass of a song in blocks.
+- `duck.ts`: sidechain ducking. `Ducker` follows a key track's level
+  (fast attack, a straight-line release timed in rows by
+  `duckReleaseFrames()`) and gives the ducked track's gain per frame.
+  When any track ducks (`duckSource()` in `src/core/song.ts`),
+  `Engine.mix()` takes `mixDucked()`: every track renders into its own
+  buffers first, keys are measured before mute, solo and their own
+  ducking, then each track is added with its gain. Songs without ducking
+  take `mixDirect()`, unchanged, so their renders stay bit-identical.
+  `takeDucks()` returns each track's lowest gain for the duck line.
 - `limiter.ts`: `Limiter`, the master brickwall limiter at -1 dBFS
   (`LIMIT_CEILING`): stereo-linked, instant attack, 150 ms release, no
   delay, and NaN or infinite samples become silence. Every sample that

@@ -157,12 +157,15 @@ export function setTrack(song: Song, track: number, settings: Partial<TrackSetti
   };
 }
 
+/** The track settings that are part of the mix. */
+export type TrackMix = Pick<TrackSettings, 'volume' | 'pan' | 'duckFrom' | 'duckDepth' | 'duckRelease'>;
+
 /**
- * A track's volume or pan. Unlike mute and solo, these are part of the
- * mix: undoable, and saved with the song. `mergeKey` makes a run of steps
- * on one setting undo as one.
+ * A track's volume, pan or ducking. Unlike mute and solo, these are part of
+ * the mix: undoable, and saved with the song. `mergeKey` makes a run of
+ * steps on one setting undo as one. `duckFrom: undefined` turns ducking off.
  */
-export function setTrackMix(song: Song, track: number, settings: Partial<Pick<TrackSettings, 'volume' | 'pan'>>, mergeKey?: string): Command {
+export function setTrackMix(song: Song, track: number, settings: Partial<TrackMix>, mergeKey?: string): Command {
   return { ...setTrack(song, track, settings), undoable: true, mergeKey };
 }
 

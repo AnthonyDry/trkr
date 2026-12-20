@@ -190,6 +190,7 @@ export function statusFrom(message: { type: 'status' } & EngineStatus): EngineSt
     playing: message.playing,
     position: message.position,
     levels: message.levels,
+    ducks: message.ducks,
     underruns: message.underruns,
     wave: message.wave,
     peakLeft: message.peakLeft,

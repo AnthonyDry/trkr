@@ -73,7 +73,7 @@ export function harness(options: Partial<AppOptions> & { config?: Config } = {})
 
 /** A status from the audio worker: silence while stopped, unless fields say otherwise. */
 export function engineStatus(fields: Partial<EngineStatus> = {}): EngineStatus {
-  return { playing: false, position: null, levels: [], underruns: 0, wave: [], peakLeft: 0, peakRight: 0, limiterGain: 1, ...fields };
+  return { playing: false, position: null, levels: [], ducks: [], underruns: 0, wave: [], peakLeft: 0, peakRight: 0, limiterGain: 1, ...fields };
 }
 
 export function type(app: App, data: string): void {

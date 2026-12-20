@@ -31,6 +31,7 @@ export class EngineHost {
   // rather than what was just rendered.
   private history: { frame: number; position: SongPosition | null; playing: boolean }[] = [];
   private levels: number[] = [];
+  private ducks: number[] = [];
   private preview: { voice: Voice; gateFrames: number; released: boolean } | null = null;
   private readonly previewBlock = new Float32Array(BLOCK_FRAMES);
   private readonly previewStereo = new Float32Array(BLOCK_FRAMES * 2);
@@ -104,6 +105,7 @@ export class EngineHost {
         const n = engine.render(this.block, BLOCK_FRAMES);
         if (n < BLOCK_FRAMES) this.engine = null; // the song ended
         this.mergeLevels(engine.takeLevels());
+        engine.takeDucks().forEach((g, t) => (this.ducks[t] = Math.min(this.ducks[t] ?? 1, g)));
       } else {
         this.block.fill(0);
       }
@@ -128,6 +130,8 @@ export class EngineHost {
 
     const levels = this.levels;
     this.levels = [];
+    const ducks = this.ducks;
+    this.ducks = [];
     const output = { wave: this.scopePicture(), peakLeft: this.peakLeft, peakRight: this.peakRight, limiterGain: this.limiterGain };
     this.peakLeft = 0;
     this.peakRight = 0;
@@ -136,6 +140,7 @@ export class EngineHost {
       playing: current?.playing ?? false,
       position: current?.position ?? null,
       levels: this.song ? this.song.tracks.map((_, t) => levels[t] ?? 0) : [],
+      ducks: this.song ? this.song.tracks.map((_, t) => ducks[t] ?? 1) : [],
       underruns: this.sink.underruns(),
       ...output,
     };

@@ -179,12 +179,12 @@ function sidebarBelowOutput(buf: CellBuffer, expected: Fixture): string[] {
   return out;
 }
 
-// The vol and pan lines under the track headers came after the mockups.
-// They push the grid down 2 lines and leave room for 2 fewer rows, so the
-// grid scrolls a little differently too. Grid lines are checked by row
-// number instead (gridByRowNumber()), and the new lines on their own.
+// The vol, pan and duck lines under the track headers came after the
+// mockups. They push the grid down 3 lines and leave room for 3 fewer rows,
+// so the grid scrolls a little differently too. Grid lines are checked by
+// row number instead (gridByRowNumber()), and the new lines on their own.
 const GRID_WIDTH = 69;
-const MIX_LINES = 2;
+const MIX_LINES = 3;
 const GRID_MOVED = (x: number, y: number) => x < GRID_WIDTH && y >= 6 && y <= 31;
 
 /** Grid lines that differ from the mockup line showing the same row number, wherever it is now. */
@@ -213,7 +213,7 @@ function gridByRowNumber(buf: CellBuffer, expected: Fixture): string[] {
     matched++;
   }
   compare(31, 31); // the bottom border
-  if (matched < 22) out.push(`only ${matched} of the mockup's 24 rows are on screen`);
+  if (matched < 24 - MIX_LINES) out.push(`only ${matched} of the mockup's 24 rows are on screen`);
   return out;
 }
 
@@ -234,6 +234,7 @@ describe('pattern screen against the mockups', () => {
     expect(gridByRowNumber(buf, expected)).toEqual([]);
     expect(buf.lines()[6]!.slice(0, GRID_WIDTH)).toBe(` vol${'│ 40 ━━━━━━━━━━ '.repeat(4)}│`);
     expect(buf.lines()[7]!.slice(0, GRID_WIDTH)).toBe(` pan${'│   C ────┃──── '.repeat(4)}│`);
+    expect(buf.lines()[8]!.slice(0, GRID_WIDTH)).toBe(`duck${'│ off ───────── '.repeat(4)}│`);
     // SELECTION matches the mockup, 4 rows lower.
     expect(sidebarBelowOutput(buf, expected)).toEqual([]);
     // Stopped, OUTPUT shows a dim flat line, dark meters and an idle limiter.
@@ -252,7 +253,7 @@ describe('pattern screen against the mockups', () => {
     const app = mockupApp();
     app.song.tracks[1]!.mute = true;
     app.handleKey(key('space', { text: ' ' }));
-    app.onStatus({ playing: true, position: { order: 3, row: 0x0c }, levels: [0.4, 0, 0.2, 0.9], underruns: 0, wave: PLAYING_WAVE, peakLeft: 0.9, peakRight: 0.5, limiterGain: 1 });
+    app.onStatus({ playing: true, position: { order: 3, row: 0x0c }, levels: [0.4, 0, 0.2, 0.9], ducks: [], underruns: 0, wave: PLAYING_WAVE, peakLeft: 0.9, peakRight: 0.5, limiterGain: 1 });
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
     expect(differences(buf, expected, (x, y) => MORE_TRACKS(x, y) || NEW_OUTPUT(x, y) || GRID_MOVED(x, y))).toEqual([]);

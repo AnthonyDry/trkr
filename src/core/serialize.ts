@@ -7,6 +7,8 @@ import {
   createEmptySong,
   INSTRUMENT_SLOTS,
   MAX_BPM,
+  MAX_DUCK_DEPTH,
+  MAX_DUCK_RELEASE,
   MAX_PATTERN_LENGTH,
   MAX_VOLUME,
   MIN_BPM,
@@ -81,6 +83,12 @@ export function parseSong(text: string): Song {
     check(isObject(t), `tracks[${i}] must be an object`);
     checkInt(t.volume, 0, MAX_VOLUME, `tracks[${i}].volume`);
     checkInt(t.pan, -64, 63, `tracks[${i}].pan`);
+    if (t.duckFrom !== undefined) {
+      checkInt(t.duckFrom, 0, tracks - 1, `tracks[${i}].duckFrom`);
+      check(t.duckFrom !== i, `tracks[${i}].duckFrom can't be the track itself`);
+    }
+    if (t.duckDepth !== undefined) checkInt(t.duckDepth, 0, MAX_DUCK_DEPTH, `tracks[${i}].duckDepth`);
+    if (t.duckRelease !== undefined) checkInt(t.duckRelease, 1, MAX_DUCK_RELEASE, `tracks[${i}].duckRelease`);
   });
 
   check(Array.isArray(song.patterns) && song.patterns.length > 0, 'patterns must be a non-empty array');

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { History, setCell, setTrack } from '../src/core/commands';
+import { History, setCell, setTrack, setTrackMix } from '../src/core/commands';
+import { parseSong, serializeSong } from '../src/core/serialize';
 import { createEmptyCell, createEmptySong } from '../src/core/song';
 
 const C4 = { note: 60, inst: 1, vol: null, fx: null };
@@ -47,5 +48,21 @@ describe('commands and history', () => {
     history.execute(song, command);
     expect(song.tracks[2]!.mute).toBe(true);
     expect(history.canUndo).toBe(false);
+  });
+
+  it('sets a track\'s ducking as one undo step, and undo turns it off again', () => {
+    const song = createEmptySong();
+    const history = new History();
+    history.execute(song, setTrackMix(song, 1, { duckFrom: 0, duckDepth: 0x20 }));
+    expect(song.tracks[1]).toMatchObject({ duckFrom: 0, duckDepth: 0x20 });
+    history.execute(song, setTrackMix(song, 1, { duckFrom: undefined }));
+    expect(song.tracks[1]!.duckFrom).toBeUndefined();
+    history.undo(song);
+    expect(song.tracks[1]!.duckFrom).toBe(0);
+    history.undo(song);
+    expect(song.tracks[1]!.duckFrom).toBeUndefined();
+    expect(song.tracks[1]!.duckDepth).toBeUndefined();
+    // Undone, the file has no trace of it.
+    expect(parseSong(serializeSong(song)).tracks[1]).not.toHaveProperty('duckFrom');
   });
 });

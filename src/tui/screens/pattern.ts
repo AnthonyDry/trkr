@@ -4,9 +4,25 @@
 // to keep the cursor's track in view.
 // Layout and colours follow the Editing and Playing mockups.
 
-import { setCell, setCells, setTrack, setTrackMix, type Command } from '../../core/commands';
+import { setCell, setCells, setTrack, setTrackMix, type Command, type TrackMix } from '../../core/commands';
 import { noteName } from '../../core/notes';
-import { createEmptyCell, MAX_PAN, MAX_VOLUME, MIN_PAN, NOTE_OFF, TRACK_COUNT, type Cell, type Pattern, type Song } from '../../core/song';
+import {
+  createEmptyCell,
+  DEFAULT_DUCK_DEPTH,
+  DEFAULT_DUCK_RELEASE,
+  duckSource,
+  MAX_DUCK_DEPTH,
+  MAX_DUCK_RELEASE,
+  MAX_PAN,
+  MAX_VOLUME,
+  MIN_PAN,
+  NOTE_OFF,
+  TRACK_COUNT,
+  type Cell,
+  type Pattern,
+  type Song,
+  type TrackSettings,
+} from '../../core/song';
 import { EFFECT_NAMES } from '../../engine/effects';
 import type { SongPosition } from '../../engine/sequencer';
 import type { EngineStatus } from '../../audio/protocol';
@@ -47,8 +63,9 @@ export function gridLayout(width: number): { tracks: number; sidebar: boolean } 
   return { tracks: fit(width), sidebar: false };
 }
 const PAGE_ROWS = 16;
-/** The two lines under the track headers: each track's volume and pan. */
-export type MixLine = 'vol' | 'pan';
+/** The lines under the track headers: each track's volume, pan and ducking, top to bottom. */
+export type MixLine = 'vol' | 'pan' | 'duck';
+export const MIX_LINES: readonly MixLine[] = ['vol', 'pan', 'duck'];
 /** ←→ steps on the mix lines; Shift steps by 1. */
 export const VOLUME_STEP = 4;
 export const PAN_STEP = 8;
@@ -58,6 +75,39 @@ const MIN_ROWS_WITH_MIX = 6;
 /** Pan as shown: C for the centre, else L or R and how far, e.g. "L20". */
 export function panText(pan: number): string {
   return pan === 0 ? '  C' : `${pan < 0 ? 'L' : 'R'}${String(Math.abs(pan)).padStart(2, '0')}`;
+}
+
+/** Ducking as shown: "off", or the key track, the depth and the release, e.g. "◂1 20 r4". */
+export function duckText(settings: TrackSettings): string {
+  if (settings.duckFrom === undefined) return 'off';
+  const release = (settings.duckRelease ?? DEFAULT_DUCK_RELEASE).toString(16).toUpperCase();
+  return `◂${settings.duckFrom + 1} ${hex2(settings.duckDepth ?? 0)} r${release}`;
+}
+
+/**
+ * Typed ducking for track `track` (0–5): "off" (or 0), or the key track
+ * 1–6, then optionally the depth (hex 00–40) and release (hex rows 1–10),
+ * e.g. "1 20 4". Returns the settings to apply, or null if it can't be read.
+ */
+export function parseDuck(text: string, track: number): Partial<TrackMix> | null {
+  const parts = text.trim().toLowerCase().split(/[\s,]+/).filter(Boolean);
+  if (parts.length === 0) return null;
+  if (parts.length === 1 && (parts[0] === 'off' || parts[0] === '0')) return { duckFrom: undefined };
+  if (parts.length > 3 || !/^[1-6]$/.test(parts[0]!)) return null;
+  const from = Number(parts[0]) - 1;
+  if (from === track || from >= TRACK_COUNT) return null;
+  const mix: Partial<TrackMix> = { duckFrom: from };
+  if (parts[1] !== undefined) {
+    if (!/^[0-9a-f]{1,2}$/.test(parts[1])) return null;
+    mix.duckDepth = parseInt(parts[1], 16);
+    if (mix.duckDepth > MAX_DUCK_DEPTH) return null;
+  }
+  if (parts[2] !== undefined) {
+    if (!/^[0-9a-f]{1,2}$/.test(parts[2])) return null;
+    mix.duckRelease = parseInt(parts[2], 16);
+    if (mix.duckRelease < 1 || mix.duckRelease > MAX_DUCK_RELEASE) return null;
+  }
+  return mix;
 }
 
 /** A typed volume: hex 00–40. */
@@ -186,8 +236,8 @@ export class PatternScreen {
     }
 
     const moves: Record<string, () => void> = {
-      // Above row 00 are the track's PAN and VOL lines.
-      up: () => (this.row === 0 ? (this.mix = 'pan') : (this.row -= 1)),
+      // Above row 00 are the track's DUCK, PAN and VOL lines.
+      up: () => (this.row === 0 ? (this.mix = 'duck') : (this.row -= 1)),
       down: () => (this.row = (this.row + 1) % len),
       left: () => this.moveField(-1),
       right: () => this.moveField(1),
@@ -235,24 +285,33 @@ export class PatternScreen {
   }
 
   /**
-   * Keys on the VOL and PAN lines. ↑↓ move between them and back to the
-   * grid, ←→ change the value (Shift for fine steps), Enter types one.
-   * Tab, F9/F10 and Alt keys work as in the grid; other keys do nothing.
+   * Keys on the VOL, PAN and DUCK lines. ↑↓ move between them and back to
+   * the grid, ←→ change the value (Shift for fine steps), Enter types one.
+   * Tab, F9/F10 and Alt keys work as in the grid; other keys do nothing,
+   * apart from the DUCK line's own (see handleDuckKey()).
    */
   private handleMixKey(key: Key, act: (action: PatternAction) => void): boolean {
     const line = this.mix!;
     const t = this.track;
     const settings = this.song.tracks[t]!;
     if (key.ctrl || key.alt) return false;
+    const at = MIX_LINES.indexOf(line);
     switch (key.name) {
       case 'up':
-        if (line === 'pan') this.leaveMixLine('vol', act);
+        if (at > 0) this.leaveMixLine(MIX_LINES[at - 1]!, act);
         return true;
       case 'down':
-        this.leaveMixLine(line === 'vol' ? 'pan' : null, act);
+        this.leaveMixLine(MIX_LINES[at + 1] ?? null, act);
         return true;
+    }
+    if (line === 'duck') {
+      const handled = this.handleDuckKey(key, settings, act);
+      if (handled !== undefined) return handled;
+    }
+    switch (key.name) {
       case 'left':
       case 'right': {
+        if (line === 'duck') return true;
         const dir = key.name === 'right' ? 1 : -1;
         const step = key.shift ? 1 : line === 'vol' ? VOLUME_STEP : PAN_STEP;
         const now = line === 'vol' ? settings.volume : settings.pan;
@@ -261,6 +320,7 @@ export class PatternScreen {
         return true;
       }
       case 'enter':
+        if (line === 'duck') return true;
         act({
           type: 'ask',
           label: line === 'vol' ? `Track ${t + 1} volume (00–40)` : `Track ${t + 1} pan (L64 to R63, C for centre)`,
@@ -291,24 +351,86 @@ export class PatternScreen {
     }
   }
 
+  /**
+   * Keys only the DUCK line has: 1–6 picks the track to duck under (the
+   * track's own number, or 0, turns it off), ←→ the depth, [ ] the release,
+   * Enter types all three. Returns undefined for keys it leaves to the
+   * other mix lines' handling.
+   */
+  private handleDuckKey(key: Key, settings: TrackSettings, act: (action: PatternAction) => void): boolean | undefined {
+    const t = this.track;
+    const off = (): void => {
+      if (settings.duckFrom !== undefined) act({ type: 'command', command: setTrackMix(this.song, t, { duckFrom: undefined }) });
+    };
+    if (key.name === 'left' || key.name === 'right') {
+      if (settings.duckFrom === undefined) {
+        act({ type: 'message', text: `Press 1–${TRACK_COUNT} for the track that track ${t + 1} ducks under` });
+        return true;
+      }
+      const now = settings.duckDepth ?? 0;
+      const next = clamp(now + (key.name === 'right' ? 1 : -1) * (key.shift ? 1 : VOLUME_STEP), 0, MAX_DUCK_DEPTH);
+      if (next !== now) act({ type: 'command', command: setTrackMix(this.song, t, { duckDepth: next }, `track:${t}:duckDepth`) });
+      return true;
+    }
+    if (key.name === 'enter') {
+      act({
+        type: 'ask',
+        label: `Track ${t + 1} ducks under: track (1–${TRACK_COUNT}), depth (00–40), release rows (1–10), or off`,
+        text: settings.duckFrom === undefined ? '' : `${settings.duckFrom + 1} ${hex2(settings.duckDepth ?? 0)} ${(settings.duckRelease ?? DEFAULT_DUCK_RELEASE).toString(16).toUpperCase()}`,
+        submit: (text) => {
+          const mix = parseDuck(text, t);
+          if (!mix) act({ type: 'message', text: `Type a track 1–${TRACK_COUNT} other than ${t + 1}, then depth and release in hex: 1 20 4`, error: true });
+          else act({ type: 'command', command: setTrackMix(this.song, t, mix) });
+        },
+      });
+      return true;
+    }
+    if (key.text === '[' || key.text === ']') {
+      const now = settings.duckRelease ?? DEFAULT_DUCK_RELEASE;
+      const next = clamp(now + (key.text === ']' ? 1 : -1), 1, MAX_DUCK_RELEASE);
+      if (next !== now) act({ type: 'command', command: setTrackMix(this.song, t, { duckRelease: next }, `track:${t}:duckRelease`) });
+      return true;
+    }
+    if (key.text !== undefined && /^[0-9]$/.test(key.text)) {
+      const from = Number(key.text) - 1;
+      if (from < 0 || from === t) off();
+      else if (from < TRACK_COUNT && from !== settings.duckFrom) {
+        // A depth of 0 would duck nothing, so picking a key track starts it at one you can hear.
+        const depth = (settings.duckDepth ?? 0) > 0 ? {} : { duckDepth: DEFAULT_DUCK_DEPTH };
+        act({ type: 'command', command: setTrackMix(this.song, t, { duckFrom: from, ...depth }) });
+      }
+      return true;
+    }
+    if (key.name === 'delete' || key.name === 'backspace') {
+      off();
+      return true;
+    }
+    return undefined;
+  }
+
   private leaveMixLine(to: MixLine | null, act: (action: PatternAction) => void): void {
     this.mix = to;
     act({ type: 'seal' }); // a run of ←→ steps undoes as one, until the cursor moves on
   }
 
-  private mixCommand(line: MixLine, value: number, merge = true): Command {
+  private mixCommand(line: 'vol' | 'pan', value: number, merge = true): Command {
     const settings = line === 'vol' ? { volume: value } : { pan: value };
     return setTrackMix(this.song, this.track, settings, merge ? `track:${this.track}:${line}` : undefined);
   }
 
-  /** One of the mix lines under the headers: each shown track's volume or pan, with a bar. */
-  private drawMixLine(p: Painter, line: MixLine, shown: number[], editing: boolean, silent: boolean[]): void {
-    p.put(line === 'vol' ? ' vol' : ' pan', T.label);
+  /**
+   * One of the mix lines under the headers: each shown track's volume, pan
+   * or ducking, with a bar. The DUCK bar shows how far the track is dipping
+   * while it plays.
+   */
+  private drawMixLine(p: Painter, line: MixLine, shown: number[], editing: boolean, silent: boolean[], ducks: number[]): void {
+    p.put(line === 'duck' ? 'duck' : ` ${line}`, T.label);
     for (const t of shown) {
       const settings = this.song.tracks[t]!;
       const focused = editing && this.mix === line && t === this.track;
-      const text = line === 'vol' ? hex2(settings.volume) : panText(settings.pan);
-      const colour = silent[t] ? T.muted : line === 'vol' ? T.vol : T.text;
+      const text = line === 'vol' ? hex2(settings.volume) : line === 'pan' ? panText(settings.pan) : duckText(settings);
+      const ducking = duckSource(this.song, t) !== null;
+      const colour = silent[t] ? T.muted : line === 'vol' ? T.vol : line === 'duck' && !ducking ? T.dim : T.text;
       p.put('│', T.border).put(' ');
       if (focused) p.put(text, T.bg, T.bright, true);
       else p.put(text, colour, T.bg);
@@ -317,6 +439,9 @@ export class PatternScreen {
       if (line === 'vol') {
         const lit = Math.round((settings.volume / MAX_VOLUME) * cells);
         p.put('━'.repeat(lit), colour).put('─'.repeat(cells - lit), T.dim);
+      } else if (line === 'duck') {
+        const lit = ducking ? Math.round((1 - (ducks[t] ?? 1)) * cells) : 0;
+        p.put('━'.repeat(lit), silent[t] ? T.muted : T.amber).put('─'.repeat(cells - lit), T.dim);
       } else {
         const at = Math.round(((settings.pan - MIN_PAN) / (MAX_PAN - MIN_PAN)) * (cells - 1));
         p.put('─'.repeat(at), T.dim).put('┃', colour, T.bg, true).put('─'.repeat(cells - 1 - at), T.dim);
@@ -481,7 +606,8 @@ export class PatternScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [key: string, label: string][] {
-    if (this.mix) return [['←→', this.mix === 'vol' ? 'volume' : 'pan'], ['Shift+←→', 'fine'], ['Enter', 'type'], ['Tab', 'track'], ['↓', this.mix === 'vol' ? 'pan' : 'grid']];
+    if (this.mix === 'duck') return [[`1–${TRACK_COUNT}`, 'duck under'], ['←→', 'depth'], ['[ ]', 'release'], ['Enter', 'type'], ['0', 'off'], ['↓', 'grid']];
+    if (this.mix) return [['←→', this.mix === 'vol' ? 'volume' : 'pan'], ['Shift+←→', 'fine'], ['Enter', 'type'], ['Tab', 'track'], ['↓', this.mix === 'vol' ? 'pan' : 'duck']];
     return [['Space', 'play'], ['Tab', 'track'], ['Alt+←→', 'pattern'], ['Ctrl+N', 'screen'], ['?', 'help']];
   }
 
@@ -512,11 +638,12 @@ export class PatternScreen {
   drawPanel(buf: CellBuffer, top: number, bottom: number, view: PatternView): void {
     const song = this.song;
     const pattern = this.pattern;
-    // Borders and the header take 4 lines, and the two mix lines 2 more.
-    // On a short terminal the mix lines only show while the cursor is on
-    // them, so the grid keeps a few rows.
-    const showMix = this.mix !== null || bottom - top - 6 >= MIN_ROWS_WITH_MIX;
-    const visible = Math.max(1, bottom - top - (showMix ? 6 : 4));
+    // Borders and the header take 4 lines, and the mix lines 3 more. On a
+    // short terminal the mix lines only show while the cursor is on them,
+    // so the grid keeps a few rows.
+    const chrome = 4 + MIX_LINES.length;
+    const showMix = this.mix !== null || bottom - top - chrome >= MIN_ROWS_WITH_MIX;
+    const visible = Math.max(1, bottom - top - (showMix ? chrome : 4));
     const editing = !(view.playing && view.follow);
     const position = view.playing ? view.status?.position ?? null : null;
     const playRow = position && song.order[position.order] === this.patternIndex ? position.row : null;
@@ -566,7 +693,8 @@ export class PatternScreen {
       header.put('  ');
     }
     header.put('│', T.border);
-    if (showMix) for (const mixLine of ['vol', 'pan'] as const) this.drawMixLine(line(), mixLine, shown, editing, silent);
+    const ducks = view.playing ? view.status?.ducks ?? [] : [];
+    if (showMix) for (const mixLine of MIX_LINES) this.drawMixLine(line(), mixLine, shown, editing, silent, ducks);
     border('├', '┼', '┤');
 
     for (let i = 0; i < count; i++) {
