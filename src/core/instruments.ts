@@ -3,9 +3,10 @@
 
 import { FX_NAMES, type AnalogOsc, type AnalogWave, type Envelope, type FxName, type Instrument, type KitInstrument, type KitRef, type Song, type SynthSettings } from './song';
 
-// Analog comes last of the synths so stepping through the types from pulse
-// reaches it just before kit, which keeps none of its filter settings.
-export const SYNTH_KINDS = ['pulse', 'wave', 'noise', 'fm', 'sample', 'analog'] as const;
+// Super and analog come last of the synths so stepping through the types
+// from pulse reaches them just before kit, which keeps none of their
+// filter settings.
+export const SYNTH_KINDS = ['pulse', 'wave', 'noise', 'fm', 'sample', 'super', 'analog'] as const;
 export type SynthKind = (typeof SYNTH_KINDS)[number];
 export const INSTRUMENT_KINDS = [...SYNTH_KINDS, 'kit'] as const;
 export type InstrumentKind = (typeof INSTRUMENT_KINDS)[number];
@@ -52,6 +53,12 @@ export const MAX_LFO_RATE = 0x40;
 export const DEFAULT_LFO_RATE = 0x20;
 export const MAX_LFO_PITCH = 0x40;
 export const MAX_LFO_CUTOFF = 0x40;
+/** Super SHAPE: sine at 00, triangle at 10, saw at 20, square at 30, a thin pulse at 40. */
+export const MAX_SHAPE = 0x40;
+export const SAW_SHAPE = 0x20;
+export const MAX_UNISON = 7;
+export const MAX_SPREAD = 0x40;
+export const MAX_SUB = 0x40;
 /** Synth settings every kind shares; they carry over when the kind changes. */
 const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'cutoffEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'chorusRate', 'chorusDepth', 'delay', 'delayRows', 'feedback', 'pingPong', 'reverb', 'reverbTone', 'fxOff'] as const;
 
@@ -94,6 +101,14 @@ function analogOscs(): [AnalogOsc, AnalogOsc, AnalogOsc] {
  * The filter a new analog instrument starts with: the ladder, half closed,
  * opened on each note by its own short envelope.
  */
+const SUPER_FILTER: SynthSettings = {
+  filter: 'lowpass',
+  cutoff: 0x14,
+  resonance: 0x14,
+  filterEnv: 0x18,
+  cutoffEnv: { attack: 0, decay: 0.25, sustain: 0.1, release: 0.15 },
+};
+
 const ANALOG_FILTER: SynthSettings = {
   filter: 'ladder',
   cutoff: 0x20,
@@ -141,6 +156,23 @@ function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null)
         lfoRate: DEFAULT_LFO_RATE,
         lfoPitch: 0,
         lfoCutoff: 0,
+        ...filter,
+        ...(common as SynthSettings),
+      };
+    }
+    case 'super': {
+      // A bass that works at once: a low-pass filter that opens on each note
+      // and closes over a quarter of a second, unless the old instrument
+      // had a filter of its own.
+      const filter = from && from.kind !== 'kit' && from.filter !== undefined ? {} : structuredClone(SUPER_FILTER);
+      return {
+        kind,
+        name,
+        env,
+        shape: SAW_SHAPE,
+        unison: 3,
+        spread: 0x10,
+        sub: 0x20,
         ...filter,
         ...(common as SynthSettings),
       };
@@ -312,6 +344,8 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
       if (typeof i.lfo !== 'boolean') return 'lfo must be true or false';
       return range('noise', 0, MAX_NOISE) ?? range('glide', 0, MAX_GLIDE) ?? range('lfoRate', 0, MAX_LFO_RATE) ?? range('lfoPitch', 0, MAX_LFO_PITCH) ?? range('lfoCutoff', 0, MAX_LFO_CUTOFF);
     }
+    case 'super':
+      return range('shape', 0, MAX_SHAPE) ?? range('unison', 1, MAX_UNISON) ?? range('spread', 0, MAX_SPREAD) ?? range('sub', 0, MAX_SUB);
     case 'sample': {
       const problem = range('sample', -1, sampleCount - 1) ?? range('rootNote', 0, 127);
       if (problem) return problem;

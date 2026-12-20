@@ -5,9 +5,10 @@ import type { Sink } from '../src/audio/sinks';
 import { encodeWav } from '../src/audio/wav';
 import { createStarterSong } from '../src/core/demo';
 import type { SongEdit } from '../src/core/edits';
-import { SYNTH_KINDS } from '../src/core/instruments';
-import type { Instrument } from '../src/core/song';
+import { createInstrument, SYNTH_KINDS } from '../src/core/instruments';
+import type { Envelope, Instrument } from '../src/core/song';
 import { App, cleanPath, newFrame, type PlaybackControl } from '../src/tui/app';
+import { typeWindow } from '../src/tui/screens/instruments';
 import { InputParser, isKey } from '../src/tui/input';
 import { envelopeShape, envValue, graphRow, MAX_ENV_SECONDS, withEnvValue } from '../src/tui/screens/instrument-params';
 import { NIGHT } from '../src/tui/theme';
@@ -116,6 +117,8 @@ describe('making instruments', () => {
     expect(inst(app)).toMatchObject({ kind: 'kit', name: '808 kit', kit: { id: '808' } }); // wraps to kit
     type(app, LEFT);
     expect(inst(app)).toMatchObject({ kind: 'analog', name: 'analog' }); // a kit's default name follows too
+    type(app, LEFT);
+    expect(inst(app)).toMatchObject({ kind: 'super', name: 'super' });
     type(app, LEFT);
     expect(inst(app)).toMatchObject({ kind: 'sample', name: 'sample' });
 
@@ -226,6 +229,78 @@ describe('editing', () => {
     expect(lines(app).lines().join('\n')).toContain('MOD  A 00 D 16');
   });
 
+  it('edits super shape, unison, spread, sub and the filter envelope', () => {
+    const { app } = setup();
+    type(app, RIGHT.repeat(5)); // pulse → wave → noise → fm → sample → super
+    expect(inst(app)).toMatchObject({ kind: 'super', shape: 0x20, unison: 3 });
+    expect(lines(app).lines().join('\n')).toContain('SHAPE     saw');
+    focusOn(app, 'morph');
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ shape: 0x24 });
+    expect(lines(app).lines().join('\n')).toContain('SHAPE      24');
+    type(app, RIGHT.repeat(3));
+    expect(lines(app).lines().join('\n')).toContain('SHAPE     sqr');
+    focusOn(app, 'unison');
+    type(app, RIGHT.repeat(10));
+    expect(inst(app)).toMatchObject({ unison: 7 });
+    focusOn(app, 'spread');
+    type(app, LEFT);
+    expect(inst(app)).toMatchObject({ spread: 0x0c });
+    focusOn(app, 'sub');
+    type(app, RIGHT);
+    expect(inst(app)).toMatchObject({ sub: 0x24 });
+    focusOn(app, 'vibrato');
+    focusOn(app, 'flt.decay');
+    type(app, RIGHT);
+    const cutoffEnv = (inst(app) as { cutoffEnv: Envelope }).cutoffEnv;
+    expect(envValue(cutoffEnv, 'decay')).toBe(envValue(createInstrument('super', 'a').cutoffEnv!, 'decay') + 4);
+    expect(lines(app).lines().join('\n')).toMatch(/VOL {2}A .*FILT A 00 D 14/);
+  });
+
+  it('fits the fourth row of super sliders, with every box on screen', () => {
+    const { app } = setup();
+    type(app, RIGHT.repeat(5));
+    for (const height of [26, 34]) {
+      const buf = newFrame(92, height);
+      app.draw(buf);
+      const text = buf.lines();
+      expect(text.join('\n')).toContain('SUB');
+      // The ENVELOPE box closes above the footer, giving up its graph at 26 rows.
+      const bottom = text.map((l) => /^╰─+╯/.test(l.slice(31))).lastIndexOf(true);
+      expect(bottom).toBeGreaterThan(text.length - 4);
+      expect(text[bottom - 1]).toContain(height === 26 ? 'FILT A 00' : '──R──');
+    }
+  });
+
+  it('shows every type a space apart when they fit, side by side when only that fits, and scrolls when not', () => {
+    const kinds = ['pulse', 'wave', 'noise', 'fm', 'super', 'sample', 'kit', 'extra'];
+    // Chips are name + 2: 7 6 7 4 7 8 5 7 = 51, plus 7 spaces = 58.
+    expect(typeWindow(kinds, 0, 58)).toEqual({ first: 0, last: 7, gap: true });
+    expect(typeWindow(kinds, 0, 57)).toEqual({ first: 0, last: 7, gap: false });
+    // 20 columns from pulse: pulse wave (13) + › = 14; adding noise needs 21.
+    expect(typeWindow(kinds, 0, 20)).toEqual({ first: 0, last: 1, gap: false });
+    // Around super: ‹ fm super sample › = 1 + 4 + 7 + 8 + 1 = 21.
+    expect(typeWindow(kinds, 4, 21)).toEqual({ first: 3, last: 5, gap: false });
+    // At the end there is no › to make room for.
+    expect(typeWindow(kinds, 7, 13)).toEqual({ first: 6, last: 7, gap: false });
+  });
+
+  it('marks more types off the row with ‹ ›, and keeps the selected one in view', () => {
+    const { app } = setup();
+    type(app, LEFT.repeat(2)); // pulse → kit → analog
+    const row = (width: number) => {
+      const buf = newFrame(width, 34);
+      app.draw(buf);
+      return buf.lines()[5]!;
+    };
+    // At 92 columns all eight fit, side by side.
+    expect(row(92)).toContain('TYPE  pulse  wave  noise  fm  sample  super  analog  kit');
+    // Narrower, the row keeps analog in view and marks the kinds off to the left.
+    expect(row(80)).toMatch(/TYPE ‹ [a-z ]* analog {2}kit /);
+    expect(row(80)).not.toContain('pulse');
+    expect(row(80)).not.toContain('›');
+  });
+
   it('shows the focused slider value inverted and its bar in the instrument colour', () => {
     const { app } = setup();
     focusOn(app, 'volume');
@@ -273,7 +348,7 @@ describe('sample instruments', () => {
     // On Windows a backslash separates folders, so it is typed plain there.
     const typed = process.platform === 'win32' ? '~/drums/kick 1.wav' : '~/drums/kick\\ 1.wav';
     const { app, player } = setup({ [join('/home/me', 'drums', 'kick 1.wav')]: wav });
-    type(app, LEFT.repeat(3)); // pulse → kit → analog → sample
+    type(app, LEFT.repeat(4)); // pulse → kit → analog → super → sample
     app.song.instruments[1]!.name = 'sample';
     type(app, 'x');
     expect(lines(app).lines()[25]).toContain('No sample yet');
@@ -295,7 +370,7 @@ describe('sample instruments', () => {
 
   it('turns the loop on over the whole sample, and off again', async () => {
     const { app } = setup({ '/k.wav': wav });
-    type(app, LEFT.repeat(3)); // pulse → kit → analog → sample
+    type(app, LEFT.repeat(4)); // pulse → kit → analog → super → sample
     focusOn(app, 'loop');
     type(app, RIGHT);
     expect(lines(app).lines()[25]).toContain('Load a sample first');
@@ -311,7 +386,7 @@ describe('sample instruments', () => {
 
   it('cancels the prompt with Escape, and says why a file would not load', async () => {
     const { app } = setup({ '/bad.wav': Buffer.from('not audio at all') });
-    type(app, LEFT.repeat(3)); // pulse → kit → analog → sample
+    type(app, LEFT.repeat(4)); // pulse → kit → analog → super → sample
     focusOn(app, 'sample');
     type(app, '\rabc\x1b');
     expect(app.instruments.prompt).toBeNull();

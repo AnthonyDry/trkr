@@ -14,9 +14,9 @@ C-4 01 40 ...  E-4 02 .. 304  G-4 03 .. ...
 
 A 6-track, keyboard-first music tracker for the terminal. You write notes
 in patterns, chain the patterns into a song, and play it live while you
-edit. Instruments are built-in synths (pulse, wave, noise, FM, and a
-three-oscillator analog mono synth), WAV samples and drum kits. Songs
-export to WAV.
+edit. Instruments are built-in synths (pulse, wave, noise, FM, a
+three-oscillator analog mono synth, and super, a detuned-stack synth for
+fat basses), WAV samples and drum kits. Songs export to WAV.
 
 <!-- Screen recording goes here. -->
 
@@ -204,6 +204,29 @@ A new analog instrument comes with the ladder filter, opened on each
 note by its own envelope (see below). The mix of all three oscillators
 and noise runs hot into the filter, as on the hardware.
 
+## Super instruments
+
+The `super` type is a subtractive synth built for fat basses and leads:
+start with a bright, buzzy stack of detuned oscillators, then carve it
+with the filter. Its SOUND box has:
+
+- **Shape** (00–40) morphs the waveform: sine at 00 (`sin`), triangle at
+  10 (`tri`), saw at 20 (`saw`), square at 30 (`sqr`), and a pulse that
+  narrows to a thin, nasal one at 40 (`pls`). Values in between blend
+  the two neighbours.
+- **Unison** (1–7) stacks that many copies of the oscillator.
+- **Spread** (00–40) tunes the copies apart, up to ±50 cents for the
+  outermost two. They drift in and out of phase, which is what makes a
+  stack sound thick and moving rather than just loud.
+- **Sub** (00–40) adds a sine an octave below, for weight under the
+  stack that holds up on small speakers.
+
+A new super instrument starts as a ready-made bass: a saw stack of 3
+with a sub, and a low-pass filter that its own envelope (FILT, see
+below) opens on each note and closes over a quarter of a second. For
+more bite, raise **resonance**, add **drive** or try the ladder filter;
+for a pluck, shorten FILT's decay.
+
 ## Instrument effects
 
 Every synth and sample instrument has a FILTER box and an EFFECTS box on
@@ -256,11 +279,11 @@ and pan:
    the whole song. **Tone** (00–40) darkens what this instrument sends,
    from 400 Hz at 00; at 40, the default, it is open.
 
-All of them are off in a new instrument (but for an analog one's
-filter), and in songs saved before they existed. Kit instruments don't
-have effects. An instrument's `fxOff` lists the effects switched off on
-their chips (`drive`, `crush`, `chorus`, `delay`, `reverb`); it is left
-out when none are.
+All of them are off in a new instrument (but for an analog or super
+one's filter), and in songs saved before they existed. Kit instruments
+don't have effects. An instrument's `fxOff` lists the effects switched
+off on their chips (`drive`, `crush`, `chorus`, `delay`, `reverb`); it is
+left out when none are.
 
 ## Song format
 

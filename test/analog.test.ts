@@ -308,7 +308,7 @@ describe('the Instruments screen', () => {
     h.app.instruments.area = 'edit';
     type(h.app, LEFT + LEFT); // wraps to kit, then analog
     expect(h.app.song.instruments[9]).toMatchObject({ kind: 'analog', name: 'analog', filter: 'ladder' });
-    expect(text(h)).toContain('TYPE  pulse   wave   noise   fm   sample   analog   kit');
+    expect(text(h)).toContain('TYPE  pulse  wave  noise  fm  sample  super  analog  kit');
   });
 
   it('has an OSCILLATORS box between SOUND and FILTER, which Tab steps to', () => {

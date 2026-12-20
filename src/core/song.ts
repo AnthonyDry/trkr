@@ -169,6 +169,21 @@ export interface AnalogInstrument extends SynthSettings {
   lfoCutoff: number; // 00–40: how far the LFO moves the cutoff, up to 4 octaves
 }
 
+/**
+ * A subtractive synth for fat basses and leads: a stack of detuned
+ * oscillators whose shape morphs from sine to saw to a thin pulse, a sine
+ * an octave below, into the filter.
+ */
+export interface SuperInstrument extends SynthSettings {
+  kind: 'super';
+  name: string;
+  env: Envelope;
+  shape: number; // 00–40: sine 00, triangle 10, saw 20, square 30, thin pulse 40
+  unison: number; // 1–7 oscillators in the stack
+  spread: number; // 00–40: how far apart they are tuned, up to ±50 cents at the edges
+  sub: number; // 00–40: level of the sine an octave below
+}
+
 export interface SampleInstrument extends SynthSettings {
   kind: 'sample';
   name: string;
@@ -190,6 +205,7 @@ export type Instrument =
   | WaveInstrument
   | NoiseInstrument
   | FmInstrument
+  | SuperInstrument
   | SampleInstrument
   | AnalogInstrument
   | KitInstrument;
