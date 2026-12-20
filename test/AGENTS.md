@@ -42,6 +42,8 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   splash handover and startup order through `main()`), `splash` (logo
   and splash drawing), `themes`, `help`, `output-view` (braille scope,
   meters, limiter readout, peak hold).
+- `analog`: the analog instrument (oscillators, noise, glide, the LFO),
+  the ladder filter and the filter envelope, from core to the screen.
 - Instrument effects end to end (engine, validation, screen rows):
   `instrument-fx` (per-note: drive, filter, crush, decimate) and `sends`
   (chorus, delay, reverb: echo timing, tails, previews, screen rows).

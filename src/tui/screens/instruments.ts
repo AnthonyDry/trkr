@@ -1,14 +1,14 @@
 // The Instruments screen: the slot list on the left; on the right a box
-// per section: SOUND (type, name, sliders), FILTER, EFFECTS and ENVELOPE
-// (or the wave table). Tab moves from the list through the boxes and back.
-// EFFECTS has a chip per effect, lit while it is heard, and shows the
-// controls of one of them at a time.
+// per section: SOUND (type, name, sliders), OSCILLATORS (analog only),
+// FILTER, EFFECTS and ENVELOPE (or the wave table). Tab moves from the
+// list through the boxes and back. EFFECTS has a chip per effect, lit
+// while it is heard, and shows the controls of one of them at a time.
 // Colours follow the Instruments mockup.
 
 import { loadSample, setInstrument, type Command } from '../../core/commands';
 import { createInstrument, createKitInstrument, firstFreeSlot, fxOn, fxSwitchedOff, patternsUsing, toggleFx, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
 import { builtInKits, DRUM_COUNT, FIRST_DRUM_NOTE, PAD_LABELS, type KitDefinition } from '../../engine/kits/registry';
-import { FX_NAMES, type FxName, type Instrument, type Sample, type Song } from '../../core/song';
+import { FX_NAMES, type Envelope, type FxName, type Instrument, type Sample, type Song } from '../../core/song';
 import { boxColours, drawBox, type BoxRow } from '../box';
 import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import type { Key } from '../input';
@@ -16,9 +16,10 @@ import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
 import { instrumentColour, theme as T } from '../theme';
 import {
-  ALL_FX_CONTROLS,
+  allControlsFor,
   controlsFor,
   filterControlsFor,
+  oscRowsFor,
   fxControlsFor,
   FX_CONTROL_ROWS,
   FX_TABS,
@@ -30,6 +31,7 @@ import {
   withEnvValue,
   type Control,
   type EnvStage,
+  type OscRow,
 } from './instrument-params';
 import type { PatternScreen } from './pattern';
 
@@ -50,7 +52,8 @@ const SLIDER_STEPS = 12;
 const MAX_NAME = 16;
 const PAGE = 16;
 /** What the bottom bar says Tab moves to. */
-const SECTION_HINTS: Record<EditSection, string> = { sound: 'sound', filter: 'filter', fx: 'effects', env: 'envelope' };
+const SECTION_HINTS: Record<EditSection, string> = { sound: 'sound', osc: 'oscillators', filter: 'filter', fx: 'effects', env: 'envelope' };
+const BOX_TITLES: Record<EditSection, string> = { sound: 'SOUND', osc: 'OSCILLATORS', filter: 'FILTER', fx: 'EFFECTS', env: 'ENVELOPE' };
 
 export type InstrumentsArea = 'list' | 'edit';
 
@@ -59,7 +62,7 @@ export type InstrumentsArea = 'list' | 'edit';
  * through every field, so nothing is a dead end; Tab is the quick way to
  * the filter, the effects or the envelope.
  */
-export const EDIT_SECTIONS = ['sound', 'filter', 'fx', 'env'] as const;
+export const EDIT_SECTIONS = ['sound', 'osc', 'filter', 'fx', 'env'] as const;
 export type EditSection = (typeof EDIT_SECTIONS)[number];
 
 const ids = (rows: [Control | null, Control | null][]): string[] => rows.flat().filter((c): c is Control => c !== null).map((c) => c.id);
@@ -75,7 +78,8 @@ export class InstrumentsScreen {
   area: InstrumentsArea = 'list';
   /**
    * The focused field in the edit box: 'type', 'name', 'kit', a control id,
-   * 'fxtab' (the row of effect chips) or 'env.<stage>' / 'mod.<stage>'.
+   * 'fxtab' (the row of effect chips) or 'env.<stage>' / 'mod.<stage>' /
+   * 'flt.<stage>'.
    */
   focus = 'type';
   /** The effect whose controls the EFFECTS box shows. */
@@ -112,11 +116,14 @@ export class InstrumentsScreen {
     if (inst.kind === 'kit') return [['sound', ['type', 'name', 'kit']]];
     const env = ENV_STAGES.map((s) => `env.${s}`);
     const mod = inst.kind === 'fm' ? ENV_STAGES.map((s) => `mod.${s}`) : [];
+    const flt = ENV_STAGES.map((s) => `flt.${s}`);
+    const osc = oscRowsFor(inst).flatMap((r) => r.controls.map((c) => c.id));
     return [
       ['sound', ['type', 'name', ...ids(controlsFor(inst))]],
+      ...(osc.length ? [['osc', osc] as [EditSection, string[]]] : []),
       ['filter', ids(filterControlsFor(inst))],
       ['fx', ['fxtab', ...ids(fxControlsFor(inst, this.fxTab))]],
-      ['env', [...env, ...mod]],
+      ['env', [...env, ...mod, ...flt]],
     ];
   }
 
@@ -303,15 +310,17 @@ export class InstrumentsScreen {
       this.tableStep = (this.tableStep + dir + WAVE_STEPS) % WAVE_STEPS;
       return;
     }
-    const env = /^(env|mod)\.(\w+)$/.exec(this.focus);
+    const env = /^(env|mod|flt)\.(\w+)$/.exec(this.focus);
     if (env) {
       const stage = env[2] as EnvStage;
-      const which = env[1] === 'mod' && inst.kind === 'fm' ? inst.modEnv : inst.env;
+      const which = this.envelopeFor(inst, env[1]!);
       const now = envValue(which, stage);
       const next = Math.max(0, Math.min(0x40, now + dir * (fine ? 1 : 4)));
       if (next === now) return;
       const changed = withEnvValue(which, stage, next);
-      const updated = env[1] === 'mod' && inst.kind === 'fm' ? { ...inst, modEnv: changed } : { ...inst, env: changed };
+      // The filter's envelope starts as a copy of the volume envelope the first time it is changed.
+      const updated =
+        env[1] === 'mod' && inst.kind === 'fm' ? { ...inst, modEnv: changed } : env[1] === 'flt' ? { ...inst, cutoffEnv: changed } : { ...inst, env: changed };
       this.write(act, updated, `${this.slot}:${this.focus}`);
       return;
     }
@@ -324,9 +333,16 @@ export class InstrumentsScreen {
       this.write(act, { ...inst, loop: [0, length] });
       return;
     }
-    const control = [...controlsFor(inst).flat(), ...filterControlsFor(inst).flat(), ...ALL_FX_CONTROLS].find((c) => c?.id === this.focus);
+    const control = allControlsFor(inst).find((c) => c.id === this.focus);
     const next = control?.adjust?.(inst, dir, fine);
     if (next) this.write(act, next, `${this.slot}:${this.focus}`);
+  }
+
+  /** The envelope behind a field prefix: the volume envelope, FM's modulator envelope, or the filter's (the volume envelope until it has its own). */
+  private envelopeFor(inst: Exclude<Instrument, { kind: 'kit' }>, prefix: string): Envelope {
+    if (prefix === 'mod' && inst.kind === 'fm') return inst.modEnv;
+    if (prefix === 'flt') return inst.cutoffEnv ?? inst.env;
+    return inst.env;
   }
 
   private preview(octaveShift: number, act: (action: InstrumentsAction) => void): void {
@@ -445,21 +461,36 @@ export class InstrumentsScreen {
     // rows first (down to one), then the preview line, then the graph's axis.
     // On tall ones the graph grows, and the ENVELOPE box runs down level with the list.
     const room = buf.height - top - 4;
-    const spare = room - 21; // rows left after every box at its smallest, with a one-row graph
-    const axis = spare >= 1;
-    const showPreview = this.prompt !== null || spare >= 2;
-    const graphRows = 1 + Math.max(0, Math.min(MAX_GRAPH_ROWS - 1, spare - 2));
     const table = this.focus === 'table' && inst.kind === 'wave';
     // The wave table is a SOUND setting, but its keys work on the graph, so that box gets the border.
     const lit = (section: EditSection) => boxColours(this.area === 'edit' && (table ? section === 'env' : section === this.section));
-    const boxes: [string, BoxRow[], ReturnType<typeof boxColours>][] = [
-      [`SOUND · ${hex2(this.slot)} ${inst.name}`, this.soundRows(inst, colour, inner, showPreview), lit('sound')],
-      ['FILTER', this.gridRows(filterControlsFor(inst), inst, colour), lit('filter')],
-      ['EFFECTS', this.fxRows(inst, colour), lit('fx')],
-      [table ? 'WAVE TABLE' : 'ENVELOPE', this.graphRows(inst, colour, inner, graphRows, axis), lit('env')],
-    ];
+    const sectionRows = (section: EditSection, graphRows: number, axis: boolean, preview: boolean): BoxRow[] => {
+      switch (section) {
+        case 'sound':
+          return this.soundRows(inst, colour, inner, preview);
+        case 'osc':
+          return this.oscRows(oscRowsFor(inst), inst);
+        case 'filter':
+          return this.gridRows(filterControlsFor(inst), inst, colour);
+        case 'fx':
+          return this.fxRows(inst, colour);
+        case 'env':
+          return this.graphRows(inst, colour, inner, graphRows, axis);
+      }
+    };
+    const present = this.sections().map(([name]) => name);
+    // Rows left after every box at its smallest, with a one-row graph.
+    const spare = room - present.reduce((n, section) => n + sectionRows(section, 1, false, false).length + 2, 0);
+    const axis = spare >= 1;
+    const showPreview = this.prompt !== null || spare >= 2;
+    const graphRows = 1 + Math.max(0, Math.min(MAX_GRAPH_ROWS - 1, spare - 2));
+    const boxes: [string, BoxRow[], ReturnType<typeof boxColours>][] = present.map((section) => {
+      const title =
+        section === 'sound' ? `SOUND · ${hex2(this.slot)} ${inst.name}` : section === 'env' && table ? 'WAVE TABLE' : section === 'env' && this.focus.startsWith('flt.') ? 'ENVELOPE · FILTER' : BOX_TITLES[section];
+      return [title, sectionRows(section, graphRows, axis, showPreview), lit(section)];
+    });
     const used = boxes.reduce((n, [, rows]) => n + rows.length + 2, 0);
-    for (let i = used; i < room; i++) boxes[3]![1].push({ segs: [] });
+    for (let i = used; i < room; i++) boxes.at(-1)![1].push({ segs: [] });
     let y = top + 2;
     for (const [title, rows, box] of boxes) {
       drawBox(buf, x, y, editWidth, title, box.title, rows, box.border);
@@ -510,7 +541,8 @@ export class InstrumentsScreen {
 
   private typeRow(colour: string): Segment[] {
     const inst = this.instrument;
-    const row: Segment[] = [this.label('TYPE   ', this.lit === 'type')];
+    // Seven types only just fit in the box at 92 columns, so the labels are short.
+    const row: Segment[] = [this.label('TYPE ', this.lit === 'type')];
     INSTRUMENT_KINDS.forEach((kind, i) => {
       if (i) row.push([' ', T.text, T.bg]);
       row.push(inst?.kind === kind ? [` ${kind} `, T.bg, colour, true] : [` ${kind} `, T.label, T.chip]);
@@ -520,7 +552,7 @@ export class InstrumentsScreen {
 
   private nameRow(inst: Instrument): Segment[] {
     const naming = this.lit === 'name';
-    return [this.label('NAME   ', naming), [inst.name, T.bright, T.bg, true], ...(naming ? [[' ', T.bg, T.bright] as Segment] : [])];
+    return [this.label('NAME ', naming), [inst.name, T.bright, T.bg, true], ...(naming ? [[' ', T.bg, T.bright] as Segment] : [])];
   }
 
   /** The single edit box of an empty slot or a kit. */
@@ -538,7 +570,7 @@ export class InstrumentsScreen {
     if (inst.kind !== 'kit') return rows;
     add(...this.nameRow(inst));
     add();
-    const kitRow: Segment[] = [this.label('KIT    ', this.lit === 'kit')];
+    const kitRow: Segment[] = [this.label('KIT  ', this.lit === 'kit')];
     this.kits.forEach((kit, i) => {
       if (i) kitRow.push([' ', T.text, T.bg]);
       const on = kit.id === inst.kit.id;
@@ -571,6 +603,31 @@ export class InstrumentsScreen {
       });
     }
     return rows;
+  }
+
+  /**
+   * The OSCILLATORS box: per row a wave (or the LFO switch) and three
+   * numbers, each with a short label, in columns. Settings that do nothing
+   * now are dimmed.
+   */
+  private oscRows(rows: OscRow[], inst: Instrument): BoxRow[] {
+    const LABELS = [6, 7, 7];
+    return rows.map(({ label, controls, idle }) => {
+      const [first, ...rest] = controls;
+      const segs: Segment[] = [[label.padEnd(7), T.label, T.bg, true]];
+      const value = (c: Control, width: number, dim: boolean): Segment => {
+        const text = c.value(inst).padStart(width);
+        if (this.lit === c.id) return [text, T.bg, T.bright, true];
+        return [text, dim ? T.dim : T.bright, T.bg, !dim];
+      };
+      // The LFO switch is never idle; the LFO's rate and depths are, while it is off.
+      if (first) segs.push(value(first, 0, idle && first.id !== 'lfo'), [' '.repeat(Math.max(1, 10 - first.value(inst).length)), T.text, T.bg]);
+      rest.forEach((c, k) => {
+        const focused = this.lit === c.id;
+        segs.push([c.label.padEnd(LABELS[k]!), focused ? T.bright : T.label, T.bg, focused], value(c, 3, idle), ['  ', T.text, T.bg]);
+      });
+      return { segs };
+    });
   }
 
   /** Rows of two controls side by side. */
@@ -617,8 +674,8 @@ export class InstrumentsScreen {
       if (axis) add(...Array.from({ length: WAVE_STEPS }, (_, x): Segment => (x === this.tableStep ? ['▲', T.accent, T.bg, true] : ['─', T.dim, T.bg])));
       return rows;
     }
-    const env = this.focus.startsWith('mod.') && inst.kind === 'fm' ? inst.modEnv : inst.env;
-    add(...this.envelopeHeader(inst));
+    const env = this.envelopeFor(inst, this.focus.slice(0, 3));
+    for (const line of this.envelopeHeader(inst)) add(...line);
     const { heights: full, marks } = envelopeShape(env, width);
     const heights = full.map((h) => (h * graphRows) / GRAPH_ROWS);
     for (let r = 0; r < graphRows; r++) rows.push({ bg: T.panel, segs: [[graphRow(heights, r, graphRows), colour, T.panel]] });
@@ -652,19 +709,24 @@ export class InstrumentsScreen {
     ];
   }
 
-  private envelopeHeader(inst: Exclude<Instrument, { kind: 'kit' }>): Segment[] {
-    const stages = (prefix: 'env' | 'mod', env: typeof inst.env, gap: string): Segment[] =>
+  /**
+   * The envelope values above the graph: VOL (the volume envelope) and FILT
+   * (the filter's), and MOD on FM. FILT is dimmed while it is still the
+   * volume envelope. FM puts FILT on a line of its own.
+   */
+  private envelopeHeader(inst: Exclude<Instrument, { kind: 'kit' }>): Segment[][] {
+    const stages = (prefix: 'env' | 'mod' | 'flt', env: Envelope, dim = false): Segment[] =>
       ENV_STAGES.flatMap((stage, i): Segment[] => {
         const focused = this.lit === `${prefix}.${stage}`;
         const value = hex2(envValue(env, stage));
         return [
-          [`${i ? gap : ''}${stage[0]!.toUpperCase()} `, T.label, T.bg],
-          focused ? [value, T.bg, T.bright, true] : [value, T.bright, T.bg, true],
+          [`${i ? ' ' : ''}${stage[0]!.toUpperCase()} `, T.label, T.bg],
+          focused ? [value, T.bg, T.bright, true] : [value, dim ? T.dim : T.bright, T.bg, !dim],
         ];
       });
-    if (inst.kind === 'fm') {
-      return [['ENV  ', T.label, T.bg, true], ...stages('env', inst.env, ' '), ['    MOD  ', T.label, T.bg, true], ...stages('mod', inst.modEnv, ' ')];
-    }
-    return stages('env', inst.env, '   ');
+    const vol: Segment[] = [['VOL  ', T.label, T.bg, true], ...stages('env', inst.env)];
+    const filt: Segment[] = [['FILT ', T.label, T.bg, true], ...stages('flt', inst.cutoffEnv ?? inst.env, !inst.cutoffEnv)];
+    if (inst.kind === 'fm') return [[...vol, ['   MOD  ', T.label, T.bg, true], ...stages('mod', inst.modEnv)], filt];
+    return [[...vol, ['   ', T.text, T.bg], ...filt]];
   }
 }

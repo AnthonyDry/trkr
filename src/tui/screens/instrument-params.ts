@@ -2,6 +2,7 @@
 // how their on-screen values map to the song's units.
 
 import {
+  ANALOG_WAVES,
   DEFAULT_CUTOFF,
   DEFAULT_DELAY_ROWS,
   DEFAULT_FEEDBACK,
@@ -22,6 +23,14 @@ import {
   MAX_DRIVE,
   MAX_FEEDBACK,
   MAX_FILTER_ENV,
+  MAX_GLIDE,
+  MAX_LFO_CUTOFF,
+  MAX_LFO_PITCH,
+  MAX_LFO_RATE,
+  MAX_NOISE,
+  MAX_OSC_FINE,
+  MAX_OSC_LEVEL,
+  MAX_OSC_PITCH,
   MAX_RESONANCE,
   MAX_REVERB,
   MAX_TONE,
@@ -30,7 +39,7 @@ import {
   WAVE_PRESETS,
 } from '../../core/instruments';
 import { noteName } from '../../core/notes';
-import { FX_NAMES, MAX_VOLUME, type Envelope, type FxName, type Instrument } from '../../core/song';
+import { FX_NAMES, MAX_VOLUME, type AnalogInstrument, type AnalogOsc, type Envelope, type FxName, type Instrument } from '../../core/song';
 
 export interface Control {
   id: string;
@@ -217,6 +226,115 @@ const loop: Control = {
   },
 };
 
+// --- Analog --------------------------------------------------------------------
+
+const analog = (inst: Instrument) => inst as AnalogInstrument;
+
+const glide = slider('glide', 'GLIDE', {
+  get: (i) => (i.kind === 'analog' ? i.glide : 0),
+  set: (i, v) => ({ ...analog(i), glide: v }),
+  min: 0,
+  max: MAX_GLIDE,
+  coarse: 4,
+  format: hex2,
+});
+const noise = slider('noise', 'NOISE', {
+  get: (i) => (i.kind === 'analog' ? i.noise : 0),
+  set: (i, v) => ({ ...analog(i), noise: v }),
+  min: 0,
+  max: MAX_NOISE,
+  coarse: 4,
+  format: hex2,
+});
+
+/** A control for one setting of oscillator `n` (0–2). */
+function oscSlider(n: number, key: 'pitch' | 'fine' | 'level', label: string, min: number, max: number, coarse: number, format: (v: number) => string): Control {
+  return slider(`osc${n + 1}.${key}`, label, {
+    get: (i) => (i.kind === 'analog' ? i.osc[n]![key] : 0),
+    set: (i, v) => withOsc(analog(i), n, { [key]: v }),
+    min,
+    max,
+    coarse,
+    format,
+  });
+}
+
+function withOsc(inst: AnalogInstrument, n: number, change: Partial<AnalogOsc>): AnalogInstrument {
+  const osc = inst.osc.map((o, k) => (k === n ? { ...o, ...change } : { ...o })) as AnalogInstrument['osc'];
+  return { ...inst, osc };
+}
+
+function oscWave(n: number): Control {
+  return {
+    id: `osc${n + 1}.wave`,
+    label: 'WAVE',
+    value: (i) => (i.kind === 'analog' ? i.osc[n]!.wave : ''),
+    adjust(i, dir) {
+      if (i.kind !== 'analog') return null;
+      const at = ANALOG_WAVES.indexOf(i.osc[n]!.wave);
+      return withOsc(i, n, { wave: ANALOG_WAVES[(at + dir + ANALOG_WAVES.length) % ANALOG_WAVES.length]! });
+    },
+  };
+}
+
+const OSC_CONTROLS = [0, 1, 2].map((n) => [
+  oscWave(n),
+  oscSlider(n, 'pitch', 'PITCH', -MAX_OSC_PITCH, MAX_OSC_PITCH, 12, (v) => signed(v)),
+  oscSlider(n, 'fine', 'FINE', -MAX_OSC_FINE, MAX_OSC_FINE, 5, (v) => (v === 0 ? '00' : signed(v))),
+  oscSlider(n, 'level', 'LEVEL', 0, MAX_OSC_LEVEL, 4, hex2),
+]);
+
+const lfo: Control = {
+  id: 'lfo',
+  label: 'LFO',
+  value: (i) => (i.kind === 'analog' && i.lfo ? 'osc 3' : 'off'),
+  adjust: (i) => (i.kind === 'analog' ? { ...i, lfo: !i.lfo } : null),
+};
+const lfoRate = slider('lfoRate', 'RATE', {
+  get: (i) => (i.kind === 'analog' ? i.lfoRate : 0),
+  set: (i, v) => ({ ...analog(i), lfoRate: v }),
+  min: 0,
+  max: MAX_LFO_RATE,
+  coarse: 4,
+  format: hex2,
+});
+const lfoPitch = slider('lfoPitch', 'PITCH', {
+  get: (i) => (i.kind === 'analog' ? i.lfoPitch : 0),
+  set: (i, v) => ({ ...analog(i), lfoPitch: v }),
+  min: 0,
+  max: MAX_LFO_PITCH,
+  coarse: 4,
+  format: hex2,
+});
+const lfoCutoff = slider('lfoCutoff', 'CUTOFF', {
+  get: (i) => (i.kind === 'analog' ? i.lfoCutoff : 0),
+  set: (i, v) => ({ ...analog(i), lfoCutoff: v }),
+  min: 0,
+  max: MAX_LFO_CUTOFF,
+  coarse: 4,
+  format: hex2,
+});
+
+export interface OscRow {
+  label: string;
+  /** The wave (or the LFO switch) first, then three numbers. */
+  controls: Control[];
+  /** Settings on this row that do nothing now (oscillator 3's pitch, fine and level while it is the LFO). */
+  idle: boolean;
+}
+
+/**
+ * The OSCILLATORS section of an analog instrument: a row per oscillator,
+ * then the LFO, which takes oscillator 3 (its wave is the LFO's shape).
+ */
+export function oscRowsFor(inst: Instrument): OscRow[] {
+  if (inst.kind !== 'analog') return [];
+  return [
+    ...OSC_CONTROLS.map((controls, n) => ({ label: `OSC ${n + 1}`, controls, idle: n === 2 && inst.lfo })),
+    { label: 'LFO', controls: [lfo, lfoRate, lfoPitch, lfoCutoff], idle: !inst.lfo },
+  ];
+}
+
 // --- Effects -----------------------------------------------------------------
 
 const drive = slider('drive', 'DRIVE', {
@@ -235,7 +353,7 @@ const driveTone = slider('driveTone', 'TONE', {
   coarse: 4,
   format: hex2,
 });
-const FILTER_NAMES = { lowpass: 'low-pass', highpass: 'high-pass', bandpass: 'band-pass' } as const;
+const FILTER_NAMES = { lowpass: 'low-pass', highpass: 'high-pass', bandpass: 'band-pass', ladder: 'ladder 24dB' } as const;
 /** Off, then each filter type in turn. */
 const filterType: Control = {
   id: 'filter',
@@ -418,6 +536,14 @@ export function fxControlsFor(inst: Instrument, tab: FxName): [Control | null, C
 /** Every effect control, on whichever tab it is. */
 export const ALL_FX_CONTROLS: Control[] = FX_NAMES.flatMap((fx) => FX_TABS[fx].pairs.flat().filter((c): c is Control => c !== null));
 
+/** Every control of an instrument, in every section and on every EFFECTS tab. */
+export function allControlsFor(inst: Instrument): Control[] {
+  if (inst.kind === 'kit') return [];
+  return [...controlsFor(inst).flat(), ...oscRowsFor(inst).flatMap((r) => r.controls), ...filterControlsFor(inst).flat(), ...ALL_FX_CONTROLS].filter(
+    (c): c is Control => c !== null,
+  );
+}
+
 /** The slider grid for an instrument: rows of [left, right]. */
 export function controlsFor(inst: Instrument): [Control | null, Control | null][] {
   switch (inst.kind) {
@@ -431,6 +557,8 @@ export function controlsFor(inst: Instrument): [Control | null, Control | null][
       return [[ratio, volume], [index, transpose], [vibrato, detune]];
     case 'sample':
       return [[sampleFile, volume], [root, transpose], [loop, detune]];
+    case 'analog':
+      return [[glide, volume], [noise, transpose], [vibrato, detune]];
     case 'kit':
       return [];
   }

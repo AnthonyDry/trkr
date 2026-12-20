@@ -79,7 +79,8 @@ export interface SynthSettings {
   filter?: FilterType; // missing: no filter
   cutoff?: number; // 00–40: 20 Hz to 20 kHz, evenly in pitch; default 30
   resonance?: number; // 00–40; default 10
-  filterEnv?: number; // -40..40: how far the volume envelope moves the cutoff, up to 8 octaves; default 0
+  filterEnv?: number; // -40..40: how far the envelope moves the cutoff, up to 8 octaves; default 0
+  cutoffEnv?: Envelope; // the filter's own envelope; missing: the volume envelope moves the cutoff
   crush?: number; // 0–F: fewer bits as it rises, 15 bits at 1 down to 1 bit at F
   decimate?: number; // 0–F: holds each sample longer as it rises, up to 32 samples at F
   crushMix?: number; // 00–40: how much of the crushed sound against the clean one; default 40, all crushed
@@ -105,7 +106,9 @@ export interface SynthSettings {
 export const FX_NAMES = ['drive', 'crush', 'chorus', 'delay', 'reverb'] as const;
 export type FxName = (typeof FX_NAMES)[number];
 
-export type FilterType = 'lowpass' | 'highpass' | 'bandpass';
+// 'ladder' is a 4-pole (24 dB) low-pass in the style of classic analog
+// mono synths, whose resonance can ring on its own at the top.
+export type FilterType = 'lowpass' | 'highpass' | 'bandpass' | 'ladder';
 
 export interface PulseInstrument extends SynthSettings {
   kind: 'pulse';
@@ -138,6 +141,34 @@ export interface FmInstrument extends SynthSettings {
   modEnv: Envelope;
 }
 
+/** Oscillator shapes of the analog instrument, also the LFO's shape. */
+export type AnalogWave = 'triangle' | 'shark' | 'saw' | 'ramp' | 'square' | 'wide' | 'narrow';
+
+export interface AnalogOsc {
+  wave: AnalogWave;
+  pitch: number; // semitones from the note, -24..24
+  fine: number; // cents, -50..50
+  level: number; // 00–40 in the mix; 0 = off
+}
+
+/**
+ * Three oscillators and noise mixed into the filter, in the style of a
+ * classic analog mono synth. With `lfo` on, oscillator 3 stops sounding and
+ * runs slowly instead, bending the pitch and moving the cutoff.
+ */
+export interface AnalogInstrument extends SynthSettings {
+  kind: 'analog';
+  name: string;
+  env: Envelope;
+  osc: [AnalogOsc, AnalogOsc, AnalogOsc];
+  noise: number; // 00–40: white noise in the mix
+  glide: number; // 00–40: how long a note takes to slide from the one before; 0 = no glide
+  lfo: boolean; // oscillator 3 is an LFO
+  lfoRate: number; // 00–40: 0.1 Hz to 20 Hz
+  lfoPitch: number; // 00–40: how far the LFO bends the pitch, up to 12 semitones
+  lfoCutoff: number; // 00–40: how far the LFO moves the cutoff, up to 4 octaves
+}
+
 export interface SampleInstrument extends SynthSettings {
   kind: 'sample';
   name: string;
@@ -160,6 +191,7 @@ export type Instrument =
   | NoiseInstrument
   | FmInstrument
   | SampleInstrument
+  | AnalogInstrument
   | KitInstrument;
 
 // v1: built-in kits only. Later, a KitRef can point to user samples instead.

@@ -139,10 +139,12 @@ export class Engine {
           // 3xx: the playing note slides to this one instead of starting over.
           track.fx.slideTo(cell.note - track.note);
         } else {
-          // One note per track: a new note cuts the previous one.
+          // One note per track: a new note cuts the previous one. A voice
+          // with glide slides from it, if it was still sounding.
+          const from = track.voice?.active && track.note !== null ? track.note : undefined;
           track.voice = createVoice(inst, this.sampleRate, this.song.samples);
           track.voiceInst = track.inst;
-          track.voice?.noteOn(cell.note);
+          track.voice?.noteOn(cell.note, from);
           track.note = cell.note;
           track.kitNote = null;
           track.fx.noteStarted();

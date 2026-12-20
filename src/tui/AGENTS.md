@@ -19,7 +19,10 @@ the whole UI can be tested with `test/app-harness.ts`.
   how many tracks fit (at least `MIN_VISIBLE_TRACKS` = 4, scrolling sideways).
 - `screens/instruments.ts`: `InstrumentsScreen`: slot list and edit box.
   A synth or sample gets a stacked box per section (`EDIT_SECTIONS`:
-  SOUND, FILTER, EFFECTS, ENVELOPE; `sections()`), which Tab steps
+  SOUND, OSCILLATORS (analog only), FILTER, EFFECTS, ENVELOPE, whose
+  header has the VOL and FILT envelopes (`flt.<stage>` fields; the
+  first change copies the volume envelope into `cutoffEnv`), and MOD on
+  FM; `sections()`), which Tab steps
   through after the list; ↑↓ run through every field (`fields()`).
   `section` is the one holding `focus`, and its box gets the accent
   border (the graph box while the wave table is focused). A kit or an
@@ -33,8 +36,10 @@ the whole UI can be tested with `test/app-harness.ts`.
   padded to `FX_CONTROL_ROWS` so the box keeps its height, and a line
   on what the effect does.
 - `screens/instrument-params.ts`: `Control`s per kind (`controlsFor()`,
-  then `filterControlsFor()` and `fxControlsFor(inst, tab)` for those
-  sections; `FX_TABS` holds each effect's chip, controls and line),
+  `oscRowsFor()` for the analog OSCILLATORS box, then
+  `filterControlsFor()` and `fxControlsFor(inst, tab)` for those
+  sections; `FX_TABS` holds each effect's chip, controls and line;
+  `allControlsFor()` lists every control, on every tab),
   sliders, envelope values and graph.
 - `screens/kits.ts`: `KitsScreen`: kit list, drum table, pads.
 - `screens/song.ts`: `SongScreen`: order list, `+ add a new pattern`

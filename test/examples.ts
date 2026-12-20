@@ -9,7 +9,7 @@
 
 import { createInstrument, createKitInstrument, WAVE_PRESETS } from '../src/core/instruments';
 import { parseNote } from '../src/core/notes';
-import { createEmptyPattern, createEmptySong, NOTE_OFF, type Effect, type Instrument, type KitInstrument, type Pattern, type Sample, type Song } from '../src/core/song';
+import { createEmptyPattern, createEmptySong, NOTE_OFF, type AnalogWave, type Effect, type Instrument, type KitInstrument, type Pattern, type Sample, type Song } from '../src/core/song';
 import { findKit } from '../src/engine/kits/registry';
 
 // --- Writing patterns ---------------------------------------------------------
@@ -545,10 +545,160 @@ function dustyTape(): Song {
   return s;
 }
 
+// --- analog drive: the analog instrument, the ladder filter, glide, LFO ------
+
+function analogDrive(): Song {
+  const osc = (wave: AnalogWave, pitch: number, fine: number, level: number) => ({ wave, pitch, fine, level });
+  const analog = (name: string) => createInstrument('analog', name);
+  const s = song('analog drive', 112, {
+    0x01: kit('808', '808 kit'),
+    // Plucky: the filter's own envelope snaps shut while the volume holds.
+    0x02: {
+      ...analog('pluck bass'),
+      osc: [osc('saw', 0, 0, 0x40), osc('square', -12, 0, 0x28), osc('square', 0, 0, 0)],
+      volume: 0x3a,
+      env: env(0, 0.2, 0.7, 0.03),
+      drive: 0x08,
+      cutoff: 0x14,
+      resonance: 0x20,
+      filterEnv: 0x20,
+      cutoffEnv: env(0, 0.12, 0.1, 0.05),
+    },
+    // Two saws an octave apart that glide into each note, with oscillator 3 as a vibrato.
+    0x03: {
+      ...analog('glide lead'),
+      osc: [osc('saw', 0, 0, 0x40), osc('saw', 12, 5, 0x20), osc('triangle', 0, 0, 0)],
+      glide: 0x14,
+      lfo: true,
+      lfoRate: 0x30,
+      lfoPitch: 2,
+      volume: 0x26,
+      env: env(0.01, 0.3, 0.8, 0.15),
+      cutoff: 0x28,
+      resonance: 0x14,
+      filterEnv: 0x0c,
+      cutoffEnv: env(0, 0.4, 0.4, 0.2),
+      delay: 0x18,
+      delayRows: 3,
+      feedback: 0x20,
+      reverb: 0x20,
+    },
+    // A sharktooth and a saw a fifth up; oscillator 3 slowly sweeps the cutoff.
+    0x04: {
+      ...analog('fifth pad'),
+      osc: [osc('shark', 0, 0, 0x40), osc('saw', 7, 6, 0x30), osc('triangle', 0, 0, 0)],
+      lfo: true,
+      lfoRate: 0x0c,
+      lfoCutoff: 0x10,
+      volume: 0x22,
+      env: env(0.8, 0.5, 0.8, 1),
+      cutoff: 0x1c,
+      resonance: 0x10,
+      filterEnv: 0,
+      chorus: 0x28,
+      reverb: 0x30,
+    },
+    // No oscillators: a little noise sets the ladder ringing at full resonance, and its envelope drops the pitch.
+    0x05: {
+      ...analog('laser'),
+      osc: [osc('saw', 0, 0, 0), osc('saw', 0, 0, 0), osc('saw', 0, 0, 0)],
+      noise: 0x10,
+      volume: 0x20,
+      env: env(0, 0.3, 0, 0),
+      cutoff: 0x18,
+      resonance: 0x40,
+      filterEnv: 0x28,
+      cutoffEnv: env(0, 0.25, 0, 0),
+      delay: 0x14,
+      delayRows: 6,
+      feedback: 0x18,
+    },
+  });
+  mix(s, [['kick', 0x3c, 0], ['snare+hats', 0x30, 6], ['bass', 0x38, 0], ['lead', 0x30, -6], ['pad', 0x2c, 10], ['laser', 0x28, -14]]);
+
+  // Am, F, C, G, a bar each: the bass bounces between the root and its octave on every 16th.
+  const roots = ['A-1', 'F-1', 'C-2', 'G-1'];
+  const bass = (p: Pattern, from = 0, to = 64) => {
+    for (let row = from; row < to; row++) {
+      const root = parseNote(roots[Math.floor(row / 16)]!);
+      Object.assign(p.rows[row]![2]!, { note: root + (row % 2 ? 12 : 0), inst: row === from ? 0x02 : null, vol: row % 4 === 0 ? null : 0x30 });
+    }
+  };
+  const pad = (p: Pattern) => {
+    lines(p, 4, `
+      00 A-3 04 .. ...
+      10 F-3 .. .. ...
+      20 C-4 .. .. ...
+      30 G-3 .. .. ...`);
+  };
+  const drums = (p: Pattern, kick = true) => {
+    if (kick) hits(p, 0, 'x...', 'C-1', 0x01);
+    hits(p, 1, '....x...', 'D-1', 0x01);
+    hits(p, 1, '..o.', 'F#1', 0x01, 0x18);
+  };
+
+  const intro = pattern('intro');
+  pad(intro);
+  bass(intro, 32);
+  hits(intro, 1, '..o.', 'F#1', 0x01, 0x18, 32);
+  lines(intro, 5, '3C C-5 05 .. ...');
+
+  const drive = pattern('drive');
+  drums(drive);
+  bass(drive);
+  pad(drive);
+  lines(drive, 3, `
+    00 E-5 03 .. ...
+    04 D-5 .. .. ...
+    06 E-5 .. .. ...
+    08 A-5 .. .. ...
+    0E G-5 .. .. ...
+    10 F-5 .. .. ...
+    14 E-5 .. .. ...
+    16 C-5 .. .. ...
+    18 A-4 .. .. ...
+    1E === .. .. ...
+    20 G-4 .. .. ...
+    24 C-5 .. .. ...
+    26 E-5 .. .. ...
+    28 G-5 .. .. ...
+    2C E-5 .. .. ...
+    30 D-5 .. .. ...
+    34 B-4 .. .. ...
+    38 D-5 .. .. ...
+    3C G-5 .. .. ...
+    3F === .. .. ...`);
+  for (const row of [0x1c, 0x3c]) lines(drive, 5, `${row.toString(16).toUpperCase()} C-5 05 .. ...`);
+
+  // The lead climbs an octave and holds, and the kick drops out for the first half.
+  const lift = pattern('lift');
+  drums(lift, false);
+  hits(lift, 0, 'x...', 'C-1', 0x01, 0x20, 32);
+  bass(lift);
+  pad(lift);
+  lines(lift, 3, `
+    00 A-5 03 .. ...
+    0C C-6 .. .. ...
+    10 A-5 .. .. ...
+    18 F-5 .. .. ...
+    20 G-5 .. .. ...
+    28 E-6 .. .. ...
+    30 D-6 .. .. ...
+    38 B-5 .. .. ...
+    3F === .. .. ...`);
+  for (const row of [0x0e, 0x1e, 0x2e, 0x3a, 0x3c, 0x3e]) lines(lift, 5, `${row.toString(16).toUpperCase()} C-5 05 .. ...`);
+
+  s.patterns = [intro, drive, lift];
+  s.order = [0, 1, 1, 2, 1];
+  s.loop = [1, 4];
+  return s;
+}
+
 /** Every example song, by file name. */
 export const EXAMPLES: Record<string, () => Song> = {
   'chip-quest': chipQuest,
   '808-nights': nights808,
   'acid-909': acid909,
   'dusty-tape': dustyTape,
+  'analog-drive': analogDrive,
 };

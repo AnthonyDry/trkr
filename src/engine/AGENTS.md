@@ -29,13 +29,17 @@ exports match what you hear.
 - `voices/voice.ts`: the `Voice` interface (`noteOn`, `noteOff`,
   `render`, `bend`, `active`).
 - `voices/synth.ts`: `SynthVoice`, the base for synth kinds: envelope,
-  volume, transpose, detune, vibrato and the instrument's effects.
+  volume, transpose, detune, vibrato, glide (`noteOn(note, from)`; the
+  engine passes the track's last note while its voice still sounds) and
+  the instrument's effects. Subclasses can set `cutoffShift` (octaves).
   Synths play at `SYNTH_LEVEL` (0.5, 6 dB down); `SampleVoice` overrides
   `level()` to keep a sample's recorded level. Subclasses implement
   `start()` and `oscillate()`.
 - `voices/fx.ts`: `InstrumentFx`, the per-note effects chain: drive and a
-  state-variable filter (moved by the volume envelope) before the
-  envelope, bitcrush and decimate after it. Also the functions that map
+  filter (a state-variable filter, or `LadderFilter`, a zero-delay
+  4-pole ladder that self-oscillates at resonance 40), moved by the
+  volume envelope or its own `cutoffEnv`, before the envelope; bitcrush
+  and decimate after it. Also the functions that map
   on-screen values to Hz, Q, gain, bits and hold length.
 - `sends.ts`: the effects with tails, which can't live in a voice
   because they ring on after the note. `Sends` keeps a stereo `Bus` per
@@ -46,8 +50,10 @@ exports match what you hear.
   (Freeverb) into the output. Instruments without them never get a bus,
   so their sound is exactly as before. The live host has a second
   `Sends` for previews.
-- `voices/pulse.ts`, `wave.ts`, `noise.ts`, `fm.ts`, `sample.ts`: one
-  voice per instrument kind.
+- `voices/pulse.ts`, `wave.ts`, `noise.ts`, `fm.ts`, `sample.ts`,
+  `analog.ts`: one voice per instrument kind. `AnalogVoice` mixes three
+  band-limited oscillators and seeded noise; with `lfo` on, oscillator
+  3 is an LFO that bends the pitch and sets `cutoffShift`.
 - `voices/index.ts`: `createVoice()`, the kind -> voice switch.
 - `kits/drums.ts`: the 12 `DRUM_ROLES` in fixed order on notes C-1..B-1
   (`FIRST_DRUM_NOTE = 24`), `KitDefinition`, `STANDARD_MIX`, `drumSettings()`.

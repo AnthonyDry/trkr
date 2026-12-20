@@ -4,7 +4,8 @@
 // turns them into gains, frequencies and step sizes.
 
 import { audibleSettings, DEFAULT_CUTOFF, DEFAULT_RESONANCE, MAX_CRUSH_MIX, MAX_CUTOFF, MAX_DRIVE, MAX_FILTER_ENV, MAX_RESONANCE, MAX_TONE } from '../../core/instruments';
-import type { FilterType, SynthSettings } from '../../core/song';
+import type { Envelope, SynthSettings } from '../../core/song';
+import { EnvelopeGenerator } from '../envelope';
 
 /** Drive at 40 multiplies the signal by this before clipping. */
 export const MAX_DRIVE_GAIN = 32;
@@ -38,6 +39,15 @@ export function onePole(hz: number, sampleRate: number): number {
   return 1 - Math.exp((-2 * Math.PI * hz) / sampleRate);
 }
 
+/**
+ * The ladder's feedback, from 0 at resonance 00 to a little past 4 at 40,
+ * where it rings on its own at the cutoff.
+ */
+export function ladderFeedback(resonance: number): number {
+  return (resonance / MAX_RESONANCE) * MAX_LADDER_FEEDBACK;
+}
+export const MAX_LADDER_FEEDBACK = 4.2;
+
 /** Bit depth for crush 1–F: 15 bits down to 1. */
 export function crushBits(crush: number): number {
   return 16 - crush;
@@ -48,11 +58,16 @@ export function decimateHold(decimate: number): number {
   return 2 ** (decimate / 3);
 }
 
+interface Filter {
+  tune(hz: number): void;
+  process(x: number): number;
+}
+
 /**
  * A state-variable filter (the trapezoidal form), which stays stable while
  * its cutoff moves every few samples.
  */
-class StateVariableFilter {
+class StateVariableFilter implements Filter {
   private ic1 = 0;
   private ic2 = 0;
   private a1 = 0;
@@ -61,13 +76,14 @@ class StateVariableFilter {
   private k = 0;
 
   constructor(
-    private readonly type: FilterType,
+    private readonly type: 'lowpass' | 'highpass' | 'bandpass',
+    private readonly q: number,
     private readonly sampleRate: number,
   ) {}
 
-  tune(hz: number, q: number): void {
-    const g = Math.tan((Math.PI * Math.min(Math.max(hz, MIN_CUTOFF_HZ), this.sampleRate * 0.45)) / this.sampleRate);
-    this.k = 1 / q;
+  tune(hz: number): void {
+    const g = prewarp(hz, this.sampleRate);
+    this.k = 1 / this.q;
     this.a1 = 1 / (1 + g * (g + this.k));
     this.a2 = g * this.a1;
     this.a3 = g * this.a2;
@@ -85,6 +101,54 @@ class StateVariableFilter {
   }
 }
 
+function prewarp(hz: number, sampleRate: number): number {
+  return Math.tan((Math.PI * Math.min(Math.max(hz, MIN_CUTOFF_HZ), sampleRate * 0.45)) / sampleRate);
+}
+
+/**
+ * A 4-pole transistor-ladder low-pass: four one-pole stages with the output
+ * fed back to the input. The feedback is solved in the same sample (the
+ * zero-delay form), so it stays in tune and stable while the cutoff moves.
+ * A soft clipper at the input keeps the resonance from running away and
+ * gives the loud-into-the-filter growl.
+ */
+export class LadderFilter implements Filter {
+  private readonly s = [0, 0, 0, 0];
+  private G = 0;
+  private g1 = 1;
+  /** Feedback eats the pass band; this gives some of it back, as the hardware's makeup gain does. */
+  private readonly makeup: number;
+
+  constructor(
+    private readonly k: number,
+    private readonly sampleRate: number,
+  ) {
+    this.makeup = 1 + k * 0.5;
+  }
+
+  tune(hz: number): void {
+    const g = prewarp(hz, this.sampleRate);
+    this.G = g / (1 + g);
+    this.g1 = 1 / (1 + g);
+  }
+
+  process(x: number): number {
+    const { s, G, g1, k } = this;
+    // The output if the input were 0, from the stages' memories alone.
+    const sigma = G * G * G * s[0]! * g1 + G * G * s[1]! * g1 + G * s[2]! * g1 + s[3]! * g1;
+    const G4 = G * G * G * G;
+    const y = (G4 * x * this.makeup + sigma) / (1 + k * G4);
+    let u = Math.tanh(x * this.makeup - k * y);
+    for (let i = 0; i < 4; i++) {
+      const v = (u - s[i]!) * G;
+      const out = v + s[i]!;
+      s[i] = out + v;
+      u = out;
+    }
+    return u;
+  }
+}
+
 export class InstrumentFx {
   /** False when every effect is off, so the voice can skip them. */
   readonly pre: boolean;
@@ -94,10 +158,13 @@ export class InstrumentFx {
   /** The drive tone's one-pole coefficient; 0 when it is open. */
   private readonly tone: number;
   private toneState = 0;
-  private readonly filter: StateVariableFilter | null;
+  private readonly filter: Filter | null;
   private readonly baseHz: number;
-  private readonly q: number;
   private readonly envOctaves: number;
+  /** The filter's own envelope, or null when the volume envelope moves the cutoff. */
+  private readonly cutoffEnv: EnvelopeGenerator | null;
+  /** True while the cutoff sits away from where the envelope alone would put it. */
+  private shifted = false;
   private countdown = 0;
   private readonly step: number;
   private readonly hold: number;
@@ -113,11 +180,17 @@ export class InstrumentFx {
     this.driveNorm = this.drive > 0 ? 1 / Math.tanh(this.drive) : 1;
     const tone = settings.driveTone ?? MAX_TONE;
     this.tone = this.drive > 0 && tone < MAX_TONE ? onePole(toneHz(tone), sampleRate) : 0;
-    this.filter = settings.filter ? new StateVariableFilter(settings.filter, sampleRate) : null;
+    const resonance = settings.resonance ?? DEFAULT_RESONANCE;
+    this.filter = !settings.filter
+      ? null
+      : settings.filter === 'ladder'
+        ? new LadderFilter(ladderFeedback(resonance), sampleRate)
+        : new StateVariableFilter(settings.filter, resonanceQ(resonance), sampleRate);
     this.baseHz = cutoffHz(settings.cutoff ?? DEFAULT_CUTOFF);
-    this.q = resonanceQ(settings.resonance ?? DEFAULT_RESONANCE);
     this.envOctaves = ((settings.filterEnv ?? 0) / MAX_FILTER_ENV) * FILTER_ENV_OCTAVES;
-    this.filter?.tune(this.baseHz, this.q);
+    this.filter?.tune(this.baseHz);
+    const own: Envelope | undefined = settings.cutoffEnv;
+    this.cutoffEnv = own && this.filter && this.envOctaves !== 0 ? new EnvelopeGenerator(own, sampleRate) : null;
     const crush = settings.crush ?? 0;
     this.step = crush > 0 ? 2 / 2 ** crushBits(crush) : 0;
     const decimate = settings.decimate ?? 0;
@@ -127,8 +200,21 @@ export class InstrumentFx {
     this.post = this.step > 0 || this.hold > 1;
   }
 
-  /** Drive, then the filter; `env` is the volume envelope's level now, 0–1, which moves the cutoff. */
-  before(x: number, env: number): number {
+  /** Starts the filter's own envelope, if it has one, with the note. */
+  gateOn(): void {
+    this.cutoffEnv?.gateOn();
+  }
+
+  gateOff(): void {
+    this.cutoffEnv?.gateOff();
+  }
+
+  /**
+   * Drive, then the filter. `env` is the volume envelope's level now, 0–1,
+   * which moves the cutoff unless the filter has an envelope of its own.
+   * `shift` moves the cutoff too, in octaves (the analog instrument's LFO).
+   */
+  before(x: number, env: number, shift = 0): number {
     let v = x;
     if (this.drive > 0) {
       v = Math.tanh(v * this.drive) * this.driveNorm;
@@ -139,9 +225,11 @@ export class InstrumentFx {
       }
     }
     if (this.filter) {
-      if (this.envOctaves !== 0 && --this.countdown <= 0) {
+      const level = this.cutoffEnv ? this.cutoffEnv.next() : env;
+      if ((this.envOctaves !== 0 || shift !== 0 || this.shifted) && --this.countdown <= 0) {
         this.countdown = FILTER_UPDATE;
-        this.filter.tune(this.baseHz * 2 ** (this.envOctaves * env), this.q);
+        this.shifted = shift !== 0;
+        this.filter.tune(this.baseHz * 2 ** (this.envOctaves * level + shift));
       }
       v = this.filter.process(v);
     }

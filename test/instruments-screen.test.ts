@@ -56,8 +56,8 @@ const RIGHT = '\x1b[C';
 const SHIFT_RIGHT = '\x1b[1;2C';
 const DEL = '\x1b[3~';
 const focusOn = (app: App, field: string) => {
-  type(app, UP.repeat(30));
-  for (let i = 0; i < 30 && app.instruments.focus !== field; i++) type(app, DOWN);
+  type(app, UP.repeat(60));
+  for (let i = 0; i < 60 && app.instruments.focus !== field; i++) type(app, DOWN);
   expect(app.instruments.focus).toBe(field);
 };
 const inst = (app: App, slot = app.pattern.instrument): Instrument | null => app.song.instruments[slot] ?? null;
@@ -115,7 +115,9 @@ describe('making instruments', () => {
     type(app, LEFT);
     expect(inst(app)).toMatchObject({ kind: 'kit', name: '808 kit', kit: { id: '808' } }); // wraps to kit
     type(app, LEFT);
-    expect(inst(app)).toMatchObject({ kind: 'sample', name: 'sample' }); // a kit's default name follows too
+    expect(inst(app)).toMatchObject({ kind: 'analog', name: 'analog' }); // a kit's default name follows too
+    type(app, LEFT);
+    expect(inst(app)).toMatchObject({ kind: 'sample', name: 'sample' });
 
     app.pattern.instrument = 3; // "sub bass" keeps its name
     type(app, RIGHT);
@@ -271,7 +273,7 @@ describe('sample instruments', () => {
     // On Windows a backslash separates folders, so it is typed plain there.
     const typed = process.platform === 'win32' ? '~/drums/kick 1.wav' : '~/drums/kick\\ 1.wav';
     const { app, player } = setup({ [join('/home/me', 'drums', 'kick 1.wav')]: wav });
-    type(app, LEFT + LEFT); // pulse → kit → sample
+    type(app, LEFT.repeat(3)); // pulse → kit → analog → sample
     app.song.instruments[1]!.name = 'sample';
     type(app, 'x');
     expect(lines(app).lines()[25]).toContain('No sample yet');
@@ -293,7 +295,7 @@ describe('sample instruments', () => {
 
   it('turns the loop on over the whole sample, and off again', async () => {
     const { app } = setup({ '/k.wav': wav });
-    type(app, LEFT + LEFT); // pulse → kit → sample
+    type(app, LEFT.repeat(3)); // pulse → kit → analog → sample
     focusOn(app, 'loop');
     type(app, RIGHT);
     expect(lines(app).lines()[25]).toContain('Load a sample first');
@@ -309,7 +311,7 @@ describe('sample instruments', () => {
 
   it('cancels the prompt with Escape, and says why a file would not load', async () => {
     const { app } = setup({ '/bad.wav': Buffer.from('not audio at all') });
-    type(app, LEFT + LEFT); // pulse → kit → sample
+    type(app, LEFT.repeat(3)); // pulse → kit → analog → sample
     focusOn(app, 'sample');
     type(app, '\rabc\x1b');
     expect(app.instruments.prompt).toBeNull();

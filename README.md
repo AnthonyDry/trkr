@@ -14,8 +14,9 @@ C-4 01 40 ...  E-4 02 .. 304  G-4 03 .. ...
 
 A 6-track, keyboard-first music tracker for the terminal. You write notes
 in patterns, chain the patterns into a song, and play it live while you
-edit. Instruments are built-in synths (pulse, wave, noise, FM), WAV samples
-and drum kits. Songs export to WAV.
+edit. Instruments are built-in synths (pulse, wave, noise, FM, and a
+three-oscillator analog mono synth), WAV samples and drum kits. Songs
+export to WAV.
 
 <!-- Screen recording goes here. -->
 
@@ -68,7 +69,7 @@ Settings are kept in `~/.config/trkr/config.json`, or under
 
 ### Example songs
 
-trkr comes with four songs to open, play and take apart, each with a
+trkr comes with five songs to open, play and take apart, each with a
 guide that walks through how it is made. `trkr example <name>` opens one
 as a new song (Ctrl+S asks where to keep it), and `trkr docs <name>`
 shows its guide. Each loops, so `trkr play` keeps going until you stop
@@ -80,6 +81,7 @@ it; add `--once` to hear the ending.
 | [`808-nights`](docs/examples/808-nights.md) | An FM bass and bell, an organ pad with chorus and reverb that fades in and out with volume slides, a filtered pluck with delay, and the 808 kit with hat rolls and open hats choked by closed ones. |
 | [`acid-909`](docs/examples/acid-909.md) | A 303-style line on a driven, resonant low-pass with accents and slides, chord stabs through delay and reverb, a band-pass noise riser, a bitcrushed zap and the 909 kit. |
 | [`dusty-tape`](docs/examples/dusty-tape.md) | A plucked-string sample with bitcrush and decimate, a driven sine bass, FM tines with chorus, delay and vibrato, the Lo-fi Dust kit, and a tape stop at the end. |
+| [`analog-drive`](docs/examples/analog-drive.md) | The three-oscillator analog instrument throughout: a plucky octave bass on the ladder filter and its own envelope, a lead that glides with an LFO vibrato, a pad of fifths with a slow filter sweep, a laser from a self-oscillating filter, and the 808 kit. |
 
 ```sh
 trkr example 808-nights
@@ -153,7 +155,7 @@ pick yours on the Config screen.
 
 | Screen | Keys |
 | --- | --- |
-| Instr | Tab: slot list, then the SOUND, FILTER, EFFECTS and ENVELOPE boxes (Shift+Tab goes back). In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In a box ↑↓ setting (on into the next box), ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. On the EFFECTS chips ←→ picks the effect to show and Enter switches it on or off. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
+| Instr | Tab: slot list, then the SOUND, OSCILLATORS (analog only), FILTER, EFFECTS and ENVELOPE boxes (Shift+Tab goes back). In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In a box ↑↓ setting (on into the next box), ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. On the EFFECTS chips ←→ picks the effect to show and Enter switches it on or off. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
 | Kits | Tab: kit list or drums. In the list ↑↓ kit; in the drums ↑↓ drum, ←→ adjust, Shift+←→ pitch, volume, pan or choke. Z–M audition, Enter use kit (a synth in the slot is kept: the kit goes in the next free slot) |
 | Song | ↑↓ order, A or Ins add (repeat the pattern), D add a copy to change, Enter on `+ add a new pattern` adds an empty one, Del remove, + − pattern, L loop, Enter play here; Tab to the SONG and PATTERN boxes, where ↑↓ picks a setting, ←→ changes it (Shift: by 10 BPM or a bar of rows) and Enter types it; T B S N R type tempo, rows a beat, song name, pattern name and rows from anywhere |
 | Config | Tab next box, ↑↓ setting, ←→ change, Enter apply or edit, Esc back |
@@ -174,6 +176,34 @@ A value of `00` repeats the last value that command had on the track.
 | `Axy` | volume slide: up x or down y a tick |
 | `Rxy` | retrigger every y ticks; x changes the volume each time, as in FastTracker 2 (1–5 down by 1 to 16, 6 ×⅔, 7 ×½, 9–D up by 1 to 16, E ×1.5, F ×2) |
 
+## Analog instruments
+
+The analog type is a mono synth in the style of the classic
+three-oscillator analog synths. Its OSCILLATORS box has a row per
+oscillator:
+
+- **Wave**: triangle, shark (a sharktooth, between triangle and saw),
+  saw, ramp (a falling saw), square, wide (a 25% pulse) or narrow (10%).
+- **Pitch** (−24 to +24) in semitones from the note, and **fine** (−50 to
+  +50) in cents. A few cents between two saws makes them beat and sound
+  thick; +07 or +12 stacks a fifth or an octave.
+- **Level** (00–40) in the mix; 00 turns the oscillator off.
+
+The SOUND box adds **glide** (00–40), which slides each note up or down
+from the one before on the same track (up to about a second; 00 jumps),
+and **noise** (00–40), white noise mixed in with the oscillators.
+
+The **LFO** row turns oscillator 3 into a low-frequency oscillator. It
+leaves the mix and runs at **rate** (00–40, 0.1 Hz to 20 Hz), in
+oscillator 3's wave, bending the **pitch** (up to an octave each way, for
+vibrato or trills) and moving the **cutoff** (up to 4 octaves each way,
+for wobbles). Oscillator 3's pitch, fine and level do nothing while it
+is the LFO, so they are dimmed.
+
+A new analog instrument comes with the ladder filter, opened on each
+note by its own envelope (see below). The mix of all three oscillators
+and noise runs hot into the filter, as on the hardware.
+
 ## Instrument effects
 
 Every synth and sample instrument has a FILTER box and an EFFECTS box on
@@ -188,10 +218,18 @@ it at a useful amount. The effects run in this order on each note:
 1. **Drive** (00–40), before the filter: pushes the sound into a soft
    clipper for grit and warmth. **Tone** (00–40) darkens the clipped
    sound with a low-pass, from 400 Hz at 00; at 40 it is open.
-2. **Filter**: off, low-pass, high-pass or band-pass. **Cutoff** (00–40)
-   runs from 20 Hz to 20 kHz, **resonance** (00–40) adds a peak at the
-   cutoff, and **filt env** (−40 to +40) lets the volume envelope move the
-   cutoff up (or down) by as much as 8 octaves, for plucks and sweeps.
+2. **Filter**: off, low-pass, high-pass, band-pass or ladder 24dB.
+   **Cutoff** (00–40) runs from 20 Hz to 20 kHz, **resonance** (00–40)
+   adds a peak at the cutoff, and **filt env** (−40 to +40) lets an
+   envelope move the cutoff up (or down) by as much as 8 octaves, for
+   plucks and sweeps. The ladder is a 4-pole low-pass, steeper and
+   warmer than the others, in the style of the classic analog synths;
+   loud sounds growl through it, and at resonance 40 it rings on its own
+   at the cutoff, as a sine you can play.
+
+   The envelope is the volume envelope until you change the FILT values
+   in the ENVELOPE box (they are dimmed until then). Then the filter has
+   its own: a fast decay over a held note gives the classic plucky bass.
 3. The volume envelope.
 4. **Bitcrush** (0–F), after the envelope: fewer bits as it rises, down to
    1 bit at F.
@@ -218,10 +256,11 @@ and pan:
    the whole song. **Tone** (00–40) darkens what this instrument sends,
    from 400 Hz at 00; at 40, the default, it is open.
 
-All of them are off in a new instrument, and in songs saved before they
-existed. Kit instruments don't have effects. An instrument's `fxOff`
-lists the effects switched off on their chips (`drive`, `crush`,
-`chorus`, `delay`, `reverb`); it is left out when none are.
+All of them are off in a new instrument (but for an analog one's
+filter), and in songs saved before they existed. Kit instruments don't
+have effects. An instrument's `fxOff` lists the effects switched off on
+their chips (`drive`, `crush`, `chorus`, `delay`, `reverb`); it is left
+out when none are.
 
 ## Song format
 

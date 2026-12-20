@@ -35,9 +35,12 @@ function envelopeFromValues(a: number, d: number, s: number, r: number) {
 //   (x >= 31) is checked row by row against where those rows moved, below;
 //   the new boxes are checked in test/instrument-fx.test.ts and
 //   test/navigation.test.ts.
+// - The TYPE row has a seventh type, analog, which only fits at this width
+//   with shorter TYPE and NAME labels, so those two rows are not compared;
+//   test/instruments-screen.test.ts checks them.
 const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 4 && x >= 31) || (y === 22 && x < 30);
-/** Mockup row -> our row, for the TYPE, NAME and slider rows of the SOUND box (from the first column inside it). */
-const INSTRUMENT_MOVED_ROWS: [number, number][] = [[5, 5], [7, 6], [9, 7], [10, 8], [11, 9]];
+/** Mockup row -> our row, for the slider rows of the SOUND box (from the first column inside it). */
+const INSTRUMENT_MOVED_ROWS: [number, number][] = [[9, 7], [10, 8], [11, 9]];
 
 interface Fixture {
   width: number;

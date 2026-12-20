@@ -173,9 +173,12 @@ describe('the FILTER and EFFECTS rows on the Instruments screen', () => {
     type(app, RIGHT + RIGHT);
     expect(inst(app).filter).toBe('bandpass');
     type(app, RIGHT);
+    expect(inst(app).filter).toBe('ladder');
+    expect(screenText(app).join('\n')).toContain('TYPE      ladder 24dB');
+    type(app, RIGHT);
     expect('filter' in inst(app)).toBe(false);
     type(app, LEFT);
-    expect(inst(app).filter).toBe('bandpass');
+    expect(inst(app).filter).toBe('ladder');
   });
 
   it('steps sliders by 4, or 1 with Shift, as one undo step per setting', () => {
