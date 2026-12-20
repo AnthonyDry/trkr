@@ -82,6 +82,7 @@ export interface SynthSettings {
   filterEnv?: number; // -40..40: how far the volume envelope moves the cutoff, up to 8 octaves; default 0
   crush?: number; // 0–F: fewer bits as it rises, 15 bits at 1 down to 1 bit at F
   decimate?: number; // 0–F: holds each sample longer as it rises, up to 32 samples at F
+  crushMix?: number; // 00–40: how much of the crushed sound against the clean one; default 40, all crushed
   // Effects with tails, which keep sounding after the note ends. They run on
   // everything the instrument plays, after the track's volume and pan:
   // chorus, then delay, then a send to the song's one reverb. Off when

@@ -9,7 +9,7 @@ import { hasTails } from '../src/engine/sends';
 import { createVoice } from '../src/engine/voices';
 import { crushBits, cutoffHz, decimateHold, driveGain, resonanceQ, toneHz } from '../src/engine/voices/fx';
 import { harness, KEYS, screenText, type } from './app-harness';
-import { peak, rms } from './helpers';
+import { firstDifference, peak, rms } from './helpers';
 
 const RATE = 44100;
 const RIGHT = '\x1b[C';
@@ -88,6 +88,15 @@ describe('instrument effects', () => {
     expect(peak(driven)).toBeLessThanOrEqual(1.0001);
   });
 
+  it('crush mix blends the clean sound back in, all crushed by default', () => {
+    const crushed = render(sine({ crush: 15 }), 48, 0.1);
+    expect(render(sine({ crush: 15, crushMix: 0x40 }), 48, 0.1)).toEqual(crushed);
+    const clean = render(sine(), 48, 0.1);
+    expect(firstDifference(render(sine({ crush: 15, decimate: 8, crushMix: 0 }), 48, 0.1), clean)).toBe(-1);
+    const half = render(sine({ crush: 15, crushMix: 0x20 }), 48, 0.1);
+    expect(half[100]).toBeCloseTo((clean[100]! + crushed[100]!) / 2, 5);
+  });
+
   it('drive tone darkens the clipped sound, and leaves it alone when open or with no drive', () => {
     expect([toneHz(0), Math.round(toneHz(0x40))]).toEqual([400, 20000]);
     const driven = render(sine({ drive: 0x40 }), 48, 0.2);
@@ -116,6 +125,7 @@ describe('effects in the song', () => {
     expect(instrumentProblem({ ...ok, filterEnv: -0x41 }, 0)).toMatch(/filterEnv/);
     expect(instrumentProblem({ ...ok, crush: 16 }, 0)).toMatch(/crush/);
     expect(instrumentProblem({ ...ok, driveTone: 0x41 }, 0)).toMatch(/driveTone/);
+    expect(instrumentProblem({ ...ok, crushMix: -1 }, 0)).toMatch(/crushMix/);
     expect(instrumentProblem({ ...ok, decimate: 1.5 }, 0)).toMatch(/decimate/);
   });
 

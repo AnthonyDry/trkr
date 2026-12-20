@@ -9,6 +9,7 @@ import {
   FILTER_TYPES,
   MAX_CHORUS,
   MAX_CRUSH,
+  MAX_CRUSH_MIX,
   MAX_CUTOFF,
   MAX_DECIMATE,
   MAX_DELAY,
@@ -286,6 +287,14 @@ const decimate = slider('decimate', 'DECIMATE', {
   max: MAX_DECIMATE,
   format: hex2,
 });
+const crushMix = slider('crushMix', 'MIX', {
+  get: (i) => synth(i).crushMix ?? MAX_CRUSH_MIX,
+  set: (i, v) => ({ ...synth(i), crushMix: v }),
+  min: 0,
+  max: MAX_CRUSH_MIX,
+  coarse: 4,
+  format: hex2,
+});
 
 const chorus = slider('chorus', 'CHORUS', {
   get: (i) => synth(i).chorus ?? 0,
@@ -355,8 +364,8 @@ export const FX_CONTROL_ROWS = 2;
  * rows and feedback, and the reverb send.
  */
 export const FX_TABS: Record<FxName, FxTab> = {
-  drive: { label: 'DRIVE', pairs: [[drive, driveTone]], about: 'Soft clipping before the filter; tone darkens it.' },
-  crush: { label: 'CRUSH', pairs: [[crush, decimate]], about: 'Fewer bits, and each sample held longer.' },
+  drive: { label: 'DRIVE', pairs: [[drive, driveTone]], about: 'Soft clipping before the filter, for grit.' },
+  crush: { label: 'CRUSH', pairs: [[crush, decimate], [crushMix, null]], about: 'Fewer bits, each sample held longer.' },
   chorus: { label: 'CHORUS', pairs: [[chorus, null]], about: 'A slowly swept copy on each side, for width.' },
   delay: { label: 'DELAY', pairs: [[delay, delayRows], [feedback, null]], about: 'Echoes a number of rows apart, so on tempo.' },
   reverb: { label: 'REVERB', pairs: [[reverb, null]], about: 'Sends to the big room the whole song shares.' },
