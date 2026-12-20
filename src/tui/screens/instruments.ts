@@ -1,12 +1,14 @@
 // The Instruments screen: the slot list on the left; on the right a box
 // per section: SOUND (type, name, sliders), FILTER, EFFECTS and ENVELOPE
 // (or the wave table). Tab moves from the list through the boxes and back.
+// EFFECTS has a chip per effect, lit while it is heard, and shows the
+// controls of one of them at a time.
 // Colours follow the Instruments mockup.
 
 import { loadSample, setInstrument, type Command } from '../../core/commands';
-import { createInstrument, createKitInstrument, firstFreeSlot, patternsUsing, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
+import { createInstrument, createKitInstrument, firstFreeSlot, fxOn, fxSwitchedOff, patternsUsing, toggleFx, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
 import { builtInKits, DRUM_COUNT, FIRST_DRUM_NOTE, PAD_LABELS, type KitDefinition } from '../../engine/kits/registry';
-import type { Instrument, Sample, Song } from '../../core/song';
+import { FX_NAMES, type FxName, type Instrument, type Sample, type Song } from '../../core/song';
 import { boxColours, drawBox, type BoxRow } from '../box';
 import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import type { Key } from '../input';
@@ -14,9 +16,12 @@ import { Painter, type Segment } from '../painter';
 import type { CellBuffer } from '../screen';
 import { instrumentColour, theme as T } from '../theme';
 import {
+  ALL_FX_CONTROLS,
   controlsFor,
   filterControlsFor,
   fxControlsFor,
+  FX_CONTROL_ROWS,
+  FX_TABS,
   ENV_STAGES,
   envelopeShape,
   envValue,
@@ -68,8 +73,13 @@ function isDefaultName(name: string, kits: readonly KitDefinition[]): boolean {
 export class InstrumentsScreen {
   /** Where the keys go: the slot list or the edit box. */
   area: InstrumentsArea = 'list';
-  /** The focused field in the edit box: 'type', 'name', 'kit', a control id, or 'env.<stage>' / 'mod.<stage>'. */
+  /**
+   * The focused field in the edit box: 'type', 'name', 'kit', a control id,
+   * 'fxtab' (the row of effect chips) or 'env.<stage>' / 'mod.<stage>'.
+   */
   focus = 'type';
+  /** The effect whose controls the EFFECTS box shows. */
+  fxTab: FxName = 'drive';
   private readonly kits = builtInKits();
   /** The step being edited when the wave table is focused. */
   tableStep = 0;
@@ -105,7 +115,7 @@ export class InstrumentsScreen {
     return [
       ['sound', ['type', 'name', ...ids(controlsFor(inst))]],
       ['filter', ids(filterControlsFor(inst))],
-      ['fx', ids(fxControlsFor(inst))],
+      ['fx', ['fxtab', ...ids(fxControlsFor(inst, this.fxTab))]],
       ['env', [...env, ...mod]],
     ];
   }
@@ -184,6 +194,10 @@ export class InstrumentsScreen {
       }
       if (this.focus === 'sample' && inst?.kind === 'sample') {
         this.prompt = '';
+        return true;
+      }
+      if (this.focus === 'fxtab' && inst && inst.kind !== 'kit') {
+        this.write(act, toggleFx(inst, this.fxTab));
         return true;
       }
       if (this.focus !== 'name') this.preview(0, act);
@@ -279,6 +293,12 @@ export class InstrumentsScreen {
       return;
     }
     if (!inst || inst.kind === 'kit') return;
+    if (this.focus === 'fxtab') {
+      const at = FX_NAMES.indexOf(this.fxTab);
+      this.fxTab = FX_NAMES[(at + dir + FX_NAMES.length) % FX_NAMES.length]!;
+      act({ type: 'seal' });
+      return;
+    }
     if (this.focus === 'table') {
       this.tableStep = (this.tableStep + dir + WAVE_STEPS) % WAVE_STEPS;
       return;
@@ -304,7 +324,7 @@ export class InstrumentsScreen {
       this.write(act, { ...inst, loop: [0, length] });
       return;
     }
-    const control = [...controlsFor(inst), ...filterControlsFor(inst), ...fxControlsFor(inst)].flat().find((c) => c?.id === this.focus);
+    const control = [...controlsFor(inst).flat(), ...filterControlsFor(inst).flat(), ...ALL_FX_CONTROLS].find((c) => c?.id === this.focus);
     const next = control?.adjust?.(inst, dir, fine);
     if (next) this.write(act, next, `${this.slot}:${this.focus}`);
   }
@@ -367,7 +387,9 @@ export class InstrumentsScreen {
     }
     const next = this.sections().map(([name]) => name);
     const after = next[next.indexOf(this.section) + 1];
-    return [['Tab', after ? SECTION_HINTS[after] : 'list'], ['↑↓', 'setting'], ['←→', 'adjust'], ['Shift+←→', 'fine'], ['Enter', 'audition']];
+    const tab: [string, string] = ['Tab', after ? SECTION_HINTS[after] : 'list'];
+    if (this.focus === 'fxtab') return [tab, ['↑↓', 'setting'], ['←→', 'effect'], ['Enter', 'on/off']];
+    return [tab, ['↑↓', 'setting'], ['←→', 'adjust'], ['Shift+←→', 'fine'], ['Enter', 'audition']];
   }
 
   private previewKeys(): string {
@@ -433,7 +455,7 @@ export class InstrumentsScreen {
     const boxes: [string, BoxRow[], ReturnType<typeof boxColours>][] = [
       [`SOUND · ${hex2(this.slot)} ${inst.name}`, this.soundRows(inst, colour, inner, showPreview), lit('sound')],
       ['FILTER', this.gridRows(filterControlsFor(inst), inst, colour), lit('filter')],
-      ['EFFECTS', this.gridRows(fxControlsFor(inst), inst, colour), lit('fx')],
+      ['EFFECTS', this.fxRows(inst, colour), lit('fx')],
       [table ? 'WAVE TABLE' : 'ENVELOPE', this.graphRows(inst, colour, inner, graphRows, axis), lit('env')],
     ];
     const used = boxes.reduce((n, [, rows]) => n + rows.length + 2, 0);
@@ -554,6 +576,26 @@ export class InstrumentsScreen {
   /** Rows of two controls side by side. */
   private gridRows(pairs: [Control | null, Control | null][], inst: Instrument, colour: string): BoxRow[] {
     return pairs.map((pair) => ({ segs: pair.flatMap((c) => this.controlSegments(c, inst, colour)) }));
+  }
+
+  /**
+   * The EFFECTS box: a chip per effect, lit while it is heard, with ▸ at
+   * the one shown; that effect's controls; and a line on what it does.
+   */
+  private fxRows(inst: Exclude<Instrument, { kind: 'kit' }>, colour: string): BoxRow[] {
+    const chips: Segment[] = [];
+    for (const fx of FX_NAMES) {
+      const shown = fx === this.fxTab;
+      chips.push(shown ? ['▸', this.lit === 'fxtab' ? T.accent : T.label, T.bg, true] : [' ', T.text, T.bg]);
+      const text = ` ${FX_TABS[fx].label} `;
+      chips.push(fxOn(inst, fx) ? [text, T.bg, colour, true] : [text, shown ? T.bright : T.label, T.chip, shown]);
+    }
+    const pairs = fxControlsFor(inst, this.fxTab);
+    const rows: BoxRow[] = [{ segs: chips }, ...this.gridRows(pairs, inst, colour)];
+    for (let i = pairs.length; i < FX_CONTROL_ROWS; i++) rows.push({ segs: [] });
+    const off = fxSwitchedOff(inst, this.fxTab);
+    rows.push({ segs: [...(off ? [['OFF ', T.amber, T.bg, true] as Segment] : []), [FX_TABS[this.fxTab].about, T.label, T.bg]] });
+    return rows;
   }
 
   /** The ENVELOPE box (or WAVE TABLE, while the table is focused): the values, a graph `graphRows` tall, and its axis. */

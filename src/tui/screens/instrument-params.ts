@@ -24,7 +24,7 @@ import {
   WAVE_PRESETS,
 } from '../../core/instruments';
 import { noteName } from '../../core/notes';
-import { MAX_VOLUME, type Envelope, type Instrument } from '../../core/song';
+import { FX_NAMES, MAX_VOLUME, type Envelope, type FxName, type Instrument } from '../../core/song';
 
 export interface Control {
   id: string;
@@ -328,16 +328,38 @@ export function filterControlsFor(inst: Instrument): [Control | null, Control | 
   return [[filterType, cutoff], [resonance, filterEnv]];
 }
 
-/**
- * The EFFECTS section, for every kind but kit, in the order the sound goes
- * through them. Per note: drive (before the filter), bitcrush and decimate
- * (after the envelope). Then, with tails that ring on after the note:
- * chorus, delay with its rows and feedback, and the reverb send.
- */
-export function fxControlsFor(inst: Instrument): [Control | null, Control | null][] {
-  if (inst.kind === 'kit') return [];
-  return [[drive, crush], [decimate, chorus], [delay, delayRows], [feedback, reverb]];
+/** One tab of the EFFECTS box: its chip, its controls and a line on what it does. */
+export interface FxTab {
+  label: string;
+  /** Rows of [left, right], at most FX_CONTROL_ROWS of them. */
+  pairs: [Control | null, Control | null][];
+  about: string;
 }
+
+/** The EFFECTS box keeps this many rows of controls for every tab, so it never changes height. */
+export const FX_CONTROL_ROWS = 2;
+
+/**
+ * The EFFECTS tabs, in the order the sound goes through them. Per note:
+ * drive (before the filter), bitcrush and decimate (after the envelope).
+ * Then, with tails that ring on after the note: chorus, delay with its
+ * rows and feedback, and the reverb send.
+ */
+export const FX_TABS: Record<FxName, FxTab> = {
+  drive: { label: 'DRIVE', pairs: [[drive, null]], about: 'Soft clipping before the filter, for grit.' },
+  crush: { label: 'CRUSH', pairs: [[crush, decimate]], about: 'Fewer bits, and each sample held longer.' },
+  chorus: { label: 'CHORUS', pairs: [[chorus, null]], about: 'A slowly swept copy on each side, for width.' },
+  delay: { label: 'DELAY', pairs: [[delay, delayRows], [feedback, null]], about: 'Echoes a number of rows apart, so on tempo.' },
+  reverb: { label: 'REVERB', pairs: [[reverb, null]], about: 'Sends to the big room the whole song shares.' },
+};
+
+/** The controls of one EFFECTS tab, for every kind but kit. */
+export function fxControlsFor(inst: Instrument, tab: FxName): [Control | null, Control | null][] {
+  return inst.kind === 'kit' ? [] : FX_TABS[tab].pairs;
+}
+
+/** Every effect control, on whichever tab it is. */
+export const ALL_FX_CONTROLS: Control[] = FX_NAMES.flatMap((fx) => FX_TABS[fx].pairs.flat().filter((c): c is Control => c !== null));
 
 /** The slider grid for an instrument: rows of [left, right]. */
 export function controlsFor(inst: Instrument): [Control | null, Control | null][] {

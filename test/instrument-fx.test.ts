@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterSong } from '../src/core/demo';
-import { createInstrument, createKitInstrument, instrumentProblem, WAVE_PRESETS } from '../src/core/instruments';
+import { audibleSettings, createInstrument, createKitInstrument, FX_START, fxOn, instrumentProblem, toggleFx, WAVE_PRESETS, type SynthInstrument } from '../src/core/instruments';
 import { parseSong, serializeSong } from '../src/core/serialize';
 import type { Instrument } from '../src/core/song';
+import { newFrame } from '../src/tui/app';
+import { theme } from '../src/tui/theme';
+import { hasTails } from '../src/engine/sends';
 import { createVoice } from '../src/engine/voices';
 import { crushBits, cutoffHz, decimateHold, driveGain, resonanceQ } from '../src/engine/voices/fx';
-import { harness, screenText, type } from './app-harness';
+import { harness, KEYS, screenText, type } from './app-harness';
 import { peak, rms } from './helpers';
 
 const RATE = 44100;
@@ -129,15 +132,16 @@ describe('the FILTER and EFFECTS rows on the Instruments screen', () => {
     const fields = app.instruments.fields();
     expect(fields.slice(fields.indexOf('detune') + 1, fields.indexOf('env.attack'))).toEqual([
       'filter', 'cutoff', 'resonance', 'filterEnv',
-      'drive', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb',
+      'fxtab', 'drive',
     ]);
     const text = screenText(app).join('\n');
     expect(text).toContain('╭─ FILTER ─');
     expect(text).toMatch(/TYPE {6}off {15}CUTOFF {5}30/);
     expect(text).toMatch(/RESONANCE {2}10 [━─]+ {2}FILT ENV {3}00/);
     expect(text).toContain('╭─ EFFECTS ─');
-    expect(text).toMatch(/DRIVE {6}00 ─+ {2}BITCRUSH {3}00/);
-    expect(text).toMatch(/DECIMATE {3}00 ─+ {2}CHORUS {5}00/);
+    expect(text).toMatch(/▸ DRIVE {3}CRUSH {3}CHORUS {3}DELAY {3}REVERB/);
+    expect(text).toMatch(/DRIVE {6}00 ─+ /);
+    expect(text).toContain('Soft clipping before the filter');
   });
 
   it('turns the filter on and steps through its types with ←→', () => {
@@ -185,5 +189,109 @@ describe('the FILTER and EFFECTS rows on the Instruments screen', () => {
     const text = screenText(app).join('\n');
     for (const box of ['SOUND', 'FILTER', 'EFFECTS', 'ENVELOPE']) expect(text).not.toContain(`╭─ ${box}`);
     expect(text).toContain('╭─ EDIT · 01 drums');
+  });
+});
+
+describe('switching effects on and off', () => {
+  const pl = (extra: Partial<SynthInstrument> = {}) => lead(extra as Partial<Instrument>) as SynthInstrument;
+  it('lights an effect only when it is up and not switched off', () => {
+    expect(fxOn(pl(), 'drive')).toBe(false);
+    expect(fxOn(pl({ drive: 4 }), 'drive')).toBe(true);
+    expect(fxOn(pl({ drive: 4, fxOff: ['drive'] }), 'drive')).toBe(false);
+    // Crush is bitcrush and decimate: either one lights it.
+    expect(fxOn(pl({ decimate: 2 }), 'crush')).toBe(true);
+  });
+
+  it('switches off keeping the settings, and back on as it was', () => {
+    const on = pl({ delay: 0x20, delayRows: 4, feedback: 0x30 });
+    const off = toggleFx(on, 'delay');
+    expect(off).toMatchObject({ delay: 0x20, delayRows: 4, feedback: 0x30, fxOff: ['delay'] });
+    expect(toggleFx(off, 'delay')).toEqual(on);
+  });
+
+  it('switches on at a starting amount when the amount is zero', () => {
+    expect(toggleFx(pl(), 'reverb')).toMatchObject(FX_START.reverb);
+    expect(toggleFx(pl({ fxOff: ['crush', 'chorus'] }), 'crush')).toMatchObject({ ...FX_START.crush, fxOff: ['chorus'] });
+  });
+
+  it('hides switched-off amounts from the engine, without copying when none are off', () => {
+    const plain = pl({ crush: 4 });
+    expect(audibleSettings(plain)).toBe(plain);
+    const off = audibleSettings(pl({ crush: 4, decimate: 3, drive: 2, fxOff: ['crush'] }));
+    expect([off.crush, off.decimate, off.drive]).toEqual([undefined, undefined, 2]);
+  });
+
+  it('a switched-off effect sounds as if it were not there', () => {
+    const plain = render(sine(), 48, 0.1);
+    expect(render(sine({ drive: 0x40, crush: 9, fxOff: ['drive', 'crush'] }), 48, 0.1)).toEqual(plain);
+    expect(render(sine({ drive: 0x40, fxOff: ['crush'] }), 48, 0.1)).not.toEqual(plain);
+  });
+
+  it('a switched-off tail needs no bus', () => {
+    expect(hasTails(pl({ delay: 0x20 }))).toBe(true);
+    expect(hasTails(pl({ delay: 0x20, fxOff: ['delay'] }))).toBe(false);
+    expect(hasTails(pl({ delay: 0x20, reverb: 4, fxOff: ['delay'] }))).toBe(true);
+  });
+
+  it('is checked, saved, read back, and kept when the kind changes', () => {
+    expect(instrumentProblem(pl({ fxOff: ['drive', 'reverb'] }), 0)).toBeNull();
+    expect(instrumentProblem({ ...pl(), fxOff: ['flanger'] }, 0)).toMatch(/fxOff/);
+    expect(instrumentProblem({ ...pl(), fxOff: ['drive', 'drive'] }, 0)).toMatch(/fxOff/);
+    expect(instrumentProblem({ ...pl(), fxOff: 'drive' }, 0)).toMatch(/fxOff/);
+    const song = createStarterSong();
+    song.instruments[1] = pl({ chorus: 8, fxOff: ['chorus'] });
+    expect(parseSong(serializeSong(song)).instruments[1]).toEqual(song.instruments[1]);
+    expect(createInstrument('fm', 'lead', song.instruments[1])).toMatchObject({ chorus: 8, fxOff: ['chorus'] });
+  });
+});
+
+describe('the EFFECTS tabs on the Instruments screen', () => {
+  const onTabs = () => {
+    const h = harness();
+    h.app.screen = 1;
+    h.app.instruments.area = 'edit';
+    h.app.instruments.focus = 'fxtab';
+    return h;
+  };
+  const inst = (app: ReturnType<typeof harness>['app']) => app.song.instruments[app.pattern.instrument] as Instrument & Record<string, unknown>;
+
+  it('←→ picks the effect, whose controls ↓ then walks', () => {
+    const { app } = onTabs();
+    type(app, RIGHT.repeat(3));
+    expect(app.instruments.fxTab).toBe('delay');
+    const text = screenText(app).join('\n');
+    expect(text).toMatch(/CHORUS ▸ DELAY/);
+    expect(text).toMatch(/DELAY {6}00 ─+ {2}DLY ROWS {3}03/);
+    expect(screenText(app).at(-1)).toMatch(/←→ +effect +Enter +on\/off/);
+    type(app, DOWN.repeat(4));
+    expect(app.instruments.focus).toBe('env.attack');
+    type(app, KEYS.up);
+    expect(app.instruments.focus).toBe('feedback');
+    type(app, KEYS.up + KEYS.up + KEYS.up);
+    expect(app.instruments.focus).toBe('fxtab');
+    type(app, LEFT.repeat(4));
+    expect(app.instruments.fxTab).toBe('reverb'); // wraps round
+    expect(inst(app).reverb).toBeUndefined(); // picking a tab changes nothing
+  });
+
+  it('Enter switches an effect on, lighting its chip, then off keeping its amount; undo takes it back', () => {
+    const { app, player } = onTabs();
+    const chipBg = () => {
+      const f = newFrame(92, 34);
+      app.draw(f);
+      const y = f.lines().findIndex((line) => line.includes('▸ DRIVE'));
+      return f.get(f.lines()[y]!.indexOf('▸ DRIVE') + 3, y).bg;
+    };
+    expect(chipBg()).toBe(theme.chip);
+    type(app, KEYS.enter);
+    expect(inst(app).drive).toBe(FX_START.drive.drive);
+    expect(chipBg()).not.toBe(theme.chip);
+    expect(player.edits.at(-1)).toMatchObject({ kind: 'setInstrument', slot: 1, instrument: { drive: FX_START.drive.drive } });
+    type(app, KEYS.enter);
+    expect(inst(app)).toMatchObject({ drive: FX_START.drive.drive, fxOff: ['drive'] });
+    expect(chipBg()).toBe(theme.chip);
+    expect(screenText(app).join('\n')).toContain('OFF Soft clipping');
+    type(app, KEYS.undo);
+    expect(inst(app).fxOff).toBeUndefined();
   });
 });

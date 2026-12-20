@@ -214,11 +214,16 @@ describe('tail effects on the Instruments screen', () => {
   };
   const inst = (app: ReturnType<typeof harness>['app']) => app.song.instruments[app.pattern.instrument] as Instrument & Record<string, unknown>;
 
-  it('shows chorus, delay, its rows and feedback, and reverb, off or at their defaults', () => {
-    const text = screenText(editing().app).join('\n');
-    expect(text).toMatch(/DECIMATE +00 ─+ +CHORUS +00/);
-    expect(text).toMatch(/DELAY +00 ─+ +DLY ROWS +03/);
-    expect(text).toMatch(/FEEDBACK +20 [─━]+ +REVERB +00/);
+  it('shows chorus, delay, its rows and feedback, and reverb on their tabs, off or at their defaults', () => {
+    const { app } = editing();
+    const tab = (fx: 'chorus' | 'delay' | 'reverb') => {
+      app.instruments.fxTab = fx;
+      return screenText(app).join('\n');
+    };
+    expect(tab('chorus')).toMatch(/CHORUS +00 ─+/);
+    expect(tab('delay')).toMatch(/DELAY +00 ─+ +DLY ROWS +03/);
+    expect(tab('delay')).toMatch(/FEEDBACK +20 [─━]+/);
+    expect(tab('reverb')).toMatch(/REVERB +00 ─+/);
   });
 
   it('sets them with ←→, by 4 or by 1 with Shift, and sends the change to the player', () => {
@@ -232,6 +237,7 @@ describe('tail effects on the Instruments screen', () => {
     expect(inst(app).delayRows).toBe(4);
     type(app, RIGHT.repeat(10));
     expect(inst(app).delayRows).toBe(0x10);
+    app.instruments.fxTab = 'reverb';
     app.instruments.focus = 'reverb';
     type(app, RIGHT);
     expect(inst(app).reverb).toBe(4);
