@@ -14,7 +14,9 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   read the frame. `flush()` lets pending saves and exports finish.
   `engineStatus(fields)` builds a worker status for `app.onStatus()`.
   `KEYS` holds common escape sequences.
-- `helpers.ts`: `SQUARE`, `songWithSquare()`, `peak()`, `rms()`,
+- `helpers.ts`: `SQUARE`, `songWithSquare()`, `fourInstrumentSong()`
+  (the app harness's default song: 01, 02, 03, 08 filled, so slot tests
+  have empty slots nearby), `peak()`, `rms()`,
   `channel()`, `firstDifference()` (fast equality for long renders), and
   a WAV parser for checking output.
 - `fixtures/mockups/*.json`: every cell (char, fg, bg, bold) of the design

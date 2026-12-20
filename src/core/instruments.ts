@@ -93,7 +93,8 @@ export function createKitInstrument(kit: KitRef, name: string): KitInstrument {
 export const DEFAULT_ENVELOPE: Envelope = { attack: 0, decay: 0.25, sustain: 0.6, release: 0.1 };
 
 function wave(fn: (x: number) => number): number[] {
-  return Array.from({ length: WAVE_STEPS }, (_, i) => Math.round(((fn((i + 0.5) / WAVE_STEPS) + 1) / 2) * WAVE_MAX));
+  // Math.max also turns a -0 (rounded from just under zero) into 0, which is what a saved file reads back as.
+  return Array.from({ length: WAVE_STEPS }, (_, i) => Math.max(0, Math.round(((fn((i + 0.5) / WAVE_STEPS) + 1) / 2) * WAVE_MAX)));
 }
 
 /** Starting points for wave tables, in the order the SHAPE control steps through them. */

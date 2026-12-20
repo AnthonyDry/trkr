@@ -3,7 +3,6 @@
 // the Instruments screen.
 
 import { describe, expect, it } from 'vitest';
-import { createStarterSong } from '../src/core/demo';
 import { createInstrument, instrumentProblem } from '../src/core/instruments';
 import { parseSong, serializeSong } from '../src/core/serialize';
 import { createEmptyPattern, type AnalogInstrument, type Instrument } from '../src/core/song';
@@ -15,7 +14,7 @@ import { glideSeconds } from '../src/engine/voices/synth';
 import { newFrame } from '../src/tui/app';
 import { NIGHT } from '../src/tui/theme';
 import { harness, screenText, type } from './app-harness';
-import { peak, rms, songWithSquare } from './helpers';
+import { fourInstrumentSong, peak, rms, songWithSquare } from './helpers';
 
 const RATE = 44100;
 const HOLD = { attack: 0, decay: 0, sustain: 1, release: 0 };
@@ -93,7 +92,7 @@ describe('analog instruments in the song', () => {
   });
 
   it('save and open again unchanged, and a filter envelope on any synth too', () => {
-    const song = createStarterSong();
+    const song = fourInstrumentSong();
     song.instruments[0x20] = { ...createInstrument('analog', 'bass'), glide: 0x10, lfo: true, lfoPitch: 3, noise: 4 };
     song.instruments[0x21] = { ...createInstrument('pulse', 'pluck'), filter: 'ladder', filterEnv: 0x20, cutoffEnv: { attack: 0, decay: 0.1, sustain: 0, release: 0.1 } };
     const back = parseSong(serializeSong(song));
@@ -102,7 +101,7 @@ describe('analog instruments in the song', () => {
   });
 
   it('leave older songs as they were: no filter envelope means the volume envelope moves the cutoff', () => {
-    const song = createStarterSong();
+    const song = fourInstrumentSong();
     const back = parseSong(serializeSong(song));
     for (const inst of back.instruments) if (inst && inst.kind !== 'kit') expect(inst.cutoffEnv).toBeUndefined();
   });

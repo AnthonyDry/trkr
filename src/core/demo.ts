@@ -1,7 +1,10 @@
-// A short hard-coded song for `trkr render` and the tests. test/songs/demo.json
-// is generated from it (see test/demo.test.ts).
+// The song a new file starts from, and a short hard-coded song for
+// `trkr render` and the tests. test/songs/demo.json is generated from the
+// demo (see test/demo.test.ts), so the demo keeps its own instruments.
 
+import { createInstrument, createKitInstrument, kitInstrumentName, type SynthKind } from './instruments';
 import { parseNote } from './notes';
+import { applyPreset, PRESETS } from './presets';
 import { createEmptyPattern, createEmptySong, NOTE_OFF, type Instrument, type Pattern, type Song } from './song';
 
 const LEAD = 0x01;
@@ -16,15 +19,53 @@ const instruments: Record<number, Instrument> = {
   [KICK]: { kind: 'pulse', name: 'blip kick', width: 0.5, sweep: -180, env: { attack: 0.001, decay: 0.12, sustain: 0, release: 0.01 } },
 };
 
-/** A new song with the demo's instruments, so there is something to play before the Instruments screen exists. */
+/**
+ * What a new song has in slots 01–0C: presets (by kind and name) and the
+ * 808 kit at 04, so there is a lead, a bass, drums, keys and pads to try
+ * before you make your own. docs/first-song.md names some of them.
+ */
+export const STARTER_INSTRUMENTS: readonly ([kind: SynthKind, preset: string] | 'kit')[] = [
+  ['pulse', 'square'],
+  ['pulse', 'thin lead'],
+  ['pulse', 'chip bass'],
+  'kit',
+  ['pulse', 'arp pluck'],
+  ['fm', 'e-piano'],
+  ['wave', 'organ'],
+  ['super', 'supersaw'],
+  ['super', 'fat bass'],
+  ['analog', 'acid'],
+  ['super', 'warm pad'],
+  ['fm', 'bell'],
+];
+
 export function createStarterSong(): Song {
   const song = createEmptySong();
-  for (const [slot, inst] of Object.entries(instruments)) song.instruments[Number(slot)] = structuredClone(inst);
+  STARTER_INSTRUMENTS.forEach((entry, i) => {
+    song.instruments[i + 1] = entry === 'kit' ? starterKit() : starterSynth(...entry);
+  });
   return song;
 }
 
+/**
+ * The kit at 04. core/ can't see the kit registry, so this names the 808
+ * by hand; test/starter-song.test.ts checks it is the newest version.
+ */
+export const STARTER_KIT = { id: '808', version: 1, name: '808' } as const;
+
+function starterKit(): Instrument {
+  return createKitInstrument(STARTER_KIT, kitInstrumentName(STARTER_KIT));
+}
+
+function starterSynth(kind: SynthKind, name: string): Instrument {
+  const preset = PRESETS[kind].find((p) => p.name === name);
+  if (!preset) throw new Error(`no ${kind} preset called ${name}`);
+  return applyPreset(createInstrument(kind, name), preset);
+}
+
 export function createDemoSong(): Song {
-  const song = createStarterSong();
+  const song = createEmptySong();
+  for (const [slot, inst] of Object.entries(instruments)) song.instruments[Number(slot)] = structuredClone(inst);
   song.name = 'demo';
   song.bpm = 128;
   // Four full-volume square waves would push into the master limiter, so leave headroom.
