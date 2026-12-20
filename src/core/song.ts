@@ -90,7 +90,14 @@ export interface SynthSettings {
   delayRows?: number; // 1–10 (hex): rows between echoes, at the song's tempo; default 3
   feedback?: number; // 00–40: how much of each echo comes back; default 20
   reverb?: number; // 00–40: how much goes to the reverb
+  // Effects switched off on the EFFECTS tabs. Their settings stay, so
+  // switching one back on brings back the sound it had. Missing: none off.
+  fxOff?: FxName[];
 }
+
+/** The tabs of the EFFECTS box; 'crush' is bitcrush and decimate together. */
+export const FX_NAMES = ['drive', 'crush', 'chorus', 'delay', 'reverb'] as const;
+export type FxName = (typeof FX_NAMES)[number];
 
 export type FilterType = 'lowpass' | 'highpass' | 'bandpass';
 

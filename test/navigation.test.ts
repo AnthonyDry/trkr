@@ -104,7 +104,7 @@ describe('Instruments: the sections of the edit box', () => {
       type(app, TAB);
       stops.push(app.instruments.area === 'list' ? 'list' : `${app.instruments.section}:${app.instruments.focus}`);
     }
-    expect(stops).toEqual(['sound:type', 'filter:filter', 'fx:drive', 'env:env.attack', 'list']);
+    expect(stops).toEqual(['sound:type', 'filter:filter', 'fx:fxtab', 'env:env.attack', 'list']);
   });
 
   it('Shift+Tab goes the other way, from the list to the envelope', () => {
@@ -114,7 +114,7 @@ describe('Instruments: the sections of the edit box', () => {
       type(app, SHIFT_TAB);
       stops.push(app.instruments.area === 'list' ? 'list' : app.instruments.focus);
     }
-    expect(stops).toEqual(['env.attack', 'drive', 'filter', 'type', 'list']);
+    expect(stops).toEqual(['env.attack', 'fxtab', 'filter', 'type', 'list']);
   });
 
   it('Tab from the list goes back to where the edit box was', () => {
@@ -132,8 +132,8 @@ describe('Instruments: the sections of the edit box', () => {
     expect(app.instruments.focus).toBe('detune');
     type(app, TAB + TAB + KEYS.up); // effects, then up into the filter
     expect(app.instruments.focus).toBe('filterEnv');
-    type(app, TAB + TAB + KEYS.up); // envelope, then up into the effects
-    expect(app.instruments.focus).toBe('reverb');
+    type(app, TAB + TAB + KEYS.up); // envelope, then up into the effects tab's last control
+    expect(app.instruments.focus).toBe('drive');
   });
 
   it('reaches the envelope of an FM instrument and its MOD envelope in one section', () => {

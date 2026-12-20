@@ -27,9 +27,14 @@ the whole UI can be tested with `test/app-harness.ts`.
   first, then the preview line and the graph's axis go; on tall ones it
   grows (to `MAX_GRAPH_ROWS`) and the ENVELOPE box pads down. The slot
   list runs to the same bottom row, with the selected slot kept near
-  its middle.
+  its middle. EFFECTS starts with a row of chips (focus `'fxtab'`), one
+  per effect in `FX_NAMES`, lit while `fxOn()`; ←→ there sets `fxTab`
+  and Enter calls `toggleFx()`. Below are only `fxTab`'s controls,
+  padded to `FX_CONTROL_ROWS` so the box keeps its height, and a line
+  on what the effect does.
 - `screens/instrument-params.ts`: `Control`s per kind (`controlsFor()`,
-  then `filterControlsFor()` and `fxControlsFor()` for those sections),
+  then `filterControlsFor()` and `fxControlsFor(inst, tab)` for those
+  sections; `FX_TABS` holds each effect's chip, controls and line),
   sliders, envelope values and graph.
 - `screens/kits.ts`: `KitsScreen`: kit list, drum table, pads.
 - `screens/song.ts`: `SongScreen`: order list, `+ add a new pattern`
@@ -147,6 +152,9 @@ plus `test/navigation.test.ts` and `test/help.test.ts`.
 ## Adding an instrument control
 
 Add a `Control` in `screens/instrument-params.ts` (use `slider()` for
-numbers) and place it in `controlsFor()`, `filterControlsFor()` or
-`fxControlsFor()`, by the section it belongs in. The core field comes first (see
+numbers) and place it in `controlsFor()`, `filterControlsFor()` or an
+effect's `pairs` in `FX_TABS`, by the section it belongs in. A new effect
+gets a name in `FX_NAMES` (`src/core/song.ts`), its amounts in
+`FX_AMOUNTS` and a start in `FX_START` (`src/core/instruments.ts`), and
+a tab in `FX_TABS`. The core field comes first (see
 `src/core/AGENTS.md`). Test in `test/instruments-screen.test.ts`.

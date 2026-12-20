@@ -153,7 +153,7 @@ pick yours on the Config screen.
 
 | Screen | Keys |
 | --- | --- |
-| Instr | Tab: slot list, then the SOUND, FILTER, EFFECTS and ENVELOPE boxes (Shift+Tab goes back). In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In a box ↑↓ setting (on into the next box), ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
+| Instr | Tab: slot list, then the SOUND, FILTER, EFFECTS and ENVELOPE boxes (Shift+Tab goes back). In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In a box ↑↓ setting (on into the next box), ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. On the EFFECTS chips ←→ picks the effect to show and Enter switches it on or off. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
 | Kits | Tab: kit list or drums. In the list ↑↓ kit; in the drums ↑↓ drum, ←→ adjust, Shift+←→ pitch, volume, pan or choke. Z–M audition, Enter use kit (a synth in the slot is kept: the kit goes in the next free slot) |
 | Song | ↑↓ order, A or Ins add (repeat the pattern), D add a copy to change, Enter on `+ add a new pattern` adds an empty one, Del remove, + − pattern, L loop, Enter play here; Tab to the SONG and PATTERN boxes, where ↑↓ picks a setting, ←→ changes it (Shift: by 10 BPM or a bar of rows) and Enter types it; T B S N R type tempo, rows a beat, song name, pattern name and rows from anywhere |
 | Config | Tab next box, ↑↓ setting, ←→ change, Enter apply or edit, Esc back |
@@ -178,7 +178,12 @@ A value of `00` repeats the last value that command had on the track.
 
 Every synth and sample instrument has a FILTER box and an EFFECTS box on
 the Instruments screen, between SOUND and ENVELOPE; Tab jumps from box to
-box. They run in this order on each note:
+box. EFFECTS has a chip per effect: DRIVE, CRUSH (bitcrush and
+decimate), CHORUS, DELAY and REVERB. A chip is lit while you hear that
+effect. On the chips, ←→ picks which effect's settings show below them,
+and Enter switches it on or off. Off keeps its settings, so switching it
+back on brings back the same sound; switching on an effect at 00 starts
+it at a useful amount. The effects run in this order on each note:
 
 1. **Drive** (00–40), before the filter: pushes the sound into a soft
    clipper for grit and warmth.
@@ -206,7 +211,9 @@ and pan:
    the whole song.
 
 All of them are off in a new instrument, and in songs saved before they
-existed. Kit instruments don't have effects.
+existed. Kit instruments don't have effects. An instrument's `fxOff`
+lists the effects switched off on their chips (`drive`, `crush`,
+`chorus`, `delay`, `reverb`); it is left out when none are.
 
 ## Song format
 

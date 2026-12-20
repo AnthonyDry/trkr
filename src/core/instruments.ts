@@ -1,7 +1,7 @@
 // New instruments, changing an instrument's kind, wave presets, and checks
 // for instruments read from song files.
 
-import type { Envelope, Instrument, KitInstrument, KitRef, Song, SynthSettings } from './song';
+import { FX_NAMES, type Envelope, type FxName, type Instrument, type KitInstrument, type KitRef, type Song, type SynthSettings } from './song';
 
 export const SYNTH_KINDS = ['pulse', 'wave', 'noise', 'fm', 'sample'] as const;
 export type SynthKind = (typeof SYNTH_KINDS)[number];
@@ -32,7 +32,7 @@ export const MAX_FEEDBACK = 0x40;
 export const DEFAULT_FEEDBACK = 0x20;
 export const MAX_REVERB = 0x40;
 /** Synth settings every kind shares; they carry over when the kind changes. */
-const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb'] as const;
+const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb', 'fxOff'] as const;
 
 /** Drums in a kit instrument, on notes C-1 to B-1. */
 export const KIT_DRUMS = 12;
@@ -97,6 +97,62 @@ function makeInstrument(kind: SynthKind, name: string, from?: Instrument | null)
   }
 }
 
+/** The settings each effect tab turns off, and what its amount is. */
+const FX_AMOUNTS: Record<FxName, ('drive' | 'crush' | 'decimate' | 'chorus' | 'delay' | 'reverb')[]> = {
+  drive: ['drive'],
+  crush: ['crush', 'decimate'],
+  chorus: ['chorus'],
+  delay: ['delay'],
+  reverb: ['reverb'],
+};
+
+/** Where an effect starts when it is switched on with its amount at zero. */
+export const FX_START: Record<FxName, Partial<SynthSettings>> = {
+  drive: { drive: 0x10 },
+  crush: { crush: 8 },
+  chorus: { chorus: 0x20 },
+  delay: { delay: 0x18 },
+  reverb: { reverb: 0x18 },
+};
+
+/** Whether an effect tab is switched off, whatever its amount. */
+export function fxSwitchedOff(s: SynthSettings, fx: FxName): boolean {
+  return s.fxOff?.includes(fx) ?? false;
+}
+
+/** Whether an effect is heard: switched on, with an amount above zero. */
+export function fxOn(s: SynthSettings, fx: FxName): boolean {
+  return !fxSwitchedOff(s, fx) && FX_AMOUNTS[fx].some((key) => (s[key] ?? 0) > 0);
+}
+
+/**
+ * The settings as the engine should hear them: each effect that is
+ * switched off has its amount at zero. Returns `s` itself when none are
+ * off, so the common case costs nothing.
+ */
+export function audibleSettings<S extends SynthSettings>(s: S): S {
+  if (!s.fxOff?.length) return s;
+  const out = { ...s };
+  for (const fx of s.fxOff) for (const key of FX_AMOUNTS[fx]) delete out[key];
+  return out;
+}
+
+/**
+ * Enter on an effect tab: switches a heard effect off, and anything else
+ * on, starting from FX_START when its amount is zero.
+ */
+export function toggleFx<S extends SynthSettings>(s: S, fx: FxName): S {
+  const rest = (s.fxOff ?? []).filter((f) => f !== fx);
+  const out: S = { ...s };
+  delete out.fxOff;
+  if (fxOn(s, fx)) {
+    out.fxOff = [...rest, fx];
+    return out;
+  }
+  if (rest.length) out.fxOff = rest;
+  return FX_AMOUNTS[fx].some((key) => (s[key] ?? 0) > 0) ? out : { ...out, ...FX_START[fx] };
+}
+
 /** How many patterns play the instrument in `slot`. */
 export function patternsUsing(song: Song, slot: number): number {
   return song.patterns.filter((p) => p.rows.some((row) => row.some((cell) => cell.inst === slot))).length;
@@ -156,6 +212,10 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
     range('feedback', 0, MAX_FEEDBACK) ??
     range('reverb', 0, MAX_REVERB);
   if (common) return common;
+  const off = i.fxOff;
+  if (off !== undefined && (!Array.isArray(off) || off.some((f, k) => !(FX_NAMES as readonly unknown[]).includes(f) || off.indexOf(f) !== k))) {
+    return `fxOff must list each of ${FX_NAMES.join(', ')} at most once`;
+  }
   if (i.filter !== undefined && !(FILTER_TYPES as readonly unknown[]).includes(i.filter)) return `filter must be one of ${FILTER_TYPES.join(', ')}`;
   switch (i.kind) {
     case 'pulse':

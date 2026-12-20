@@ -6,7 +6,7 @@
 // song shares. Instruments without them never get a bus and mix straight
 // into the output, exactly as before.
 
-import { DEFAULT_DELAY_ROWS, DEFAULT_FEEDBACK, MAX_CHORUS, MAX_DELAY, MAX_FEEDBACK, MAX_REVERB } from '../core/instruments';
+import { audibleSettings, DEFAULT_DELAY_ROWS, DEFAULT_FEEDBACK, MAX_CHORUS, MAX_DELAY, MAX_FEEDBACK, MAX_REVERB } from '../core/instruments';
 import type { SynthSettings } from '../core/song';
 
 /** The longest delay line, in seconds; longer delay times are cut to this. */
@@ -21,9 +21,11 @@ const CHORUS_DEPTH_SECONDS = 0.004;
 /** How loud the reverb comes back, against what was sent. */
 export const REVERB_LEVEL = 0.8;
 
-/** Whether an instrument's settings need a bus. */
-export function hasTails(s: SynthSettings | null | undefined): s is SynthSettings {
-  return !!s && ((s.chorus ?? 0) > 0 || (s.delay ?? 0) > 0 || (s.reverb ?? 0) > 0);
+/** Whether an instrument's settings need a bus: a tail effect is up and not switched off. */
+export function hasTails(settings: SynthSettings | null | undefined): settings is SynthSettings {
+  if (!settings) return false;
+  const s = audibleSettings(settings);
+  return (s.chorus ?? 0) > 0 || (s.delay ?? 0) > 0 || (s.reverb ?? 0) > 0;
 }
 
 export const chorusMix = (v: number) => v / MAX_CHORUS;
@@ -242,11 +244,12 @@ export class Sends {
     if (this.reverbIn.length < frames) this.reverbIn = new Float32Array(frames);
     else this.reverbIn.fill(0, 0, frames);
     for (const [key, bus] of this.buses) {
-      const s = settings(key);
-      if (!hasTails(s)) {
+      const given = settings(key);
+      if (!hasTails(given)) {
         this.buses.delete(key);
         continue;
       }
+      const s = audibleSettings(given);
       if ((s.reverb ?? 0) > 0) this.reverb ??= new Reverb(this.sampleRate);
       bus.process(s, out, offset, frames, delayFramesFor(s.delayRows ?? DEFAULT_DELAY_ROWS), this.reverb && this.reverbIn);
     }

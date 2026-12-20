@@ -3,7 +3,7 @@
 // Settings arrive in the song's on-screen units (00–40, 0–F); this file
 // turns them into gains, frequencies and step sizes.
 
-import { DEFAULT_CUTOFF, DEFAULT_RESONANCE, MAX_CUTOFF, MAX_DRIVE, MAX_FILTER_ENV, MAX_RESONANCE } from '../../core/instruments';
+import { audibleSettings, DEFAULT_CUTOFF, DEFAULT_RESONANCE, MAX_CUTOFF, MAX_DRIVE, MAX_FILTER_ENV, MAX_RESONANCE } from '../../core/instruments';
 import type { FilterType, SynthSettings } from '../../core/song';
 
 /** Drive at 40 multiplies the signal by this before clipping. */
@@ -91,7 +91,8 @@ export class InstrumentFx {
   private phase = 1;
   private held = 0;
 
-  constructor(settings: SynthSettings, sampleRate: number) {
+  constructor(given: SynthSettings, sampleRate: number) {
+    const settings = audibleSettings(given);
     const drive = settings.drive ?? 0;
     this.drive = drive > 0 ? driveGain(drive) : 0;
     this.driveNorm = this.drive > 0 ? 1 / Math.tanh(this.drive) : 1;
