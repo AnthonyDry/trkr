@@ -63,7 +63,9 @@ the whole UI can be tested with `test/app-harness.ts`.
   logo, version, `TAGLINE` and a progress line, centred, with only the
   name and progress line when the logo doesn't fit. `Splash` is the view
   (`update()`, q / Ctrl+C / Ctrl+Q set `quit`).
-- `logo.ts`: the logo as pixel letters on a grid twice as tall as the
+- `logo.ts`: a spaced-out "t e r m" over the T (the logo reads as
+  termtrkr, the npm name; `LOGO_ART_TOP` is where the art starts), then
+  the logo as pixel letters on a grid twice as tall as the
   text rows, with a top-to-bottom gradient (accent2 to accent),
   scanlines and a drop shadow (chip), then a row of pattern cells. `LOGO` is plain text (all `LOGO_WIDTH` wide, no shadow),
   `pixelColour()` and `logoCell()` read theme colours at draw time, and
