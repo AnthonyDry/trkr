@@ -95,6 +95,7 @@ export interface SynthSettings {
   feedback?: number; // 00–40: how much of each echo comes back; default 20
   pingPong?: boolean; // echoes bounce left, right, left...; default false
   reverb?: number; // 00–40: how much goes to the reverb
+  reverbTone?: number; // 00–40: a low-pass on what goes to the reverb, 400 Hz at 00; default 40, open
   // Effects switched off on the EFFECTS tabs. Their settings stay, so
   // switching one back on brings back the sound it had. Missing: none off.
   fxOff?: FxName[];

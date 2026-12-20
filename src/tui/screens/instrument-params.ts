@@ -367,6 +367,14 @@ const reverb = slider('reverb', 'REVERB', {
   coarse: 4,
   format: hex2,
 });
+const reverbTone = slider('reverbTone', 'TONE', {
+  get: (i) => synth(i).reverbTone ?? MAX_TONE,
+  set: (i, v) => ({ ...synth(i), reverbTone: v }),
+  min: 0,
+  max: MAX_TONE,
+  coarse: 4,
+  format: hex2,
+});
 
 /**
  * The FILTER section, for every kind but kit: the filter type, cutoff and
@@ -399,7 +407,7 @@ export const FX_TABS: Record<FxName, FxTab> = {
   crush: { label: 'CRUSH', pairs: [[crush, decimate], [crushMix, null]], about: 'Fewer bits, each sample held longer.' },
   chorus: { label: 'CHORUS', pairs: [[chorus, chorusRate], [chorusDepth, null]], about: 'A slowly swept copy on each side, for width.' },
   delay: { label: 'DELAY', pairs: [[delay, delayRows], [feedback, pingPong]], about: 'Echoes a number of rows apart, so on tempo.' },
-  reverb: { label: 'REVERB', pairs: [[reverb, null]], about: 'Sends to the big room the whole song shares.' },
+  reverb: { label: 'REVERB', pairs: [[reverb, reverbTone]], about: 'Sends to the big room the whole song shares.' },
 };
 
 /** The controls of one EFFECTS tab, for every kind but kit. */

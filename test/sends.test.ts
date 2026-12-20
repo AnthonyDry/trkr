@@ -143,6 +143,16 @@ describe('tail effects in the engine', () => {
     expect(instrumentProblem(blip({ pingPong: 1 as unknown as boolean }), 0)).toMatch(/pingPong/);
   });
 
+  it('darkens what goes to the reverb with its tone, and leaves it alone when open', () => {
+    const wet = (extra: Partial<SynthInstrument>) => left(render(song(blip({ reverb: 0x40, ...extra })), 1)).subarray(Math.round(0.3 * RATE));
+    const open = wet({});
+    expect(firstDifference(wet({ reverbTone: 0x40 }), open)).toBe(-1);
+    const dark = wet({ reverbTone: 0 });
+    const edge = (d: Float32Array) => rms(d.map((v, i) => (i ? v - d[i - 1]! : 0))) / rms(d);
+    expect(edge(dark)).toBeLessThan(edge(open) * 0.7);
+    expect(instrumentProblem(blip({ reverbTone: 0x41 }), 0)).toMatch(/reverbTone/);
+  });
+
   it('feed nothing from a muted track, so it stays silent', () => {
     expect(peak(render(song(blip({ delay: 0x40, reverb: 0x40, chorus: 0x40 }), true), 1))).toBe(0);
   });
@@ -254,7 +264,7 @@ describe('tail effects on the Instruments screen', () => {
     expect(tab('chorus')).toMatch(/CHORUS +00 ─+/);
     expect(tab('delay')).toMatch(/DELAY +00 ─+ +DLY ROWS +03/);
     expect(tab('delay')).toMatch(/FEEDBACK +20 [─━]+ +PING-PONG +off/);
-    expect(tab('reverb')).toMatch(/REVERB +00 ─+/);
+    expect(tab('reverb')).toMatch(/REVERB +00 ─+ +TONE +40 ━+/);
   });
 
   it('sets them with ←→, by 4 or by 1 with Shift, and sends the change to the player', () => {

@@ -40,7 +40,7 @@ export const MAX_FEEDBACK = 0x40;
 export const DEFAULT_FEEDBACK = 0x20;
 export const MAX_REVERB = 0x40;
 /** Synth settings every kind shares; they carry over when the kind changes. */
-const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'chorusRate', 'chorusDepth', 'delay', 'delayRows', 'feedback', 'pingPong', 'reverb', 'fxOff'] as const;
+const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'chorusRate', 'chorusDepth', 'delay', 'delayRows', 'feedback', 'pingPong', 'reverb', 'reverbTone', 'fxOff'] as const;
 
 /** Drums in a kit instrument, on notes C-1 to B-1. */
 export const KIT_DRUMS = 12;
@@ -222,7 +222,8 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
     range('delay', 0, MAX_DELAY) ??
     range('delayRows', 1, MAX_DELAY_ROWS) ??
     range('feedback', 0, MAX_FEEDBACK) ??
-    range('reverb', 0, MAX_REVERB);
+    range('reverb', 0, MAX_REVERB) ??
+    range('reverbTone', 0, MAX_TONE);
   if (common) return common;
   if (i.pingPong !== undefined && typeof i.pingPong !== 'boolean') return 'pingPong must be true or false';
   const off = i.fxOff;
