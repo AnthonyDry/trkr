@@ -186,7 +186,8 @@ back on brings back the same sound; switching on an effect at 00 starts
 it at a useful amount. The effects run in this order on each note:
 
 1. **Drive** (00–40), before the filter: pushes the sound into a soft
-   clipper for grit and warmth.
+   clipper for grit and warmth. **Tone** (00–40) darkens the clipped
+   sound with a low-pass, from 400 Hz at 00; at 40 it is open.
 2. **Filter**: off, low-pass, high-pass or band-pass. **Cutoff** (00–40)
    runs from 20 Hz to 20 kHz, **resonance** (00–40) adds a peak at the
    cutoff, and **filt env** (−40 to +40) lets the volume envelope move the

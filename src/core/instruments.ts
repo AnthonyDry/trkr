@@ -16,6 +16,8 @@ export const MAX_TRANSPOSE = 24;
 export const MAX_DETUNE = 50;
 export const MAX_VIBRATO = 15;
 export const MAX_DRIVE = 0x40;
+/** Tone settings (drive, reverb) run 00–40; at 40 the sound is left open. */
+export const MAX_TONE = 0x40;
 export const FILTER_TYPES = ['lowpass', 'highpass', 'bandpass'] as const;
 export const MAX_CUTOFF = 0x40;
 export const DEFAULT_CUTOFF = 0x30;
@@ -32,7 +34,7 @@ export const MAX_FEEDBACK = 0x40;
 export const DEFAULT_FEEDBACK = 0x20;
 export const MAX_REVERB = 0x40;
 /** Synth settings every kind shares; they carry over when the kind changes. */
-const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb', 'fxOff'] as const;
+const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb', 'fxOff'] as const;
 
 /** Drums in a kit instrument, on notes C-1 to B-1. */
 export const KIT_DRUMS = 12;
@@ -201,6 +203,7 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
     range('detune', -MAX_DETUNE, MAX_DETUNE) ??
     range('vibrato', 0, MAX_VIBRATO) ??
     range('drive', 0, MAX_DRIVE) ??
+    range('driveTone', 0, MAX_TONE) ??
     range('cutoff', 0, MAX_CUTOFF) ??
     range('resonance', 0, MAX_RESONANCE) ??
     range('filterEnv', -MAX_FILTER_ENV, MAX_FILTER_ENV) ??

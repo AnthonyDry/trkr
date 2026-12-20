@@ -3,7 +3,7 @@
 // Settings arrive in the song's on-screen units (00–40, 0–F); this file
 // turns them into gains, frequencies and step sizes.
 
-import { audibleSettings, DEFAULT_CUTOFF, DEFAULT_RESONANCE, MAX_CUTOFF, MAX_DRIVE, MAX_FILTER_ENV, MAX_RESONANCE } from '../../core/instruments';
+import { audibleSettings, DEFAULT_CUTOFF, DEFAULT_RESONANCE, MAX_CUTOFF, MAX_DRIVE, MAX_FILTER_ENV, MAX_RESONANCE, MAX_TONE } from '../../core/instruments';
 import type { FilterType, SynthSettings } from '../../core/song';
 
 /** Drive at 40 multiplies the signal by this before clipping. */
@@ -26,6 +26,16 @@ export function resonanceQ(resonance: number): number {
 
 export function driveGain(drive: number): number {
   return 1 + (drive / MAX_DRIVE) * (MAX_DRIVE_GAIN - 1);
+}
+
+/** A tone setting's low-pass cutoff: 400 Hz at 00, up to 20 kHz at 40, evenly in pitch. */
+export function toneHz(tone: number): number {
+  return 400 * 50 ** (tone / MAX_TONE);
+}
+
+/** How far a one-pole low-pass at `hz` moves toward its input each sample. */
+export function onePole(hz: number, sampleRate: number): number {
+  return 1 - Math.exp((-2 * Math.PI * hz) / sampleRate);
 }
 
 /** Bit depth for crush 1–F: 15 bits down to 1. */
@@ -81,6 +91,9 @@ export class InstrumentFx {
   readonly post: boolean;
   private readonly drive: number;
   private readonly driveNorm: number;
+  /** The drive tone's one-pole coefficient; 0 when it is open. */
+  private readonly tone: number;
+  private toneState = 0;
   private readonly filter: StateVariableFilter | null;
   private readonly baseHz: number;
   private readonly q: number;
@@ -96,6 +109,8 @@ export class InstrumentFx {
     const drive = settings.drive ?? 0;
     this.drive = drive > 0 ? driveGain(drive) : 0;
     this.driveNorm = this.drive > 0 ? 1 / Math.tanh(this.drive) : 1;
+    const tone = settings.driveTone ?? MAX_TONE;
+    this.tone = this.drive > 0 && tone < MAX_TONE ? onePole(toneHz(tone), sampleRate) : 0;
     this.filter = settings.filter ? new StateVariableFilter(settings.filter, sampleRate) : null;
     this.baseHz = cutoffHz(settings.cutoff ?? DEFAULT_CUTOFF);
     this.q = resonanceQ(settings.resonance ?? DEFAULT_RESONANCE);
@@ -112,7 +127,14 @@ export class InstrumentFx {
   /** Drive, then the filter; `env` is the volume envelope's level now, 0–1, which moves the cutoff. */
   before(x: number, env: number): number {
     let v = x;
-    if (this.drive > 0) v = Math.tanh(v * this.drive) * this.driveNorm;
+    if (this.drive > 0) {
+      v = Math.tanh(v * this.drive) * this.driveNorm;
+      // The tone takes the fizz off the clipped sound.
+      if (this.tone > 0) {
+        this.toneState += (v - this.toneState) * this.tone;
+        v = this.toneState;
+      }
+    }
     if (this.filter) {
       if (this.envOctaves !== 0 && --this.countdown <= 0) {
         this.countdown = FILTER_UPDATE;

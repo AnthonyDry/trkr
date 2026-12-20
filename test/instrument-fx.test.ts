@@ -7,7 +7,7 @@ import { newFrame } from '../src/tui/app';
 import { theme } from '../src/tui/theme';
 import { hasTails } from '../src/engine/sends';
 import { createVoice } from '../src/engine/voices';
-import { crushBits, cutoffHz, decimateHold, driveGain, resonanceQ } from '../src/engine/voices/fx';
+import { crushBits, cutoffHz, decimateHold, driveGain, resonanceQ, toneHz } from '../src/engine/voices/fx';
 import { harness, KEYS, screenText, type } from './app-harness';
 import { peak, rms } from './helpers';
 
@@ -88,6 +88,14 @@ describe('instrument effects', () => {
     expect(peak(driven)).toBeLessThanOrEqual(1.0001);
   });
 
+  it('drive tone darkens the clipped sound, and leaves it alone when open or with no drive', () => {
+    expect([toneHz(0), Math.round(toneHz(0x40))]).toEqual([400, 20000]);
+    const driven = render(sine({ drive: 0x40 }), 48, 0.2);
+    expect(render(sine({ drive: 0x40, driveTone: 0x40 }), 48, 0.2)).toEqual(driven);
+    expect(edge(render(sine({ drive: 0x40, driveTone: 0 }), 48, 0.2))).toBeLessThan(edge(driven) / 2);
+    expect(render(sine({ driveTone: 0 }), 48, 0.2)).toEqual(render(sine(), 48, 0.2));
+  });
+
   it('bitcrush at F leaves three levels, and decimate at F holds each sample for 32', () => {
     const crushed = render(sine({ crush: 15 }), 48, 0.1);
     expect(new Set(crushed).size).toBeLessThanOrEqual(3);
@@ -107,6 +115,7 @@ describe('effects in the song', () => {
     expect(instrumentProblem({ ...ok, cutoff: 0x41 }, 0)).toMatch(/cutoff/);
     expect(instrumentProblem({ ...ok, filterEnv: -0x41 }, 0)).toMatch(/filterEnv/);
     expect(instrumentProblem({ ...ok, crush: 16 }, 0)).toMatch(/crush/);
+    expect(instrumentProblem({ ...ok, driveTone: 0x41 }, 0)).toMatch(/driveTone/);
     expect(instrumentProblem({ ...ok, decimate: 1.5 }, 0)).toMatch(/decimate/);
   });
 
@@ -132,7 +141,7 @@ describe('the FILTER and EFFECTS rows on the Instruments screen', () => {
     const fields = app.instruments.fields();
     expect(fields.slice(fields.indexOf('detune') + 1, fields.indexOf('env.attack'))).toEqual([
       'filter', 'cutoff', 'resonance', 'filterEnv',
-      'fxtab', 'drive',
+      'fxtab', 'drive', 'driveTone',
     ]);
     const text = screenText(app).join('\n');
     expect(text).toContain('╭─ FILTER ─');
@@ -140,7 +149,7 @@ describe('the FILTER and EFFECTS rows on the Instruments screen', () => {
     expect(text).toMatch(/RESONANCE {2}10 [━─]+ {2}FILT ENV {3}00/);
     expect(text).toContain('╭─ EFFECTS ─');
     expect(text).toMatch(/▸ DRIVE {3}CRUSH {3}CHORUS {3}DELAY {3}REVERB/);
-    expect(text).toMatch(/DRIVE {6}00 ─+ /);
+    expect(text).toMatch(/DRIVE {6}00 ─+ {2}TONE {7}40 ━+/);
     expect(text).toContain('Soft clipping before the filter');
   });
 
