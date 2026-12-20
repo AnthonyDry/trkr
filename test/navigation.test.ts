@@ -48,11 +48,35 @@ describe('Instruments: the list and the edit box', () => {
       return { lines: f.lines(), slotBg: f.bg[92 * 6 + 3] }; // the ▸01 row of the list
     };
     expect(frame().lines.at(-1)).toContain('Tab  edit');
-    expect(frame().lines[22]).toContain('↑↓ slot');
+    expect(frame().lines[30]).toContain('↑↓ slot');
     expect(frame().slotBg).toBe(theme.sel);
     type(app, TAB);
     expect(frame().lines.at(-1)).toContain('↑↓  setting');
     expect(frame().slotBg).toBe(theme.chip);
+  });
+
+  it('stretches the list to the bottom, level with the boxes beside it', () => {
+    const { app } = on(1);
+    for (const height of [30, 34, 50]) {
+      const f = newFrame(92, height);
+      app.draw(f);
+      const lines = f.lines();
+      const listBottom = lines.findIndex((l) => l.startsWith('╰'));
+      const editBottom = lines.map((l) => l.slice(31).startsWith('╰')).lastIndexOf(true);
+      expect([listBottom, editBottom], `at ${height} rows`).toEqual([height - 3, height - 3]);
+      expect(lines[height - 4]).toContain('↑↓ slot');
+      expect(lines.filter((l) => /^│ [ ▸][0-9A-F]{2} /.test(l))).toHaveLength(height - 10);
+    }
+  });
+
+  it('keeps the selected slot in the middle of a long list', () => {
+    const { app } = on(1);
+    app.pattern.instrument = 0x40;
+    const f = newFrame(92, 50);
+    app.draw(f);
+    const slots = f.lines().filter((l) => /^│ [ ▸][0-9A-F]{2} /.test(l));
+    expect(slots).toHaveLength(40);
+    expect(slots[19]).toContain('▸40');
   });
 
   it('leaves ←→ alone in the list, so nothing changes by accident', () => {
@@ -69,6 +93,113 @@ describe('Instruments: the list and the edit box', () => {
     type(app, KEYS.down.repeat(3) + 'n'); // slot 04 is empty
     expect(app.song.instruments[4]).toMatchObject({ kind: 'pulse' });
     expect(app.song.instruments[1]!.name).toBe('lead');
+  });
+});
+
+describe('Instruments: the sections of the edit box', () => {
+  it('Tab goes through sound, filter, effects and envelope, then back to the list', () => {
+    const { app } = on(1);
+    const stops: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      type(app, TAB);
+      stops.push(app.instruments.area === 'list' ? 'list' : `${app.instruments.section}:${app.instruments.focus}`);
+    }
+    expect(stops).toEqual(['sound:type', 'filter:filter', 'fx:drive', 'env:env.attack', 'list']);
+  });
+
+  it('Shift+Tab goes the other way, from the list to the envelope', () => {
+    const { app } = on(1);
+    const stops: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      type(app, SHIFT_TAB);
+      stops.push(app.instruments.area === 'list' ? 'list' : app.instruments.focus);
+    }
+    expect(stops).toEqual(['env.attack', 'drive', 'filter', 'type', 'list']);
+  });
+
+  it('Tab from the list goes back to where the edit box was', () => {
+    const { app } = on(1);
+    type(app, TAB + TAB + KEYS.down); // filter: TYPE, then CUTOFF
+    type(app, TAB.repeat(3)); // effects, envelope, list
+    app.instruments.focus = 'cutoff';
+    type(app, TAB);
+    expect([app.instruments.area, app.instruments.focus]).toEqual(['edit', 'cutoff']);
+  });
+
+  it('↑↓ still run on across the sections', () => {
+    const { app } = on(1);
+    type(app, TAB + TAB + KEYS.up);
+    expect(app.instruments.focus).toBe('detune');
+    type(app, TAB + TAB + KEYS.up); // effects, then up into the filter
+    expect(app.instruments.focus).toBe('filterEnv');
+    type(app, TAB + TAB + KEYS.up); // envelope, then up into the effects
+    expect(app.instruments.focus).toBe('reverb');
+  });
+
+  it('reaches the envelope of an FM instrument and its MOD envelope in one section', () => {
+    const { app } = on(1);
+    type(app, TAB + KEYS.right.repeat(3)); // pulse → wave → noise → fm
+    expect(app.song.instruments[1]?.kind).toBe('fm');
+    type(app, SHIFT_TAB + SHIFT_TAB); // from TYPE to the list, then to the envelope
+    expect(app.instruments.focus).toBe('env.attack');
+    type(app, KEYS.down.repeat(4));
+    expect([app.instruments.section, app.instruments.focus]).toEqual(['env', 'mod.attack']);
+  });
+
+  it('has only the sound section on a kit or an empty slot', () => {
+    const { app } = on(1);
+    app.song.instruments[1] = createKitInstrument({ id: '808', version: 1 }, 'drums');
+    type(app, TAB + TAB);
+    expect(app.instruments.area).toBe('list');
+    app.pattern.instrument = 4;
+    type(app, TAB);
+    expect(screenText(app).at(-1)).toContain('Tab  list');
+  });
+
+  it('names the next stop in the hints, and gives the box of the section with the keys the blue border', () => {
+    const { app } = on(1);
+    const lit = () => {
+      const f = newFrame(92, 34);
+      app.draw(f);
+      return f.lines().flatMap((line, y) => {
+        const box = /╭─ (\w+)/.exec(line.slice(31))?.[1];
+        return box && f.get(31, y).fg === theme.accent ? [box] : [];
+      });
+    };
+    expect(lit()).toEqual([]); // the list has the keys
+    type(app, TAB);
+    expect([lit(), screenText(app).at(-1)]).toEqual([['SOUND'], expect.stringContaining('Tab  filter')]);
+    type(app, TAB);
+    expect([lit(), screenText(app).at(-1)]).toEqual([['FILTER'], expect.stringContaining('Tab  effects')]);
+    type(app, TAB);
+    expect([lit(), screenText(app).at(-1)]).toEqual([['EFFECTS'], expect.stringContaining('Tab  envelope')]);
+    type(app, TAB);
+    expect([lit(), screenText(app).at(-1)]).toEqual([['ENVELOPE'], expect.stringContaining('Tab  list')]);
+  });
+
+  it('draws the wave table in the graph box, which has the keys while the table is focused', () => {
+    const { app } = on(1);
+    type(app, TAB + KEYS.right); // pulse → wave
+    app.instruments.focus = 'table';
+    const f = newFrame(92, 34);
+    app.draw(f);
+    const y = f.lines().findIndex((l) => l.includes('╭─ WAVE TABLE'));
+    expect(y).toBeGreaterThan(0);
+    expect(f.get(31, y).fg).toBe(theme.accent);
+    expect(f.get(31, 4).fg).toBe(theme.border); // SOUND
+  });
+
+  it('keeps every box on screen in a short terminal', () => {
+    const { app } = on(1);
+    type(app, TAB);
+    for (const height of [26, 30, 34]) {
+      const f = newFrame(92, height);
+      app.draw(f);
+      const lines = f.lines();
+      expect(lines.findIndex((l) => l.slice(31).startsWith('╰')), `bottom of SOUND at ${height}`).toBeGreaterThan(0);
+      expect(lines[height - 2]!.slice(31).startsWith('│')).toBe(false); // the envelope box is closed before the hints
+      expect(lines.filter((l) => l.slice(31).startsWith('╭')).length).toBe(4);
+    }
   });
 });
 

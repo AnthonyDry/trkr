@@ -41,12 +41,13 @@ free except in the break, where the riser plays.
 ## The acid line
 
 Open **Instr** (F2) and pick 02 `acid`. It's a wave instrument with
-the *saw* SHAPE, and its sound comes from the EFFECTS rows:
+the *saw* SHAPE, and its sound comes from the FILTER and EFFECTS boxes
+(Tab jumps to each):
 
 | Setting | Value | Why |
 | --- | --- | --- |
 | DRIVE | 14 | pushes the saw into a soft clipper for grit, before the filter |
-| FILTER | low-pass | takes off the top |
+| TYPE (FILTER) | low-pass | takes off the top |
 | CUTOFF | 12 | low: the filter is mostly closed |
 | RESONANCE | 30 | high: a squelchy peak at the cutoff |
 | FILT ENV | +26 | each note's envelope opens the filter and lets it close again |

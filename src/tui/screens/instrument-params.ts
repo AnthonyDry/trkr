@@ -225,7 +225,7 @@ const FILTER_NAMES = { lowpass: 'low-pass', highpass: 'high-pass', bandpass: 'ba
 /** Off, then each filter type in turn. */
 const filterType: Control = {
   id: 'filter',
-  label: 'FILTER',
+  label: 'TYPE',
   value: (i) => {
     const type = synth(i).filter;
     return type ? FILTER_NAMES[type] : 'off';
@@ -320,13 +320,23 @@ const reverb = slider('reverb', 'REVERB', {
 });
 
 /**
- * The effects grid, for every kind but kit. Per note: drive and the filter
- * before the envelope, bitcrush and decimate after it. Then, with tails
- * that ring on after the note: chorus, delay and the reverb send.
+ * The FILTER section, for every kind but kit: the filter type, cutoff and
+ * resonance, and how far the envelope moves the cutoff.
+ */
+export function filterControlsFor(inst: Instrument): [Control | null, Control | null][] {
+  if (inst.kind === 'kit') return [];
+  return [[filterType, cutoff], [resonance, filterEnv]];
+}
+
+/**
+ * The EFFECTS section, for every kind but kit, in the order the sound goes
+ * through them. Per note: drive (before the filter), bitcrush and decimate
+ * (after the envelope). Then, with tails that ring on after the note:
+ * chorus, delay with its rows and feedback, and the reverb send.
  */
 export function fxControlsFor(inst: Instrument): [Control | null, Control | null][] {
   if (inst.kind === 'kit') return [];
-  return [[drive, filterType], [crush, cutoff], [decimate, resonance], [chorus, filterEnv], [delay, reverb], [delayRows, feedback]];
+  return [[drive, crush], [decimate, chorus], [delay, delayRows], [feedback, reverb]];
 }
 
 /** The slider grid for an instrument: rows of [left, right]. */

@@ -29,10 +29,15 @@ function envelopeFromValues(a: number, d: number, s: number, r: number) {
 //   envelope's real values (rows 14–20, the graph and its A/D/S/R axis).
 // - The mockup gives C two jobs (copy, and a preview note); copying moved to
 //   Ctrl+D, and the list footer shows ↑↓ to change slot instead (row 22).
-// - The EFFECTS rows came after the mockup. They sit under the sliders, so
-//   the edit box below row 11 moved down; its first rows are checked in
-//   test/instrument-fx.test.ts.
-const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 12 && x >= 31) || (y === 22 && x < 30);
+// - The mockup has one EDIT box. It is now a box per section (SOUND, FILTER,
+//   EFFECTS, ENVELOPE) so Tab can move the blue border between them, and
+//   SOUND drops the mockup's blank lines to make room. So the right side
+//   (x >= 31) is checked row by row against where those rows moved, below;
+//   the new boxes are checked in test/instrument-fx.test.ts and
+//   test/navigation.test.ts.
+const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 4 && x >= 31) || (y === 22 && x < 30);
+/** Mockup row -> our row, for the TYPE, NAME and slider rows of the SOUND box (from the first column inside it). */
+const INSTRUMENT_MOVED_ROWS: [number, number][] = [[5, 5], [7, 6], [9, 7], [10, 8], [11, 9]];
 
 interface Fixture {
   width: number;
@@ -286,6 +291,16 @@ describe('instruments screen against the mockup', () => {
     const buf = newFrame(expected.width, expected.height);
     app.draw(buf);
     expect(differences(buf, expected, INSTRUMENT_DIFFERENCES)).toEqual([]);
+
+    const moved: string[] = [];
+    for (const [from, to] of INSTRUMENT_MOVED_ROWS) {
+      for (let x = 33; x < 89; x++) {
+        const [ch, fg, bg] = expected.rows[from]![x]!;
+        const got = buf.get(x, to);
+        if (got.ch !== ch || got.bg !== reshade(bg) || (ch !== ' ' && got.fg !== reshade(fg))) moved.push(`(${x},${from}->${to}) want ${ch} got ${got.ch}`);
+      }
+    }
+    expect(moved).toEqual([]);
   });
 });
 
@@ -437,7 +452,7 @@ describe('hint bars', () => {
     app.instruments.area = 'edit';
     const buf = newFrame(92, 34);
     app.draw(buf);
-    expect(buf.lines()[33]!.startsWith(' Tab  list   ↑↓  setting   ←→  adjust   Shift+←→  fine ')).toBe(true);
+    expect(buf.lines()[33]!.startsWith(' Tab  filter   ↑↓  setting   ←→  adjust   Shift+←→  fine ')).toBe(true);
     app.screen = 2;
     app.kits.area = 'drums';
     app.draw(buf);
