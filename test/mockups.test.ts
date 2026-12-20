@@ -117,6 +117,9 @@ const fakePlayer: PlaybackControl = { play: () => {}, stop: () => {}, edit: () =
 
 function mockupApp(): App {
   const app = new App({ song: mockupSong(), path: '/songs/my-song.json', player: fakePlayer, writeFile: async () => {} });
+  // The mockups were drawn at 21 to 34 rows, before the app needed 34
+  // (MIN_HEIGHT); they are still compared at their own size.
+  app.minHeight = 21;
   app.dirty = true;
   Object.assign(app.pattern, { order: 3, row: 0x0b, track: 2, field: 'inst', octave: 4, step: 1, instrument: 3 });
   return app;
@@ -405,6 +408,7 @@ describe('song screen against the mockup', () => {
   it('matches the Song mockup, on order entry 03 with a loop from 02 to 05', () => {
     const expected = fixture('song');
     const app = new App({ song: arrangementSong(), path: '/songs/my-song.json', player: fakePlayer, writeFile: async () => {} });
+    app.minHeight = 21; // drawn at the mockup's size, as in mockupApp()
     app.screen = 3;
     app.pattern.order = 3;
     const buf = newFrame(expected.width, expected.height);
@@ -435,6 +439,7 @@ describe('config screen against the mockup', () => {
     config.keyboard.layout = 'swedish';
     const player = { ...fakePlayer, output: 'webaudio (MacBook Pro Speakers)' };
     const app = new App({ song: mockupSong(), path: null, player, writeFile: async () => {}, config, configPath: '/Users/me/.config/trkr/config.json', trueColour: true });
+    app.minHeight = 21; // drawn at the mockup's size, as in mockupApp()
     app.kitty = true;
     app.configSaved = true;
     app.screen = 4;

@@ -77,6 +77,9 @@ Run one file with `npx vitest run test/<file>.test.ts`.
 - Restore module state you change (`setKeyLayout('qwerty')` in
   `afterEach`, as `layouts.test.ts` does).
 - Don't leave scratch or debug test files here.
+- Draw frames at least `MIN_HEIGHT` (34) rows tall: below that the app
+  draws only a "needs at least 70×34" note. To test how a layout copes
+  with fewer rows, set `app.minHeight` lower in that test and say why.
 
 ## Windows and other platforms
 
@@ -121,7 +124,8 @@ fails sometimes is usually one of the cases above.
 
 ## Mockup tests
 
-`mockups.test.ts` draws each screen at the fixture's size and compares
+`mockups.test.ts` draws each screen at the fixture's size (with
+`app.minHeight` lowered, as the fixtures are 21–34 rows) and compares
 every cell, ignoring the hint area of the status bar. Where a screen
 differs from its mockup on purpose, an allowance function
 (`INSTRUMENT_DIFFERENCES`, `KIT_DIFFERENCES`, `SONG_DIFFERENCES`, ...)

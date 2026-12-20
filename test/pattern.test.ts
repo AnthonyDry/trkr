@@ -500,10 +500,11 @@ describe('the app', () => {
 
   it('fits a narrower terminal by leaving out the sidebar, and says when it is too small', () => {
     const { app } = setup();
-    const narrow = screenText(app, 70, 20).lines();
+    const narrow = screenText(app, 70, 34).lines();
     expect(narrow[4]).toMatch(/^ {4}╭.*╮▸$/);
     expect(narrow.join('')).not.toContain('INSTRUMENTS');
-    expect(screenText(app, 40, 10).lines()[0]).toContain('needs at least 70×14');
+    expect(screenText(app, 40, 10).lines()[0]).toContain('needs at least 70×34');
+    expect(screenText(app, 92, 33).lines()[0]).toContain('needs at least 70×34; this terminal is 92×33');
   });
 });
 

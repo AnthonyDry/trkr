@@ -137,6 +137,8 @@ describe('the vol and pan lines', () => {
 
   it('leave the grid its rows on a short terminal until the cursor goes up to them', () => {
     const { app } = onPattern();
+    // Below MIN_HEIGHT the app draws nothing but a note; the layout still copes, should that change.
+    app.minHeight = 14;
     expect(screenText(app, 92, 14).some((l) => l.startsWith(' vol│'))).toBe(false);
     expect(screenText(app, 92, 34).some((l) => l.startsWith(' vol│'))).toBe(true);
     type(app, KEYS.up);
