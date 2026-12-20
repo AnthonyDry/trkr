@@ -397,7 +397,7 @@ describe('the app', () => {
     const { app } = setup();
     type(app, '\x0e');
     expect(app.screen).toBe(1);
-    expect(screenText(app).lines()[4]).toContain('INSTRUMENTS');
+    expect(screenText(app).lines()[2]).toContain('INSTRUMENTS');
     type(app, '\x0e');
     expect(screenText(app).lines()[4]).toContain('BUILT-IN KITS');
     type(app, '\x0e');

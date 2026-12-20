@@ -1,18 +1,19 @@
 // The Instruments screen: the slot list on the left; on the right a box
-// per section: SOUND (type, name, sliders), OSCILLATORS (analog only),
-// FILTER, EFFECTS and ENVELOPE (or the wave table). Tab moves from the
+// per section: INSTRUMENT (type and name), SOUND (the kind's sliders),
+// OSCILLATORS (analog only), FILTER, EFFECTS and ENVELOPE (or the wave
+// table); a kit has KIT instead of the sound boxes. Tab moves from the
 // list through the boxes and back. EFFECTS has a chip per effect, lit
 // while it is heard, and shows the controls of one of them at a time.
 // Colours follow the Instruments mockup.
 
 import { loadSample, setInstrument, type Command } from '../../core/commands';
-import { createInstrument, createKitInstrument, firstFreeSlot, fxOn, fxSwitchedOff, patternsUsing, toggleFx, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
+import { createInstrument, createKitInstrument, firstFreeSlot, fxOn, isKitInstrumentName, kitInstrumentName, MAX_NAME, fxSwitchedOff, patternsUsing, toggleFx, INSTRUMENT_KINDS, WAVE_MAX, WAVE_STEPS } from '../../core/instruments';
 import { builtInKits, DRUM_COUNT, FIRST_DRUM_NOTE, PAD_LABELS, type KitDefinition } from '../../engine/kits/registry';
 import { FX_NAMES, type Envelope, type FxName, type Instrument, type Sample, type Song } from '../../core/song';
 import { boxColours, drawBox, type BoxRow } from '../box';
 import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import type { Key } from '../input';
-import { Painter, type Segment } from '../painter';
+import type { Segment } from '../painter';
 import type { CellBuffer } from '../screen';
 import { instrumentColour, theme as T } from '../theme';
 import {
@@ -49,11 +50,10 @@ const GRAPH_ROWS = 6;
 /** How tall the graph grows on a tall terminal; past this the ENVELOPE box gets blank rows. */
 const MAX_GRAPH_ROWS = 12;
 const SLIDER_STEPS = 12;
-const MAX_NAME = 16;
 const PAGE = 16;
 /** What the bottom bar says Tab moves to. */
-const SECTION_HINTS: Record<EditSection, string> = { sound: 'sound', osc: 'oscillators', filter: 'filter', fx: 'effects', env: 'envelope' };
-const BOX_TITLES: Record<EditSection, string> = { sound: 'SOUND', osc: 'OSCILLATORS', filter: 'FILTER', fx: 'EFFECTS', env: 'ENVELOPE' };
+const SECTION_HINTS: Record<EditSection, string> = { inst: 'instrument', kit: 'kit', sound: 'sound', osc: 'oscillators', filter: 'filter', fx: 'effects', env: 'envelope' };
+const BOX_TITLES: Record<EditSection, string> = { inst: 'INSTRUMENT', kit: 'KIT', sound: 'SOUND', osc: 'OSCILLATORS', filter: 'FILTER', fx: 'EFFECTS', env: 'ENVELOPE' };
 
 export type InstrumentsArea = 'list' | 'edit';
 
@@ -62,7 +62,7 @@ export type InstrumentsArea = 'list' | 'edit';
  * through every field, so nothing is a dead end; Tab is the quick way to
  * the filter, the effects or the envelope.
  */
-export const EDIT_SECTIONS = ['sound', 'osc', 'filter', 'fx', 'env'] as const;
+export const EDIT_SECTIONS = ['inst', 'kit', 'sound', 'osc', 'filter', 'fx', 'env'] as const;
 export type EditSection = (typeof EDIT_SECTIONS)[number];
 
 const ids = (rows: [Control | null, Control | null][]): string[] => rows.flat().filter((c): c is Control => c !== null).map((c) => c.id);
@@ -109,7 +109,7 @@ export function typeWindow(kinds: readonly string[], selected: number, room: num
 
 /** True for a name trkr gave the instrument itself, which follows its type or kit. */
 function isDefaultName(name: string, kits: readonly KitDefinition[]): boolean {
-  return (INSTRUMENT_KINDS as readonly string[]).includes(name) || kits.some((k) => name === `${k.name} kit`);
+  return (INSTRUMENT_KINDS as readonly string[]).includes(name) || isKitInstrumentName(name, kits);
 }
 
 
@@ -152,14 +152,15 @@ export class InstrumentsScreen {
   /** The fields of each section of the edit box; sections an instrument doesn't have are left out. */
   sections(): [EditSection, string[]][] {
     const inst = this.instrument;
-    if (!inst) return [['sound', ['type']]];
-    if (inst.kind === 'kit') return [['sound', ['type', 'name', 'kit']]];
+    if (!inst) return [['inst', ['type']]];
+    if (inst.kind === 'kit') return [['inst', ['type', 'name']], ['kit', ['kit']]];
     const env = ENV_STAGES.map((s) => `env.${s}`);
     const mod = inst.kind === 'fm' ? ENV_STAGES.map((s) => `mod.${s}`) : [];
     const flt = ENV_STAGES.map((s) => `flt.${s}`);
     const osc = oscRowsFor(inst).flatMap((r) => r.controls.map((c) => c.id));
     return [
-      ['sound', ['type', 'name', ...ids(controlsFor(inst))]],
+      ['inst', ['type', 'name']],
+      ['sound', ids(controlsFor(inst))],
       ...(osc.length ? [['osc', osc] as [EditSection, string[]]] : []),
       ['filter', ids(filterControlsFor(inst))],
       ['fx', ['fxtab', ...ids(fxControlsFor(inst, this.fxTab))]],
@@ -174,7 +175,7 @@ export class InstrumentsScreen {
 
   /** The section holding the focused field. */
   get section(): EditSection {
-    return this.sections().find(([, fields]) => fields.includes(this.focus))?.[0] ?? 'sound';
+    return this.sections().find(([, fields]) => fields.includes(this.focus))?.[0] ?? 'inst';
   }
 
   /**
@@ -326,7 +327,7 @@ export class InstrumentsScreen {
       if (next === 'kit') {
         // A new kit starts as the first built-in kit; KIT below picks another.
         const kit = this.kits[0]!;
-        this.write(act, createKitInstrument(kit, keepName ?? `${kit.name} kit`), `${this.slot}:type`);
+        this.write(act, createKitInstrument(kit, keepName ?? kitInstrumentName(kit)), `${this.slot}:type`);
       } else {
         this.write(act, createInstrument(next, keepName ?? next, inst), `${this.slot}:type`);
       }
@@ -335,7 +336,7 @@ export class InstrumentsScreen {
     if (this.focus === 'kit' && inst?.kind === 'kit') {
       const at = Math.max(0, this.kits.findIndex((k) => k.id === inst.kit.id));
       const kit = this.kits[(at + dir + this.kits.length) % this.kits.length]!;
-      const name = isDefaultName(inst.name, this.kits) ? `${kit.name} kit` : inst.name;
+      const name = isDefaultName(inst.name, this.kits) ? kitInstrumentName(kit) : inst.name;
       this.write(act, createKitInstrument(kit, name), `${this.slot}:kit`);
       return;
     }
@@ -467,32 +468,25 @@ export class InstrumentsScreen {
   draw(buf: CellBuffer, top: number): void {
     const inst = this.instrument;
     const colour = instrumentColour(this.slot);
-    const info = new Painter(buf, top, T.text, T.bg);
-    info.put(' INSTRUMENT ', T.label).put(` ${hex2(this.slot)} `, T.bg, inst ? colour : T.dim, true);
-    if (inst) {
-      info.put(` ${inst.name}`, T.bright, T.bg, true).put(`  ·  ${inst.kind}`, T.label);
-      const used = patternsUsing(this.song, this.slot);
-      info.right([[`used in ${used} pattern${used === 1 ? '' : 's'} `, T.label, T.bg]]);
-    } else {
-      info.put(' empty', T.label);
-    }
-
     const editWidth = Math.max(40, buf.width - LIST_WIDTH - 1);
     // The list runs to the bottom of the space the screen has, like the boxes beside it:
     // every row but its borders, the blank line and the key footer is a slot.
-    const list = this.listRows(Math.max(MIN_LIST_ROWS, buf.height - top - 8));
+    const list = this.listRows(Math.max(MIN_LIST_ROWS, buf.height - top - 6));
     const listBox = boxColours(this.area === 'list');
-    drawBox(buf, 0, top + 2, LIST_WIDTH, 'INSTRUMENTS', listBox.title, list, listBox.border);
+    drawBox(buf, 0, top, LIST_WIDTH, 'INSTRUMENTS', listBox.title, list, listBox.border);
     const x = LIST_WIDTH + 1;
     const inner = editWidth - 4;
+    const room = buf.height - top - 2;
+    const instTitle = `INSTRUMENT · ${hex2(this.slot)}`;
 
     if (!inst || inst.kind === 'kit') {
-      // An empty slot or a kit has one box: there is nothing to filter or shape.
-      const title = inst ? `EDIT · ${hex2(this.slot)} ${inst.name}` : `EDIT · ${hex2(this.slot)}`;
-      const edit = this.plainRows(colour, inner);
-      while (edit.length < list.length) edit.push({ segs: [] });
-      const box = boxColours(this.area === 'edit');
-      drawBox(buf, x, top + 2, editWidth, title, box.title, edit, box.border);
+      // An empty slot has only the INSTRUMENT box, a kit a KIT box under it:
+      // there is nothing to filter or shape.
+      const boxes: [string, BoxRow[], ReturnType<typeof boxColours>][] = [
+        [instTitle, this.instrumentRows(colour, inner), boxColours(this.area === 'edit' && this.section === 'inst')],
+      ];
+      if (inst) boxes.push(['KIT', this.kitRows(inst, colour), boxColours(this.area === 'edit' && this.section === 'kit')]);
+      this.stack(buf, x, top, editWidth, room, boxes);
       return;
     }
 
@@ -502,14 +496,16 @@ export class InstrumentsScreen {
     // and last the graph's final row (super's fourth row of sliders needs
     // it at 26 rows). On tall ones the graph grows, and the ENVELOPE box
     // runs down level with the list.
-    const room = buf.height - top - 4;
     const table = this.focus === 'table' && inst.kind === 'wave';
     // The wave table is a SOUND setting, but its keys work on the graph, so that box gets the border.
     const lit = (section: EditSection) => boxColours(this.area === 'edit' && (table ? section === 'env' : section === this.section));
     const sectionRows = (section: EditSection, graphRows: number, axis: boolean, preview: boolean): BoxRow[] => {
       switch (section) {
+        case 'inst':
+        case 'kit':
+          return this.instrumentRows(colour, inner);
         case 'sound':
-          return this.soundRows(inst, colour, inner, preview);
+          return this.soundRows(inst, inner, preview, colour);
         case 'osc':
           return this.oscRows(oscRowsFor(inst), inst);
         case 'filter':
@@ -528,14 +524,19 @@ export class InstrumentsScreen {
     const graphRows = spare < 0 ? 0 : 1 + Math.max(0, Math.min(MAX_GRAPH_ROWS - 1, spare - 2));
     const boxes: [string, BoxRow[], ReturnType<typeof boxColours>][] = present.map((section) => {
       const title =
-        section === 'sound' ? `SOUND · ${hex2(this.slot)} ${inst.name}` : section === 'env' && table ? 'WAVE TABLE' : section === 'env' && this.focus.startsWith('flt.') ? 'ENVELOPE · FILTER' : BOX_TITLES[section];
+        section === 'inst' ? instTitle : section === 'env' && table ? 'WAVE TABLE' : section === 'env' && this.focus.startsWith('flt.') ? 'ENVELOPE · FILTER' : BOX_TITLES[section];
       return [title, sectionRows(section, graphRows, axis, showPreview), lit(section)];
     });
+    this.stack(buf, x, top, editWidth, room, boxes);
+  }
+
+  /** Draws `boxes` one under the other from `top`, padding the last down to fill `room` rows. */
+  private stack(buf: CellBuffer, x: number, top: number, width: number, room: number, boxes: [string, BoxRow[], ReturnType<typeof boxColours>][]): void {
     const used = boxes.reduce((n, [, rows]) => n + rows.length + 2, 0);
     for (let i = used; i < room; i++) boxes.at(-1)![1].push({ segs: [] });
-    let y = top + 2;
+    let y = top;
     for (const [title, rows, box] of boxes) {
-      drawBox(buf, x, y, editWidth, title, box.title, rows, box.border);
+      drawBox(buf, x, y, width, title, box.title, rows, box.border);
       y += rows.length + 2;
     }
   }
@@ -555,7 +556,7 @@ export class InstrumentsScreen {
           segs: [
             [on ? '▸' : ' ', T.accent, bg, true],
             [hex2(slot), instrumentColour(slot), bg, true],
-            [` ${inst.name.slice(0, 10).padEnd(10)}`, on ? T.bright : T.text, bg],
+            [` ${inst.name.slice(0, MAX_NAME).padEnd(MAX_NAME)} `, on ? T.bright : T.text, bg],
             [inst.kind, T.label, bg],
           ],
         });
@@ -597,26 +598,37 @@ export class InstrumentsScreen {
     return row;
   }
 
-  private nameRow(inst: Instrument): Segment[] {
+  /** The NAME row, with how many patterns use the instrument at the right of `width`. */
+  private nameRow(inst: Instrument, width: number): Segment[] {
     const naming = this.lit === 'name';
-    return [this.label('NAME ', naming), [inst.name, T.bright, T.bg, true], ...(naming ? [[' ', T.bg, T.bright] as Segment] : [])];
+    const used = patternsUsing(this.song, this.slot);
+    const usedText = `used in ${used} pattern${used === 1 ? '' : 's'}`;
+    // Older files may hold names longer than MAX_NAME; show what fits.
+    const name = inst.name.slice(0, Math.max(MAX_NAME, width - usedText.length - 9));
+    const row: Segment[] = [this.label('NAME  ', naming), [name, T.bright, T.bg, true], ...(naming ? [[' ', T.bg, T.bright] as Segment] : [])];
+    const taken = 6 + name.length + (naming ? 1 : 0);
+    if (taken + 2 + usedText.length <= width) row.push([' '.repeat(width - taken - usedText.length), T.text, T.bg], [usedText, T.label, T.bg]);
+    return row;
   }
 
-  /** The single edit box of an empty slot or a kit. */
-  private plainRows(colour: string, width: number): BoxRow[] {
+  /** The INSTRUMENT box: TYPE and NAME, or what to do with an empty slot. */
+  private instrumentRows(colour: string, width: number): BoxRow[] {
     const inst = this.instrument;
-    const rows: BoxRow[] = [];
-    const add = (...segs: Segment[]) => rows.push({ segs });
-    add(...this.typeRow(colour, width));
-    add();
-    if (!inst) {
-      add(['Empty slot.', T.bright, T.bg, true]);
-      add([this.area === 'list' ? 'Press N for a pulse instrument, or Tab and pick a type with ←→.' : 'Pick a type with ←→, or press N for a pulse instrument.', T.label, T.bg]);
+    const rows: BoxRow[] = [{ segs: this.typeRow(colour, width) }];
+    if (inst) {
+      rows.push({ segs: this.nameRow(inst, width) });
       return rows;
     }
-    if (inst.kind !== 'kit') return rows;
-    add(...this.nameRow(inst));
-    add();
+    rows.push({ segs: [] });
+    rows.push({ segs: [['Empty slot.', T.bright, T.bg, true]] });
+    rows.push({ segs: [[this.area === 'list' ? 'Press N for a pulse instrument, or Tab and pick a type with ←→.' : 'Pick a type with ←→, or press N for a pulse instrument.', T.label, T.bg]] });
+    return rows;
+  }
+
+  /** The KIT box of a kit instrument: which kit, its main pads, and where to tune it. */
+  private kitRows(inst: Extract<Instrument, { kind: 'kit' }>, colour: string): BoxRow[] {
+    const rows: BoxRow[] = [];
+    const add = (...segs: Segment[]) => rows.push({ segs });
     const kitRow: Segment[] = [this.label('KIT  ', this.lit === 'kit')];
     this.kits.forEach((kit, i) => {
       if (i) kitRow.push([' ', T.text, T.bg]);
@@ -631,16 +643,16 @@ export class InstrumentsScreen {
       [` ${pianoKeyLabel(i)} `, T.bright, T.chip, true],
       [` ${PAD_LABELS[i]!.padEnd(8)}`, drums[i] ? T.text : T.dim, T.bg],
     ]);
-    add(['PADS     ', T.label, T.bg], ...pads);
+    add(['PADS ', T.label, T.bg], ...pads);
     add();
     add([`${pianoKeyLabel(0)}–${pianoKeyLabel(11)} play all 12 drums, in any octave.`, T.label, T.bg]);
     add(['Tune, mix and choke each drum on the Kits screen: F3.', T.label, T.bg]);
     return rows;
   }
 
-  /** The SOUND box: type, name, the kind's sliders, and the preview line (or the WAV path being typed). */
-  private soundRows(inst: Exclude<Instrument, { kind: 'kit' }>, colour: string, width: number, preview: boolean): BoxRow[] {
-    const rows: BoxRow[] = [{ segs: this.typeRow(colour, width) }, { segs: this.nameRow(inst) }, ...this.gridRows(controlsFor(inst), inst, colour)];
+  /** The SOUND box: the kind's sliders, and the preview line (or the WAV path being typed). */
+  private soundRows(inst: Exclude<Instrument, { kind: 'kit' }>, width: number, preview: boolean, colour: string): BoxRow[] {
+    const rows: BoxRow[] = this.gridRows(controlsFor(inst), inst, colour);
     if (this.prompt !== null) {
       rows.push({ segs: [['FILE     ', T.bright, T.bg, true], [this.prompt.slice(-(width - 10)), T.bright, T.bg], [' ', T.bg, T.bright]] });
     } else if (preview) {

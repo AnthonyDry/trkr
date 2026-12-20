@@ -38,9 +38,19 @@ function envelopeFromValues(a: number, d: number, s: number, r: number) {
 // - The TYPE row has two more types, super and analog, which only fit at this width
 //   with shorter TYPE and NAME labels, so those two rows are not compared;
 //   test/instruments-screen.test.ts checks them.
-const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 4 && x >= 31) || (y === 22 && x < 30);
+// - The info line above the boxes (rows 2–3) is gone: the slot, type, name
+//   and usage moved into an INSTRUMENT box at the top of the right side, so
+//   TYPE and NAME have an area of their own apart from SOUND. The list
+//   moved up two rows into that space and shows two more slots.
+// - Names in the list can be 10 characters, so its type column has a space
+//   before it and sits one column to the right.
+// So below row 1 the list is checked where it moved (INSTRUMENT_MOVED_LIST,
+// up to the end of the name column), and the right side row by row.
+const INSTRUMENT_DIFFERENCES = (_x: number, y: number) => y >= 2;
 /** Mockup row -> our row, for the slider rows of the SOUND box (from the first column inside it). */
 const INSTRUMENT_MOVED_ROWS: [number, number][] = [[9, 7], [10, 8], [11, 9]];
+/** Mockup row -> our row and the columns to compare, for the list's top border and slots 00–0F. */
+const INSTRUMENT_MOVED_LIST: [number, number, number][] = [[4, 2, 30], ...Array.from({ length: 16 }, (_, i): [number, number, number] => [5 + i, 3 + i, 15])];
 
 interface Fixture {
   width: number;
@@ -303,6 +313,13 @@ describe('instruments screen against the mockup', () => {
         if (got.ch !== ch || got.bg !== reshade(bg) || (ch !== ' ' && got.fg !== reshade(fg))) moved.push(`(${x},${from}->${to}) want ${ch} got ${got.ch}`);
       }
     }
+    for (const [from, to, width] of INSTRUMENT_MOVED_LIST) {
+      for (let x = 0; x < width; x++) {
+        const [ch, fg, bg] = expected.rows[from]![x]!;
+        const got = buf.get(x, to);
+        if (got.ch !== ch || got.bg !== reshade(bg) || (ch !== ' ' && got.fg !== reshade(fg))) moved.push(`(${x},${from}->${to}) want ${ch} got ${got.ch}`);
+      }
+    }
     expect(moved).toEqual([]);
   });
 });
@@ -455,7 +472,7 @@ describe('hint bars', () => {
     app.instruments.area = 'edit';
     const buf = newFrame(92, 34);
     app.draw(buf);
-    expect(buf.lines()[33]!.startsWith(' Tab  filter   ↑↓  setting   ←→  adjust   Shift+←→  fine ')).toBe(true);
+    expect(buf.lines()[33]!.startsWith(' Tab  sound   ↑↓  setting   ←→  adjust   Shift+←→  fine ')).toBe(true);
     app.screen = 2;
     app.kits.area = 'drums';
     app.draw(buf);

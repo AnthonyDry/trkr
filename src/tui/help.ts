@@ -70,8 +70,8 @@ function screenSection(screen: HelpScreen): Section {
       return {
         title: 'INSTRUMENTS',
         keys: [
-          ['Tab Shift+Tab', 'list, sound, filter,'],
-          ['', 'effects, envelope'],
+          ['Tab Shift+Tab', 'list, instrument, sound,'],
+          ['', 'filter, effects, envelope'],
           ['', 'and analog oscillators'],
           ['↑↓', 'slot, or setting'],
           ['←→ Shift', 'adjust, fine'],

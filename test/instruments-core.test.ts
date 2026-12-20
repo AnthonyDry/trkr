@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { History, loadSample, setInstrument } from '../src/core/commands';
 import { findKit } from '../src/engine/kits/registry';
-import { createInstrument, createKitInstrument, firstFreeSlot, instrumentProblem, patternsUsing, SYNTH_KINDS, WAVE_PRESETS } from '../src/core/instruments';
+import { createInstrument, createKitInstrument, firstFreeSlot, instrumentProblem, isKitInstrumentName, kitInstrumentName, MAX_NAME, patternsUsing, SYNTH_KINDS, WAVE_PRESETS } from '../src/core/instruments';
 import { parseSong, serializeSong, SongFormatError } from '../src/core/serialize';
 import { createEmptySong } from '../src/core/song';
 import { createVoice } from '../src/engine/voices';
@@ -117,6 +117,16 @@ describe('instruments in song files', () => {
     const inst = createKitInstrument(findKit('909', 1)!, '909 kit');
     expect(inst).toEqual({ kind: 'kit', name: '909 kit', kit: { id: '909', version: 1 }, tweaks: new Array(12).fill(null) });
     expect(instrumentProblem(inst, 0)).toBeNull();
+  });
+
+  it('names a kit instrument "<kit> kit", or the kit alone when that is longer than MAX_NAME', () => {
+    const kits = [{ name: '808' }, { name: 'Lo-fi Dust' }];
+    expect(kitInstrumentName(kits[0]!)).toBe('808 kit');
+    expect(kitInstrumentName(kits[1]!)).toBe('Lo-fi Dust');
+    expect(kitInstrumentName({ name: 'A very long kit' })).toHaveLength(MAX_NAME);
+    // Older versions named it "Lo-fi Dust kit"; that still counts as a default name.
+    for (const name of ['808 kit', 'Lo-fi Dust', 'Lo-fi Dust kit']) expect(isKitInstrumentName(name, kits), name).toBe(true);
+    for (const name of ['808', 'drums', 'Lo-fi']) expect(isKitInstrumentName(name, kits), name).toBe(false);
   });
 
   it('round-trips kit instruments with their tweaks', () => {
