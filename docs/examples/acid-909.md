@@ -4,7 +4,8 @@ Acid house at 128 BPM, 45 seconds. The star is a 303-style bass line: a
 saw wave through a resonant low-pass filter, with **accents** in the
 volume column and **slides** between notes. Around it are the 909 kit,
 chord stabs through a delay, a noise riser, and a zap crushed down to a
-few bits.
+few bits. The acid line and the sub **duck** under the kick, so the
+groove pumps.
 
 ```sh
 trkr example acid-909   # open a copy in the tracker
@@ -111,6 +112,34 @@ hit turns into a chord that echoes across the bar:
 16 A-4 03 .. 037
 ```
 
+## The pump: sidechain ducking
+
+Listen to the sub at the top of each bar in **main**: it doesn't hold
+steady, it dips on every kick and swells back before the next one. The
+acid line does the same, more gently. That's **sidechain ducking**, the
+"pump" of house music. It also keeps the kick clear: the low end makes
+room for it on each beat.
+
+Go to row 00 on the Pattern screen and press ↑ once to reach the `duck`
+line under the track headers:
+
+| Track | Duck line | Means |
+| --- | --- | --- |
+| 3 acid | `◂1 18 r2` | ducks under track 1, depth 18, back up over 2 rows |
+| 6 sub+zap | `◂1 30 r3` | ducks under track 1, depth 30, back up over 3 rows |
+
+The kick is on every fourth row, so a release of 2 or 3 rows lets each
+track come back up just before the next kick. Play the song and watch
+the bars on the duck line dip in time.
+
+Ducking follows the sound of track 1, not just its notes. In the break
+there's no kick, so the acid line plays at full level, until the snare
+roll (also on track 1) comes in and ducks it with every hit.
+
+To set it on another track: Tab to the track on the duck line and press
+the number of the track to duck under. ←→ changes the depth, `[` `]`
+the release, and `0` turns it off.
+
 ## The break
 
 No kick, so the acid line and hats are exposed. Two things build up
@@ -173,5 +202,10 @@ downward SWEEP, made rough by two effects after the envelope:
   column.
 - **Crush harder.** Take the `crushed zap` to BITCRUSH 0F and DECIMATE
   0F, then try them on the `stab`.
+- **Pump harder.** On the duck line, take track 6 to depth 40 and
+  release 4 (`[` `]`), and hear the sub swell in over the whole beat.
+  Or press `0` there to switch ducking off and compare.
+- **Ghost kick.** Mute track 1 (F9). The kick is gone, but the acid and
+  the sub still pump, because ducking listens before mute.
 - **Longer riser.** Put the `A10` on every eighth row instead of every
   sixth, and hear it arrive later.

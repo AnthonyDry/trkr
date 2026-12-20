@@ -341,6 +341,11 @@ function acid909(): Song {
     0x06: { ...createInstrument('pulse', 'sub'), width: 0.5, volume: 0x30, env: env(0.002, 0.1, 0.8, 0.03), filter: 'lowpass', cutoff: 0x10 },
   });
   mix(s, [['kick', 0x3c, 0], ['hats', 0x2c, 10], ['acid', 0x36, 0], ['stab', 0x2c, -12], ['clap+riser', 0x30, 0], ['sub+zap', 0x2c, 6]]);
+  // Sidechain ducking: the acid line and the sub dip on every kick and
+  // swell back before the next, the "pump" of house. The sub's long note
+  // shows it best, so it ducks deeper and recovers slower.
+  Object.assign(s.tracks[2]!, { duckFrom: 0, duckDepth: 0x18, duckRelease: 2 });
+  Object.assign(s.tracks[5]!, { duckFrom: 0, duckDepth: 0x30, duckRelease: 3 });
 
   // A 303-style line: accents in the volume column, 3xx slides between notes.
   const acid = (p: Pattern, root: string, from = 0, to = 64) => {
