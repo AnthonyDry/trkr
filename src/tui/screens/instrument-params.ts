@@ -8,6 +8,10 @@ import {
   DEFAULT_RESONANCE,
   FILTER_TYPES,
   MAX_CHORUS,
+  MAX_CHORUS_DEPTH,
+  MAX_CHORUS_RATE,
+  DEFAULT_CHORUS_DEPTH,
+  DEFAULT_CHORUS_RATE,
   MAX_CRUSH,
   MAX_CRUSH_MIX,
   MAX_CUTOFF,
@@ -304,6 +308,22 @@ const chorus = slider('chorus', 'CHORUS', {
   coarse: 4,
   format: hex2,
 });
+const chorusRate = slider('chorusRate', 'RATE', {
+  get: (i) => synth(i).chorusRate ?? DEFAULT_CHORUS_RATE,
+  set: (i, v) => ({ ...synth(i), chorusRate: v }),
+  min: 1,
+  max: MAX_CHORUS_RATE,
+  coarse: 4,
+  format: hex2,
+});
+const chorusDepth = slider('chorusDepth', 'DEPTH', {
+  get: (i) => synth(i).chorusDepth ?? DEFAULT_CHORUS_DEPTH,
+  set: (i, v) => ({ ...synth(i), chorusDepth: v }),
+  min: 0,
+  max: MAX_CHORUS_DEPTH,
+  coarse: 4,
+  format: hex2,
+});
 const delay = slider('delay', 'DELAY', {
   get: (i) => synth(i).delay ?? 0,
   set: (i, v) => ({ ...synth(i), delay: v }),
@@ -366,7 +386,7 @@ export const FX_CONTROL_ROWS = 2;
 export const FX_TABS: Record<FxName, FxTab> = {
   drive: { label: 'DRIVE', pairs: [[drive, driveTone]], about: 'Soft clipping before the filter, for grit.' },
   crush: { label: 'CRUSH', pairs: [[crush, decimate], [crushMix, null]], about: 'Fewer bits, each sample held longer.' },
-  chorus: { label: 'CHORUS', pairs: [[chorus, null]], about: 'A slowly swept copy on each side, for width.' },
+  chorus: { label: 'CHORUS', pairs: [[chorus, chorusRate], [chorusDepth, null]], about: 'A slowly swept copy on each side, for width.' },
   delay: { label: 'DELAY', pairs: [[delay, delayRows], [feedback, null]], about: 'Echoes a number of rows apart, so on tempo.' },
   reverb: { label: 'REVERB', pairs: [[reverb, null]], about: 'Sends to the big room the whole song shares.' },
 };

@@ -88,6 +88,8 @@ export interface SynthSettings {
   // chorus, then delay, then a send to the song's one reverb. Off when
   // missing or 0.
   chorus?: number; // 00–40: how much of the chorus is mixed in
+  chorusRate?: number; // 01–40: sweep speed in tenths of a hertz; default 08, 0.8 Hz
+  chorusDepth?: number; // 00–28: sweep depth, 4 ms at 10; default 10
   delay?: number; // 00–40: how loud the echoes are
   delayRows?: number; // 1–10 (hex): rows between echoes, at the song's tempo; default 3
   feedback?: number; // 00–40: how much of each echo comes back; default 20

@@ -5,9 +5,9 @@ import { createInstrument, instrumentProblem, type SynthInstrument } from '../sr
 import { parseSong, serializeSong } from '../src/core/serialize';
 import { createEmptySong, type Instrument, type Song } from '../src/core/song';
 import { Engine } from '../src/engine/engine';
-import { chorusMix, delayFrames, feedbackGain, hasTails, MAX_DELAY_SECONDS, MAX_FEEDBACK_GAIN, reverbSend } from '../src/engine/sends';
+import { chorusDepthSeconds, chorusHz, chorusMix, delayFrames, feedbackGain, hasTails, MAX_DELAY_SECONDS, MAX_FEEDBACK_GAIN, reverbSend } from '../src/engine/sends';
 import { harness, screenText, type } from './app-harness';
-import { channel, peak, rms } from './helpers';
+import { channel, firstDifference, peak, rms } from './helpers';
 
 const RATE = 44100;
 const RIGHT = '\x1b[C';
@@ -41,6 +41,9 @@ const ROW = 5512.5;
 describe('tail effect settings', () => {
   it('maps the on-screen values', () => {
     expect([chorusMix(0x40), reverbSend(0x20)]).toEqual([1, 0.5]);
+    expect([chorusHz(8), chorusHz(0x40)]).toEqual([0.8, 6.4]);
+    expect(chorusDepthSeconds(0x10)).toBeCloseTo(0.004);
+    expect(chorusDepthSeconds(0x28)).toBeLessThan(0.012); // never sweeps past the sound it copies
     expect(feedbackGain(0x40)).toBe(MAX_FEEDBACK_GAIN);
     expect(MAX_FEEDBACK_GAIN).toBeLessThan(1);
     expect(delayFrames(3, 120, 4, RATE)).toBe(Math.round(3 * ROW));
@@ -110,6 +113,19 @@ describe('tail effects in the engine', () => {
     expect(left(plain)).toEqual(right(plain));
     expect(left(wide)).not.toEqual(right(wide));
     expect(peak(wide)).toBeLessThanOrEqual(2 * peak(plain) + 1e-6);
+  });
+
+  it('sweeps the chorus at its rate and depth, as before by default', () => {
+    const held = (extra: Partial<SynthInstrument>) => render(song(blip({ env: { attack: 0, decay: 0, sustain: 1, release: 0 }, chorus: 0x40, ...extra })), 0.5);
+    const wide = held({});
+    expect(firstDifference(held({ chorusRate: 8, chorusDepth: 0x10 }), wide)).toBe(-1);
+    expect(firstDifference(held({ chorusRate: 0x40 }), wide)).toBeGreaterThan(-1);
+    // With no depth the copy stands still, so both sides lag alike.
+    const still = held({ chorusDepth: 0 });
+    expect(firstDifference(left(still), right(still))).toBe(-1);
+    expect(firstDifference(left(wide), right(wide))).toBeGreaterThan(-1);
+    expect(instrumentProblem(blip({ chorusRate: 0 }), 0)).toMatch(/chorusRate/);
+    expect(instrumentProblem(blip({ chorusDepth: 0x29 }), 0)).toMatch(/chorusDepth/);
   });
 
   it('feed nothing from a muted track, so it stays silent', () => {
