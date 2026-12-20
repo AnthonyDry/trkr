@@ -187,7 +187,7 @@ describe('runApp', () => {
     term.output = '';
     term.resized(40, 10);
     term.advance(FRAME_MS);
-    expect(term.output).toContain('needs at least');
+    expect(term.output).toContain('Make the window bigger');
     term.output = '';
     term.resized(92, 34);
     term.advance(FRAME_MS);

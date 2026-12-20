@@ -518,8 +518,8 @@ describe('the app', () => {
     const narrow = screenText(app, 70, 34).lines();
     expect(narrow[4]).toMatch(/^ {4}╭.*╮▸$/);
     expect(narrow.join('')).not.toContain('INSTRUMENTS');
-    expect(screenText(app, 40, 10).lines()[0]).toContain('needs at least 70×34');
-    expect(screenText(app, 92, 33).lines()[0]).toContain('needs at least 70×34; this terminal is 92×33');
+    expect(screenText(app, 40, 10).lines().join('\n')).toContain('Make the window bigger');
+    expect(screenText(app, 92, 33).lines().join('\n')).toMatch(/height +━+─+ +33 \/ 34 +\+1 row /);
   });
 });
 
