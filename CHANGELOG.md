@@ -1,5 +1,32 @@
 # Changelog
 
+## [1.2.0](https://github.com/AnthonyDry/trkr/compare/v1.1.0...v1.2.0) (2026-12-20)
+
+
+### Features
+
+* **fx:** add a mix control to crush ([40c891c](https://github.com/AnthonyDry/trkr/commit/40c891c88cc08702767131ce3beb2d02f54b037b))
+* **fx:** add a tone control to drive ([98ceca2](https://github.com/AnthonyDry/trkr/commit/98ceca2fb955cf49c8edcd3b70e508aa00e7c629))
+* **fx:** add a tone control to the reverb send ([2c81234](https://github.com/AnthonyDry/trkr/commit/2c81234d082301aa20fdd542a0e08169d19dd930))
+* **fx:** add ping-pong to delay ([f2fee87](https://github.com/AnthonyDry/trkr/commit/f2fee87bc3ba20e8bb4d9874afde550688a656d2))
+* **fx:** add rate and depth to chorus ([1afc83b](https://github.com/AnthonyDry/trkr/commit/1afc83b82a951014c1f1b8fe6cebad8c96cf1342))
+* **fx:** add sidechain ducking to tracks ([2a89bac](https://github.com/AnthonyDry/trkr/commit/2a89bacb1b000353dfc50906f8d565566df5331b))
+* **instruments:** add a 3-oscillator analog synth ([b01ca79](https://github.com/AnthonyDry/trkr/commit/b01ca79816077a5b5a0360a290b4fc051f7e7e9e))
+* **instruments:** add a super synth for fat basses ([346e437](https://github.com/AnthonyDry/trkr/commit/346e43740b7890435eca407752fbf81e1afc0bff))
+* **instruments:** add presets for each synth type ([50d326e](https://github.com/AnthonyDry/trkr/commit/50d326ed320772b58e12139202e4eb0662ded7a7))
+* **instruments:** give type and name their own box ([074da92](https://github.com/AnthonyDry/trkr/commit/074da92cf09ea57c81cb83ab738d60c4d7783c2c))
+* **instruments:** pick effects from chips with on/off ([14588c3](https://github.com/AnthonyDry/trkr/commit/14588c3d9d8acca4e1e1f93629481b9bbf8982fc))
+* **instruments:** start new songs with 12 presets ([ff259ee](https://github.com/AnthonyDry/trkr/commit/ff259eee59d437a7fa00e904b9dcf8198493e05c))
+* **plugins:** add plugins and pattern tools ([be19c37](https://github.com/AnthonyDry/trkr/commit/be19c37ee53ddb929788d1ea77dd038ed37874f7)), refs [#23](https://github.com/AnthonyDry/trkr/issues/23)
+* **plugins:** add the tools plugin ([c71d42a](https://github.com/AnthonyDry/trkr/commit/c71d42a8d586385bd1c4ab257deb31965c322075)), refs [#23](https://github.com/AnthonyDry/trkr/issues/23)
+* **tui:** need a terminal at least 34 rows tall ([d58b904](https://github.com/AnthonyDry/trkr/commit/d58b90432ac695091ef1274b9239867475c833e2))
+* **tui:** show a full-screen too-small warning ([f7f76e1](https://github.com/AnthonyDry/trkr/commit/f7f76e179b6e12752e04cd2e9e3b4e7ba10970d3))
+
+
+### Bug Fixes
+
+* **pattern:** keep row bands inside the grid border ([04fad98](https://github.com/AnthonyDry/trkr/commit/04fad989ffe1813ce0cf0b7b93ba299655a944c1))
+
 ## [1.1.0](https://github.com/AnthonyDry/trkr/compare/v1.0.0...v1.1.0) (2026-12-20)
 
 
