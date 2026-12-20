@@ -191,7 +191,7 @@ describe('trkr CLI', () => {
 });
 
 describe('trkr play', () => {
-  const status = (playing: boolean): EngineStatus => ({ playing, position: { order: 0, row: 4 }, levels: [0, 0, 0, 0], underruns: 0, wave: [], peakLeft: 0, peakRight: 0, limiterGain: 1 });
+  const status = (playing: boolean): EngineStatus => ({ playing, position: { order: 0, row: 4 }, levels: [0, 0, 0, 0], ducks: [], underruns: 0, wave: [], peakLeft: 0, peakRight: 0, limiterGain: 1 });
 
   function fakeDeps(script: (options: PlayerOptions) => void, interrupted = new Promise<void>(() => {})) {
     const calls: unknown[][] = [];
@@ -272,7 +272,7 @@ describe('trkr play', () => {
 
   it('draws a status line with position in hex and level meters', () => {
     const song = createDemoSong();
-    const line = statusLine(song, { playing: true, position: { order: 1, row: 0x1f }, levels: [1, 0.5, 0, 0.26], underruns: 3, wave: [], peakLeft: 1, peakRight: 1, limiterGain: 1 }, 61.5);
+    const line = statusLine(song, { playing: true, position: { order: 1, row: 0x1f }, levels: [1, 0.5, 0, 0.26], ducks: [], underruns: 3, wave: [], peakLeft: 1, peakRight: 1, limiterGain: 1 }, 61.5);
     expect(line).toBe('▶ 1:01.500  ORD 01/02 ROW 1F  ▮▮▮▮ ▮▮▯▯ ▯▯▯▯ ▮▯▯▯  underruns 3');
   });
 });

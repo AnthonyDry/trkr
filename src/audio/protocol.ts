@@ -27,6 +27,8 @@ export interface EngineStatus {
   position: SongPosition | null;
   /** Peak level per track since the last status, 0–1. */
   levels: number[];
+  /** Each track's lowest duck gain since the last status, 0–1: 1 when it didn't duck. */
+  ducks: number[];
   /** Times the output ran short of audio from the engine. */
   underruns: number;
   /**

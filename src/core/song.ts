@@ -36,6 +36,26 @@ export interface TrackSettings {
   pan: number; // -64..63
   mute: boolean;
   solo: boolean;
+  // Sidechain ducking: the track gets quieter while another track sounds,
+  // as with the pad pumping under the kick. Optional, so older files stay
+  // valid; off when duckFrom is missing or duckDepth is 0.
+  duckFrom?: number; // the track it listens to, 0–5 (shown as 1–6)
+  duckDepth?: number; // 00–40: how far it dips at full key level; 40 is silence
+  duckRelease?: number; // 1–10 (hex): rows it takes to come back up; default 4
+}
+
+export const MAX_DUCK_DEPTH = 0x40;
+export const MAX_DUCK_RELEASE = 0x10;
+export const DEFAULT_DUCK_RELEASE = 4;
+/** The depth a track gets when it starts listening to one with none set yet. */
+export const DEFAULT_DUCK_DEPTH = 0x20;
+
+/** The track `track` ducks under, or null when it doesn't duck. */
+export function duckSource(song: Song, track: number): number | null {
+  const t = song.tracks[track];
+  const from = t?.duckFrom;
+  if (from === undefined || from === track || !song.tracks[from] || (t?.duckDepth ?? 0) <= 0) return null;
+  return from;
 }
 
 export interface Pattern {

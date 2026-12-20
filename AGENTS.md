@@ -146,7 +146,7 @@ what you hear.
   slider) so they undo in one step. Screens send `{ type: 'seal' }` when the
   focus moves, which calls `History.seal()` and ends the run.
 - Mute and solo (`setTrack`) are `undoable: false` and don't mark the song dirty.
-  Track volume and pan (`setTrackMix`) are part of the mix: undoable, and saved.
+  Track volume, pan and ducking (`setTrackMix`) are part of the mix: undoable, and saved.
 - Song format changes: add optional fields when you can (see
   `SynthSettings` in `src/core/song.ts`), so old files stay valid with no
   version bump. A breaking change bumps `SONG_FORMAT_VERSION` and adds an
@@ -168,7 +168,7 @@ what you hear.
 - Ctrl+N / Ctrl+P cycle screens as drawn: File, Pattern, Instr, Kits,
   Song, Config (`SCREEN_RING` in `src/tui/app.ts`).
 - Tab / Shift+Tab move between areas of a screen; on Pattern, between tracks.
-  On Pattern, ↑ from row 00 goes up to the track `pan` and `vol` lines
+  On Pattern, ↑ from row 00 goes up to the track `duck`, `pan` and `vol` lines
   (song-wide track mix) instead of wrapping; ↓ comes back.
 - ↑↓ move inside an area, ←→ change the value, Enter acts (edit, type,
   apply, play). What Shift+←→ does depends on the screen: fine steps on
@@ -293,5 +293,5 @@ so a packed or published tarball always matches the source.
   screen to change (or `ESCAPE_MS`) before typing the next key.
 - Comparing long renders with `toEqual` is slow enough to time out under
   a full run. Use `firstDifference()` from `test/helpers.ts`.
-- Track volume and pan are song-wide (`TrackSettings`), not per pattern:
+- Track volume, pan and ducking are song-wide (`TrackSettings`), not per pattern:
   per-note and per-pattern level changes are the volume column and Axy.

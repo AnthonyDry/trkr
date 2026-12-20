@@ -47,10 +47,12 @@ Run one file with `npx vitest run test/<file>.test.ts`.
 - Instrument effects end to end (engine, validation, screen rows):
   `instrument-fx` (per-note: drive, filter, crush, decimate) and `sends`
   (chorus, delay, reverb: echo timing, tails, previews, screen rows).
+  `duck` (sidechain ducking in the engine: depth, release, ghost keys,
+  stems, chains, live and export blocks matching).
 - UI through the harness: `pattern`, `instruments-screen`, `kits-screen`,
   `song-screen`, `config-screen`, `file-screen`, `files` (save, open,
   autosave), `navigation` (Tab, ↑↓ and screen switching), `track-mix`
-  (the Pattern screen's vol and pan lines).
+  (the Pattern screen's vol, pan and duck lines).
 - Whole flows: `first-song` (follows `docs/first-song.md`),
   `song-done-when` (write, save, reopen and export a full song; export
   matches live playback), `cli` (including `examples`, `example`,

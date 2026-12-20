@@ -78,9 +78,21 @@ describe('serializeSong and parseSong', () => {
     ['a null cell', withChange((r) => ((r.patterns as { rows: unknown[][] }[])[0]!.rows[3]![2] = null)), /rows\[3\]\[2\]/],
     ['a note above 127', withChange((r) => ((r.patterns as { rows: { note: number }[][] }[])[0]!.rows[0]![0]!.note = 128)), /note/],
     ['a volume above 40', withChange((r) => ((r.patterns as { rows: { vol: number }[][] }[])[0]!.rows[0]![0]!.vol = 0x41)), /vol/],
+    ['ducking under a track that is not there', withChange((r) => ((r.tracks as { duckFrom: number }[])[0]!.duckFrom = 6)), /tracks\[0\]\.duckFrom/],
+    ['a track ducking under itself', withChange((r) => ((r.tracks as { duckFrom: number }[])[2]!.duckFrom = 2)), /itself/],
+    ['a duck depth above 40', withChange((r) => ((r.tracks as { duckDepth: number }[])[0]!.duckDepth = 0x41)), /duckDepth/],
+    ['a duck release of 0 rows', withChange((r) => ((r.tracks as { duckRelease: number }[])[0]!.duckRelease = 0)), /duckRelease/],
   ])('rejects %s', (_, text, message) => {
     expect(() => parseSong(text)).toThrow(SongFormatError);
     expect(() => parseSong(text)).toThrow(message);
+  });
+
+  it('keeps a track\'s ducking, and opens files without it', () => {
+    const song = createEmptySong();
+    Object.assign(song.tracks[1]!, { duckFrom: 0, duckDepth: 0x28, duckRelease: 6 });
+    const back = parseSong(serializeSong(song));
+    expect(back.tracks[1]).toMatchObject({ duckFrom: 0, duckDepth: 0x28, duckRelease: 6 });
+    expect(back.tracks[0]!.duckFrom).toBeUndefined();
   });
 
   it('accepts note-off cells', () => {

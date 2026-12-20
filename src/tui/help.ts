@@ -62,8 +62,10 @@ function screenSection(screen: HelpScreen): Section {
           ['  on a note', 'clear the cell'],
           ['Enter', 'play from here'],
           ['F9 / F10', 'mute / solo'],
-          ['↑ from row 00', 'track vol & pan'],
+          ['↑ from row 00', 'track vol, pan, duck'],
           ['  there ←→', 'change; Enter types'],
+          ['  duck 1–6', 'duck under that track'],
+          ['  duck [ ]', 'release, in rows'],
         ],
       };
     case 'Instr':

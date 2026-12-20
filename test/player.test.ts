@@ -8,6 +8,7 @@ describe('Player status', () => {
       playing: true,
       position: { order: 2, row: 5 },
       levels: [0.5, 0, 0, 0, 0, 0.25],
+      ducks: [1, 0.5, 1, 1, 1, 1],
       underruns: 3,
       wave: [0, 0.5, -0.5, 1],
       peakLeft: 0.8,

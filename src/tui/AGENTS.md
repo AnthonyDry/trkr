@@ -13,9 +13,11 @@ the whole UI can be tested with `test/app-harness.ts`.
   prompts (`ask()`), save/open/export, autosave in `tick()`, tab bar and
   status bar in `draw()`. `SCREENS` and `SCREEN_RING` define screen order.
 - `screens/pattern.ts`: `PatternScreen`: grid, cursor, note/hex/effect
-  entry, selection, copy/paste, transpose, playhead, and the `vol` and
-  `pan` lines under the track headers (`mix`, `handleMixKey()`), which
-  change song-wide track settings with `setTrackMix()`. `gridLayout()` picks
+  entry, selection, copy/paste, transpose, playhead, and the `vol`, `pan`
+  and `duck` lines under the track headers (`mix`, `MIX_LINES`,
+  `handleMixKey()`, `handleDuckKey()`), which change song-wide track
+  settings with `setTrackMix()`. The duck line's bar shows each track's
+  duck gain from the status (`ducks`). `gridLayout()` picks
   how many tracks fit (at least `MIN_VISIBLE_TRACKS` = 4, scrolling sideways).
 - `screens/instruments.ts`: `InstrumentsScreen`: slot list and edit box.
   A synth or sample gets a stacked box per section (`EDIT_SECTIONS`:
