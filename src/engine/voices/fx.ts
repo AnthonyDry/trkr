@@ -3,7 +3,7 @@
 // Settings arrive in the song's on-screen units (00–40, 0–F); this file
 // turns them into gains, frequencies and step sizes.
 
-import { audibleSettings, DEFAULT_CUTOFF, DEFAULT_RESONANCE, MAX_CUTOFF, MAX_DRIVE, MAX_FILTER_ENV, MAX_RESONANCE, MAX_TONE } from '../../core/instruments';
+import { audibleSettings, DEFAULT_CUTOFF, DEFAULT_RESONANCE, MAX_CRUSH_MIX, MAX_CUTOFF, MAX_DRIVE, MAX_FILTER_ENV, MAX_RESONANCE, MAX_TONE } from '../../core/instruments';
 import type { FilterType, SynthSettings } from '../../core/song';
 
 /** Drive at 40 multiplies the signal by this before clipping. */
@@ -103,6 +103,8 @@ export class InstrumentFx {
   private readonly hold: number;
   private phase = 1;
   private held = 0;
+  /** How much of the crushed sound is heard, 0–1. */
+  private readonly wet: number;
 
   constructor(given: SynthSettings, sampleRate: number) {
     const settings = audibleSettings(given);
@@ -120,6 +122,7 @@ export class InstrumentFx {
     this.step = crush > 0 ? 2 / 2 ** crushBits(crush) : 0;
     const decimate = settings.decimate ?? 0;
     this.hold = decimate > 0 ? decimateHold(decimate) : 1;
+    this.wet = (settings.crushMix ?? MAX_CRUSH_MIX) / MAX_CRUSH_MIX;
     this.pre = this.drive > 0 || this.filter !== null;
     this.post = this.step > 0 || this.hold > 1;
   }
@@ -145,7 +148,7 @@ export class InstrumentFx {
     return v;
   }
 
-  /** Bitcrush, then decimate. */
+  /** Bitcrush, then decimate, mixed with the clean sound by crushMix. */
   after(x: number): number {
     let v = x;
     if (this.step > 0) v = Math.round(v / this.step) * this.step;
@@ -157,6 +160,6 @@ export class InstrumentFx {
       }
       v = this.held;
     }
-    return v;
+    return this.wet === 1 ? v : x + (v - x) * this.wet;
   }
 }

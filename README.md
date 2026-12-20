@@ -196,7 +196,9 @@ it at a useful amount. The effects run in this order on each note:
 4. **Bitcrush** (0–F), after the envelope: fewer bits as it rises, down to
    1 bit at F.
 5. **Decimate** (0–F): holds each sample longer, up to 32 samples at F,
-   for a lo-fi, aliased sound.
+   for a lo-fi, aliased sound. **Mix** (00–40) on the CRUSH chip blends
+   the clean sound back in with bitcrush and decimate; at 40, the
+   default, you hear only the crushed sound.
 
 Then three effects with tails, which keep ringing after the note ends.
 They run on everything the instrument plays, after the track's volume

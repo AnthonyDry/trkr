@@ -26,6 +26,7 @@ export const DEFAULT_RESONANCE = 0x10;
 export const MAX_FILTER_ENV = 0x40;
 export const MAX_CRUSH = 15;
 export const MAX_DECIMATE = 15;
+export const MAX_CRUSH_MIX = 0x40;
 export const MAX_CHORUS = 0x40;
 export const MAX_DELAY = 0x40;
 export const MAX_DELAY_ROWS = 0x10;
@@ -34,7 +35,7 @@ export const MAX_FEEDBACK = 0x40;
 export const DEFAULT_FEEDBACK = 0x20;
 export const MAX_REVERB = 0x40;
 /** Synth settings every kind shares; they carry over when the kind changes. */
-const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb', 'fxOff'] as const;
+const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb', 'fxOff'] as const;
 
 /** Drums in a kit instrument, on notes C-1 to B-1. */
 export const KIT_DRUMS = 12;
@@ -209,6 +210,7 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
     range('filterEnv', -MAX_FILTER_ENV, MAX_FILTER_ENV) ??
     range('crush', 0, MAX_CRUSH) ??
     range('decimate', 0, MAX_DECIMATE) ??
+    range('crushMix', 0, MAX_CRUSH_MIX) ??
     range('chorus', 0, MAX_CHORUS) ??
     range('delay', 0, MAX_DELAY) ??
     range('delayRows', 1, MAX_DELAY_ROWS) ??
