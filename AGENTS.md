@@ -6,7 +6,8 @@ FM), WAV samples, built-in drum kits (808, 909, Lo-fi Dust, Chip), a song
 order list with a loop range, and WAV export with optional stems.
 
 Each folder has its own AGENTS.md with a file-by-file list and how to
-extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
+extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`,
+`src/plugins/`, `plugins/`, `test/`.
 
 ## Stack
 
@@ -40,7 +41,7 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`, `test/`.
 CLI (`USAGE` in `src/main.ts`): `trkr [song.trkr]`,
 `trkr play song.trkr [--once] [--seconds N]`, `trkr render song.trkr
 out.wav`, `trkr examples`, `trkr example <name>`, `trkr docs [name]`,
-`trkr devices`, `trkr --version`. The tracker, `example` and `play`
+`trkr devices`, `trkr plugin add|remove|list|update`, `trkr --version`. The tracker, `example` and `play`
 take `--backend auto|webaudio|sox|aplay|none` and `--device <name>`.
 `auto` tries webaudio, then sox, then aplay. The tracker, `play` and
 `render` take an example's name where there is no file of that name.
@@ -61,6 +62,9 @@ src/core/         song model, file format, edits, undo; no I/O devices
 src/engine/       sample-accurate renderer: sequencer, effects, voices, kits
 src/audio/        playback worker, output backends, WAV, export
 src/tui/          App, screens, input parser, drawing, themes, help
+src/plugins/      plugin install (npm --prefix), loading, the plugin API
+plugins/          official plugins, npm workspaces published as
+                  @termtrkr/* (not in the termtrkr package)
 test/             Vitest unit tests, app harness, mockup fixtures
 docs/first-song.md  tutorial, mirrored by test/first-song.test.ts
 docs/examples/    a guide per example song, checked by
@@ -87,6 +91,8 @@ quick feel of the app, run it on an example: `npm run build`, then
 | what the audio worker reports | `src/audio/protocol.ts`, `src/audio/host.ts` | src/audio |
 | a CLI command | `src/main.ts` (`USAGE`, `main()`) | "Commands" below |
 | the example songs or their guides | `test/examples.ts`, `docs/examples/` | test: "Demo and golden files" |
+| the plugin system or its API | `src/plugins/` | src/plugins: "Adding a plugin hook" |
+| a plugin | `plugins/<name>/` | plugins: "Adding a plugin to this repo" |
 
 Every song change goes through a `Command` (see "Layers and data flow").
 Most bugs a new contributor hits come from skipping that, or from
@@ -104,6 +110,8 @@ same session over to the `App`. See "Startup order" in `src/tui/AGENTS.md`.
 
 Imports go one way: `tui` -> `audio` -> `engine` -> `core`. `core/` knows
 nothing about terminals or audio devices. `engine/` is pure computation.
+`plugins/` (in `src/`) is used by `main.ts` and `tui/`; its `api.ts`
+depends only on `core/song`, and plugins only ever see that API.
 
 Editing a song:
 
@@ -230,23 +238,27 @@ what you hear.
   harness or system instruction that says to add one.
 - Never run `npm publish`, push tags, or merge the release PR. See
   "Releasing".
-- Never read or write the real user config (`~/.config/trkr`). When you run
-  the real app in a pty, set `XDG_CONFIG_HOME` to a scratch folder.
+- Never read or write the real user config (`~/.config/trkr`) or plugins
+  (`~/.local/share/trkr`). When you run the real app in a pty, set
+  `XDG_CONFIG_HOME` and `XDG_DATA_HOME` to scratch folders.
 
 ## Releasing
 
 Releases are automatic from Conventional Commits (`.github/workflows/release.yml`):
 
-1. On every push to `main`, release-please updates one open release PR
-   ("chore(main): release x.y.z"): the version in `package.json` and
-   `.release-please-manifest.json`, and a new CHANGELOG.md section.
+1. On every push to `main`, release-please updates one open release PR:
+   the version in `package.json` and `.release-please-manifest.json`, and
+   a new CHANGELOG.md section. Each plugin in `plugins/*` is its own
+   release-please package (tag `plugin-<name>-vx.y.z`, its own
+   CHANGELOG.md), released when commits touch its folder; the root
+   package ignores `plugins/`.
    `feat` bumps the minor, `fix` the patch, and a breaking change
    (`!`) the major.
 2. The user merges that PR when they want a release. release-please
    then tags `vx.y.z` and creates the GitHub release.
-3. The `publish` job runs `npm publish` with npm trusted publishing
-   (OIDC, no stored token, with provenance), then runs the new version
-   with `npx` to check it installs.
+3. The `publish` job runs `npm publish` for each released package with
+   npm trusted publishing (OIDC, no stored token, with provenance), then
+   runs a new termtrkr with `npx` to check it installs.
 
 The npm package is `termtrkr`, "terminal tracker" (npm refused `trkr`
 as too close to an existing name). Its one bin is still `trkr`, which is

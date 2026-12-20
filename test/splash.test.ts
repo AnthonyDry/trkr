@@ -129,7 +129,7 @@ describe('drawSplash', () => {
     for (let y = 0; y < LOGO_HEIGHT; y++) expect(buf.lines()[top + y]!.slice(left, left + LOGO_WIDTH)).toBe(drawnLogoRow(y));
     expect(find(buf, 'trkr v1.2.3')).toEqual({ x: centred(92, 'trkr v1.2.3'), y: top + LOGO_HEIGHT + 1 });
     expect(find(buf, TAGLINE)).toEqual({ x: centred(92, TAGLINE), y: top + LOGO_HEIGHT + 2 });
-    expect(find(buf, '▰▱▱▱  reading song…')).toEqual({ x: centred(92, '▰▱▱▱  reading song…'), y: top + height - 1 });
+    expect(find(buf, '▰▱▱▱▱  reading song…')).toEqual({ x: centred(92, '▰▱▱▱▱  reading song…'), y: top + height - 1 });
   });
 
   it('still fits the logo on the smallest terminal the app runs in, 70×14', () => {
@@ -163,7 +163,7 @@ describe('drawSplash', () => {
   it('cuts a long progress line to the width', () => {
     const buf = splash(20, 3, state({ step: 'ready', audioError: 'Could not open an audio output.' }));
     const line = buf.lines()[2]!;
-    expect(line.trimEnd()).toBe('▰▰▰▰  no audio: Cou…');
+    expect(line.trimEnd()).toBe('▰▰▰▰▰  no audio: Co…');
   });
 
   it('draws in the theme in use', () => {
@@ -183,7 +183,7 @@ describe('drawSplash', () => {
       const at = find(splash(92, 34, s), '▰')!;
       return splash(92, 34, s).lines()[at.y]!.trim().split('  ')[0];
     };
-    expect(SPLASH_STEPS.map((step) => bar(state({ step })))).toEqual(['▰▱▱▱', '▰▰▱▱', '▰▰▰▱', '▰▰▰▰']);
+    expect(SPLASH_STEPS.map((step) => bar(state({ step })))).toEqual(['▰▱▱▱▱', '▰▰▱▱▱', '▰▰▰▱▱', '▰▰▰▰▱', '▰▰▰▰▰']);
 
     const colourOf = (s: SplashState, text: string) => {
       const buf = splash(92, 34, s);
@@ -202,6 +202,7 @@ describe('progressText', () => {
   it('names each step', () => {
     expect(progressText(state({ step: 'song' }))).toBe('reading song…');
     expect(progressText(state({ step: 'config' }))).toBe('loading config…');
+    expect(progressText(state({ step: 'plugins' }))).toBe('loading plugins…');
     expect(progressText(state({ step: 'audio' }))).toBe('starting audio…');
     expect(progressText(state({ step: 'audio', audio: 'webaudio, USB' }))).toBe('starting audio (webaudio, USB)…');
     expect(progressText(state({ step: 'ready' }))).toBe('ready');

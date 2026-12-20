@@ -106,7 +106,8 @@ push, check a new test against this list:
   `rename` directly.
 - **Config folder.** Windows reads the config from `%APPDATA%\trkr`, not
   `$XDG_CONFIG_HOME`. A test that spawns trkr with a scratch config sets
-  both `XDG_CONFIG_HOME` and `APPDATA` (see `test/e2e.test.ts`).
+  both `XDG_CONFIG_HOME` and `APPDATA` (see `test/e2e.test.ts`). Plugins
+  are in `$XDG_DATA_HOME`, or `%LOCALAPPDATA%` on Windows: set both.
 - **Module paths.** Node won't import an absolute Windows path such as
   `D:\...\x.js` as a specifier. Use `pathToFileURL()`, or a `blob:` URL
   as the webaudio worklet does.
