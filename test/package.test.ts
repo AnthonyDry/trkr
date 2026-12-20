@@ -2,7 +2,7 @@
 // and guides next to dist/, so they must ship with it.
 
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import pkg from '../package.json';
@@ -42,6 +42,29 @@ it('has what the release workflow needs', () => {
   expect(read('.release-please-manifest.json')['.']).toBe(pkg.version);
   const config = read('release-please-config.json') as { packages: Record<string, { 'package-name': string }> };
   expect(config.packages['.']!['package-name']).toBe(pkg.name);
+});
+
+// Each plugin package in plugins/* is released on its own, so
+// release-please and the release workflow must know about every one.
+it('releases every plugin package', () => {
+  const root = join(import.meta.dirname, '..');
+  const read = (f: string) => JSON.parse(readFileSync(join(root, f), 'utf8')) as Record<string, unknown>;
+  const manifest = read('.release-please-manifest.json');
+  const config = read('release-please-config.json') as { packages: Record<string, { 'package-name': string }> };
+  const workflow = readFileSync(join(root, '.github', 'workflows', 'release.yml'), 'utf8');
+  const rootLicense = pkg.license;
+  const plugins = readdirSync(join(root, 'plugins'), { withFileTypes: true }).filter((d) => d.isDirectory());
+  expect(plugins.length).toBeGreaterThan(0);
+  for (const { name } of plugins) {
+    const path = `plugins/${name}`;
+    const pkg = read(`${path}/package.json`) as { name: string; version: string; license: string; publishConfig?: { access: string } };
+    expect(config.packages[path]?.['package-name']).toBe(pkg.name);
+    expect(manifest[path]).toBe(pkg.version);
+    expect(workflow).toContain(`npm publish --workspace ${path}`);
+    expect(pkg.name.startsWith('@termtrkr/')).toBe(true);
+    expect(pkg.publishConfig?.access).toBe('public');
+    expect(pkg.license).toBe(rootLicense);
+  }
 });
 
 // package.json is what npm and the registry show, LICENSE is what ships:

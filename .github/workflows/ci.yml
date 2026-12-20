@@ -28,6 +28,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run build
+      - run: npm run build:plugins
 
       # Install the packed tarball the way users will get it, and run it.
       - name: Pack and run with npx
@@ -46,6 +47,21 @@ jobs:
           npx --yes --package "$tarball" trkr render acid-909 acid.wav
           test -s acid.wav
           npx --yes --package "$tarball" trkr docs dusty-tape | grep -q "Inside dusty-tape"
+
+      # Plugins install with the real npm into a scratch data folder
+      # (LOCALAPPDATA on Windows), and list what they add.
+      - name: Install a plugin
+        shell: bash
+        run: |
+          tarball="$PWD/$(ls termtrkr-*.tgz)"
+          (cd plugins/tools && npm pack --pack-destination "$RUNNER_TEMP")
+          plugin="$RUNNER_TEMP/$(cd "$RUNNER_TEMP" && ls termtrkr-plugin-tools-*.tgz)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" LOCALAPPDATA="$RUNNER_TEMP/data"
+          cd "$RUNNER_TEMP"
+          npx --yes --package "$tarball" trkr plugin add "$plugin"
+          npx --yes --package "$tarball" trkr plugin list | grep -q "pattern tools: euclid"
+          npx --yes --package "$tarball" trkr plugin remove tools
+          npx --yes --package "$tarball" trkr plugin list | grep -q "No plugins installed"
 
       # The fallback output: with sox installed, trkr can pipe audio into it.
       - name: Run with sox

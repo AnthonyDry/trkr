@@ -2,7 +2,8 @@ name: Release
 
 # release-please keeps a release PR open on main. Merging it tags the
 # version and creates a GitHub release, and then this workflow publishes
-# that version to npm.
+# that version to npm. termtrkr (the root) and the plugin packages in
+# plugins/* are released separately, each when it has changes.
 on:
   push:
     branches: [main]
@@ -15,8 +16,12 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     outputs:
+      any: ${{ steps.rp.outputs.releases_created }}
+      # The root package's outputs have no path prefix.
       created: ${{ steps.rp.outputs.release_created }}
       version: ${{ steps.rp.outputs.version }}
+      api: ${{ steps.rp.outputs['plugins/api--release_created'] }}
+      tools: ${{ steps.rp.outputs['plugins/tools--release_created'] }}
     steps:
       # A PR opened with the default GITHUB_TOKEN doesn't start other
       # workflows, so CI would never run on the release PR. A PAT does.
@@ -29,7 +34,7 @@ jobs:
 
   publish:
     needs: release-please
-    if: needs.release-please.outputs.created == 'true'
+    if: needs.release-please.outputs.any == 'true'
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -53,9 +58,15 @@ jobs:
       - run: npm run typecheck
       - run: npm run test:unit
       # prepack builds dist/ from the bumped package.json.
-      - run: npm publish
+      - if: needs.release-please.outputs.created == 'true'
+        run: npm publish
+      - if: needs.release-please.outputs.api == 'true'
+        run: npm publish --workspace plugins/api
+      - if: needs.release-please.outputs.tools == 'true'
+        run: npm publish --workspace plugins/tools
 
       - name: Run the published package with npx
+        if: needs.release-please.outputs.created == 'true'
         shell: bash
         env:
           VERSION: ${{ needs.release-please.outputs.version }}

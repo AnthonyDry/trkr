@@ -18,7 +18,18 @@
   ],
   "packages": {
     ".": {
-      "package-name": "termtrkr"
+      "package-name": "termtrkr",
+      "exclude-paths": ["plugins"]
+    },
+    "plugins/api": {
+      "package-name": "@termtrkr/plugin-api",
+      "component": "plugin-api",
+      "include-component-in-tag": true
+    },
+    "plugins/tools": {
+      "package-name": "@termtrkr/plugin-tools",
+      "component": "plugin-tools",
+      "include-component-in-tag": true
     }
   }
 }
