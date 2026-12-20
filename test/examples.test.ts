@@ -7,7 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseSong, serializeSong } from '../src/core/serialize';
-import type { Instrument, Song } from '../src/core/song';
+import { duckSource, type Instrument, type Song } from '../src/core/song';
 import { Engine } from '../src/engine/engine';
 import { songLengthFrames } from '../src/engine/sequencer';
 import { FM_RATIOS, MAX_SWEEP_STEPS, SWEEP_UNIT } from '../src/tui/screens/instrument-params';
@@ -93,6 +93,11 @@ describe('the examples together', () => {
     const insts = instruments(await all());
     expect(new Set(insts.map((i) => i.kind))).toEqual(new Set(['pulse', 'wave', 'noise', 'fm', 'sample', 'analog', 'kit']));
     expect(new Set(insts.flatMap((i) => (i.kind === 'kit' ? [i.kit.id] : [])))).toEqual(new Set(['808', '909', 'lofi', 'chip']));
+  });
+
+  it('use sidechain ducking', async () => {
+    const ducking = (await all()).flatMap((s) => s.tracks.filter((t, i) => duckSource(s, i) !== null && t.duckRelease !== undefined));
+    expect(ducking.length).toBeGreaterThan(0);
   });
 
   it('use every pattern command', async () => {
