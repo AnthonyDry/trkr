@@ -34,7 +34,7 @@ jobs:
         shell: bash
         run: |
           npm pack
-          tarball="$PWD/$(ls trkr-*.tgz)"
+          tarball="$PWD/$(ls termtrkr-*.tgz)"
           echo "tarball size: $(du -h "$tarball" | cut -f1)"
           cd "$RUNNER_TEMP"
           npx --yes --package "$tarball" trkr --version

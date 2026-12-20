@@ -63,7 +63,7 @@ jobs:
           cd "$RUNNER_TEMP"
           # The registry can take a moment to serve a new version.
           for i in 1 2 3 4 5 6; do
-            out=$(npx --yes "trkr@$VERSION" --version 2>/dev/null) && break
+            out=$(npx --yes "termtrkr@$VERSION" --version 2>/dev/null) && break
             sleep 20
           done
           echo "got: $out"
