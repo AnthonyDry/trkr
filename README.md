@@ -21,7 +21,7 @@ and drum kits. Songs export to WAV.
 ## Install
 
 ```sh
-npx trkr
+npx termtrkr
 ```
 
 That opens the tracker with a new song. New to trackers? Start with
@@ -33,12 +33,14 @@ to 256 colours by itself.
 To keep it installed:
 
 ```sh
-npm install -g trkr
+npm install -g termtrkr
 ```
+
+The npm package is `termtrkr`, and the command it installs is `trkr`.
 
 Releases and their notes are on
 [GitHub](https://github.com/AnthonyDry/trkr/releases) and in
-[CHANGELOG.md](CHANGELOG.md). `npx trkr@latest` picks up a new version.
+[CHANGELOG.md](CHANGELOG.md). `npx termtrkr@latest` picks up a new version.
 
 ## Use
 

@@ -8,7 +8,7 @@ keys for your layout.
 Start trkr with a name for the song:
 
 ```sh
-npx trkr my-song.trkr
+npx termtrkr my-song.trkr
 ```
 
 If the file doesn't exist yet, trkr makes it the first time you save.

@@ -247,6 +247,10 @@ Releases are automatic from Conventional Commits (`.github/workflows/release.yml
    (OIDC, no stored token, with provenance), then runs the new version
    with `npx` to check it installs.
 
+The npm package is `termtrkr`, "terminal tracker" (npm refused `trkr`
+as too close to an existing name). Its one bin is still `trkr`, which is
+what `npx termtrkr` runs.
+
 Config: `release-please-config.json` and `.release-please-manifest.json`.
 The workflow needs a `RELEASE_PLEASE_TOKEN` secret (a PAT), because PRs
 opened with the default token don't start CI. `prepack` builds `dist/`,

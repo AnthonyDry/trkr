@@ -35,6 +35,8 @@ it('has what the release workflow needs', () => {
   const read = (f: string) => JSON.parse(readFileSync(join(root, f), 'utf8')) as Record<string, unknown>;
   expect(pkg.repository.url).toBe('git+https://github.com/AnthonyDry/trkr.git');
   expect(pkg.publishConfig.access).toBe('public');
+  // `npx termtrkr` runs the package's only bin, whatever its name.
+  expect(pkg.bin).toEqual({ trkr: 'dist/cli.js' });
   // A published tarball must never carry a stale dist/.
   expect(pkg.scripts.prepack).toBe('npm run build');
   expect(read('.release-please-manifest.json')['.']).toBe(pkg.version);
