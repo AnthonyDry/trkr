@@ -22,6 +22,13 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
   base64 16-bit PCM. `upgrade()` pads version 1 songs to 6 tracks.
 - `edits.ts`: `SongEdit` (plain data) and `applyEdit()`. The UI and the
   audio worker both apply the same edits to their own copies.
+- `presets.ts`: `PRESETS`, a few ready-made sounds per synth kind (not
+  kits), each a name (at most `MAX_NAME`), a line on it and settings over
+  a new instrument of the kind (`undefined` removes one). `applyPreset()`
+  replaces every setting but the name (and a sample's sample, root note
+  and loop); `presetIndex()` finds the preset an instrument matches.
+  Keep values on the steps the Instruments screen's sliders use;
+  `test/presets.test.ts` checks it.
 - `commands.ts`: `Command { edits, inverse, undoable, mergeKey? }`, the
   command builders (`setCell`, `setCells`, `setInstrument`, `loadSample`,
   `setSongInfo`, `setOrder`, `setOrderPattern`, `addPattern`,
