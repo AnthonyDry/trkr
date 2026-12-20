@@ -54,6 +54,9 @@ exports match what you hear.
   `analog.ts`: one voice per instrument kind. `AnalogVoice` mixes three
   band-limited oscillators and seeded noise; with `lfo` on, oscillator
   3 is an LFO that bends the pitch and sets `cutoffShift`.
+  `super.ts`: `SuperVoice`, a unison stack of up to 7 detuned
+  oscillators morphing from sine through triangle, saw and square to a
+  thin pulse, plus a sub sine an octave down.
 - `voices/index.ts`: `createVoice()`, the kind -> voice switch.
 - `kits/drums.ts`: the 12 `DRUM_ROLES` in fixed order on notes C-1..B-1
   (`FIRST_DRUM_NOTE = 24`), `KitDefinition`, `STANDARD_MIX`, `drumSettings()`.

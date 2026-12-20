@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createInstrument, WAVE_PRESETS } from '../src/core/instruments';
-import type { FmInstrument, Instrument, NoiseInstrument, Sample, SampleInstrument, WaveInstrument } from '../src/core/song';
+import type { SuperInstrument, FmInstrument, Instrument, NoiseInstrument, Sample, SampleInstrument, WaveInstrument } from '../src/core/song';
 import { createVoice } from '../src/engine/voices';
+import { morph, unisonCents } from '../src/engine/voices/super';
 import { NoiseVoice } from '../src/engine/voices/noise';
 import { SYNTH_LEVEL, VIBRATO_HZ } from '../src/engine/voices/synth';
 import { peak, rms, SQUARE } from './helpers';
@@ -170,6 +171,112 @@ describe('sample voice', () => {
   });
 });
 
+describe('super voice', () => {
+  /** One plain saw: no stack, no sub, no filter. */
+  const superSynth = (over: Partial<SuperInstrument> = {}): SuperInstrument => ({
+    kind: 'super',
+    name: 'a',
+    env: HOLD,
+    shape: 0x20,
+    unison: 1,
+    spread: 0,
+    sub: 0,
+    ...over,
+  });
+  /** How strong the `hz` component of `s` is, as a peak amplitude. */
+  const amplitudeAt = (s: Float32Array, hz: number) => {
+    let re = 0;
+    let im = 0;
+    s.forEach((v, i) => {
+      re += v * Math.cos((2 * Math.PI * hz * i) / RATE);
+      im += v * Math.sin((2 * Math.PI * hz * i) / RATE);
+    });
+    return (2 * Math.hypot(re, im)) / s.length;
+  };
+  /** The size of sample-to-sample steps against the signal's size: higher is brighter. */
+  const edge = (s: Float32Array) => rms(s.map((v, i) => (i ? v - s[i - 1]! : 0))) / rms(s);
+  /** The loudest 25 ms window of `s` over the quietest: 11 cycles of A-4 each. */
+  const wobble = (s: Float32Array) => {
+    const w = Math.round(RATE / 40);
+    const levels = Array.from({ length: Math.floor(s.length / w) }, (_, k) => rms(s.subarray(k * w, (k + 1) * w)));
+    return Math.max(...levels) / Math.min(...levels);
+  };
+
+  it('plays a saw at the note frequency, centred on zero', () => {
+    const out = render(superSynth(), 69);
+    expect(risingCrossings(out)).toBeGreaterThanOrEqual(439);
+    expect(risingCrossings(out)).toBeLessThanOrEqual(441);
+    expect(Math.abs(mean(out))).toBeLessThan(0.01);
+    expect(peak(out)).toBeGreaterThan(0.9 * SYNTH_LEVEL);
+  });
+
+  it('morphs from sine through triangle and saw to square and a thin pulse', () => {
+    const dt = 1 / 64;
+    const t = 0.3;
+    expect(morph(0x00, t, dt)).toBeCloseTo(Math.sin(2 * Math.PI * t), 10);
+    expect(morph(0x10, t, dt)).toBeCloseTo(4 * t - 1, 10);
+    expect(morph(0x20, t, dt)).toBeCloseTo(2 * t - 1, 10);
+    expect(morph(0x30, t, dt)).toBeCloseTo(1, 10);
+    expect(morph(0x30, 0.7, dt)).toBeCloseTo(-1, 10);
+    // Halfway from sine to triangle is half of each.
+    expect(morph(0x08, t, dt)).toBeCloseTo((Math.sin(2 * Math.PI * t) + 4 * t - 1) / 2, 10);
+    // At 40 the pulse is high for a tenth of the cycle, and still centred.
+    const thin = render(superSynth({ shape: 0x40 }), 60);
+    expect(Math.abs(mean(thin))).toBeLessThan(0.01);
+    expect(thin.filter((v) => v > 0.5 * SYNTH_LEVEL).length / thin.length).toBeCloseTo(0.1, 1);
+  });
+
+  it('tunes the unison stack evenly across the spread', () => {
+    expect(unisonCents(1, 0x40)).toEqual([0]);
+    expect(unisonCents(3, 0x40)).toEqual([-50, 0, 50]);
+    expect(unisonCents(5, 0x20)).toEqual([-25, -12.5, 0, 12.5, 25]);
+    expect(unisonCents(7, 0)).toEqual(new Array(7).fill(0));
+  });
+
+  it('beats when the stack is spread, and keeps about the same loudness', () => {
+    const one = render(superSynth({ shape: 0 }), 69);
+    const stack = render(superSynth({ shape: 0, unison: 5, spread: 0x20 }), 69);
+    expect(wobble(one)).toBeLessThan(1.05);
+    expect(wobble(stack)).toBeGreaterThan(1.5);
+    expect(rms(stack) / rms(one)).toBeGreaterThan(0.6);
+    expect(rms(stack) / rms(one)).toBeLessThan(1.6);
+  });
+
+  it('adds a sine an octave below with SUB', () => {
+    const dry = render(superSynth({ shape: 0 }), 69);
+    const sub = render(superSynth({ shape: 0, sub: 0x40 }), 69);
+    expect(amplitudeAt(dry, 220)).toBeLessThan(0.01);
+    expect(amplitudeAt(sub, 220)).toBeCloseTo((SYNTH_LEVEL * 1) / 1.5, 2);
+    expect(amplitudeAt(sub, 440)).toBeCloseTo(SYNTH_LEVEL / 1.5, 2);
+  });
+
+  it('runs through the filter, moved by the filter envelope', () => {
+    // The volume holds, while the filter envelope falls to nothing in 50 ms.
+    const pluck = superSynth({ filter: 'lowpass', cutoff: 0x10, filterEnv: 0x40, cutoffEnv: { attack: 0, decay: 0.05, sustain: 0, release: 0 } });
+    const out = render(pluck, 45);
+    const early = edge(out.subarray(0, RATE / 100));
+    const late = edge(out.subarray(RATE / 2, RATE / 2 + RATE / 100));
+    expect(early).toBeGreaterThan(3 * late);
+    // With a filter envelope that holds, the sound stays bright.
+    const open = render({ ...pluck, cutoffEnv: HOLD }, 45);
+    expect(edge(open.subarray(RATE / 2, RATE / 2 + RATE / 100))).toBeGreaterThan(3 * late);
+  });
+
+  it('closes the filter envelope on note off along with the volume', () => {
+    const inst = superSynth({ env: { attack: 0, decay: 0, sustain: 1, release: 0.5 }, filter: 'lowpass', cutoff: 0x10, filterEnv: 0x40, cutoffEnv: { attack: 0, decay: 0, sustain: 1, release: 0.05 } });
+    const voice = createVoice(inst, RATE)!;
+    voice.noteOn(45);
+    const out = new Float32Array(RATE / 2);
+    voice.render(out, 0, RATE / 4);
+    voice.noteOff();
+    voice.render(out, RATE / 4, RATE / 4);
+    const before = edge(out.subarray(RATE / 4 - RATE / 100, RATE / 4));
+    const after = edge(out.subarray(RATE / 4 + RATE / 10, RATE / 4 + RATE / 10 + RATE / 100));
+    expect(voice.active).toBe(true);
+    expect(before).toBeGreaterThan(3 * after);
+  });
+});
+
 describe('settings every synth voice shares', () => {
   it('scales by the instrument volume', () => {
     const full = peak(render(SQUARE, 60));
@@ -198,7 +305,7 @@ describe('settings every synth voice shares', () => {
   });
 
   it('applies to every synth kind', () => {
-    for (const kind of ['pulse', 'wave', 'fm'] as const) {
+    for (const kind of ['pulse', 'wave', 'fm', 'super'] as const) {
       const base = { ...createInstrument(kind, kind), env: HOLD };
       expect(peak(render({ ...base, volume: 0 } as Instrument, 60)), kind).toBe(0);
     }

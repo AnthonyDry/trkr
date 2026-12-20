@@ -33,8 +33,12 @@ import {
   MAX_OSC_PITCH,
   MAX_RESONANCE,
   MAX_REVERB,
+  MAX_SHAPE,
+  MAX_SPREAD,
+  MAX_SUB,
   MAX_TONE,
   MAX_TRANSPOSE,
+  MAX_UNISON,
   MAX_VIBRATO,
   WAVE_PRESETS,
 } from '../../core/instruments';
@@ -197,6 +201,42 @@ const index = slider('index', 'INDEX', {
   coarse: 4,
   format: hex2,
 });
+type Super = Extract<Instrument, { kind: 'super' }>;
+const superSynth = (inst: Instrument) => inst as Super;
+/** Names for the SHAPE values that land exactly on a waveform. */
+const SHAPE_NAMES: Record<number, string> = { 0x00: 'sin', 0x10: 'tri', 0x20: 'saw', 0x30: 'sqr', 0x40: 'pls' };
+const superShape = slider('morph', 'SHAPE', {
+  get: (i) => (i.kind === 'super' ? i.shape : 0),
+  set: (i, v) => ({ ...superSynth(i), shape: v }),
+  min: 0,
+  max: MAX_SHAPE,
+  coarse: 4,
+  format: (v) => SHAPE_NAMES[v] ?? hex2(v),
+});
+const unison = slider('unison', 'UNISON', {
+  get: (i) => (i.kind === 'super' ? i.unison : 1),
+  set: (i, v) => ({ ...superSynth(i), unison: v }),
+  min: 1,
+  max: MAX_UNISON,
+  format: hex2,
+});
+const spread = slider('spread', 'SPREAD', {
+  get: (i) => (i.kind === 'super' ? i.spread : 0),
+  set: (i, v) => ({ ...superSynth(i), spread: v }),
+  min: 0,
+  max: MAX_SPREAD,
+  coarse: 4,
+  format: hex2,
+});
+const sub = slider('sub', 'SUB', {
+  get: (i) => (i.kind === 'super' ? i.sub : 0),
+  set: (i, v) => ({ ...superSynth(i), sub: v }),
+  min: 0,
+  max: MAX_SUB,
+  coarse: 4,
+  format: hex2,
+});
+
 /** Activated with Enter, which asks for a WAV file. */
 export const sampleFile: Control = {
   id: 'sample',
@@ -555,6 +595,8 @@ export function controlsFor(inst: Instrument): [Control | null, Control | null][
       return [[mode, volume], [null, transpose], [vibrato, detune]];
     case 'fm':
       return [[ratio, volume], [index, transpose], [vibrato, detune]];
+    case 'super':
+      return [[superShape, volume], [unison, transpose], [spread, detune], [sub, vibrato]];
     case 'sample':
       return [[sampleFile, volume], [root, transpose], [loop, detune]];
     case 'analog':

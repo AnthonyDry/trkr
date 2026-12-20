@@ -23,6 +23,29 @@ describe('createInstrument', () => {
     expect(fm.kind === 'fm' && fm.env).not.toBe(pulse.env); // a copy
   });
 
+  it('makes a super bass with a low-pass filter that opens on each note', () => {
+    expect(createInstrument('super', 'bass')).toMatchObject({
+      kind: 'super',
+      shape: 0x20,
+      unison: 3,
+      spread: 0x10,
+      sub: 0x20,
+      filter: 'lowpass',
+      cutoff: 0x14,
+      filterEnv: 0x18,
+      cutoffEnv: { attack: 0, decay: 0.25, sustain: 0.1, release: 0.15 },
+    });
+  });
+
+  it('keeps a filter set on the old kind when changing to super', () => {
+    const pulse = { ...createInstrument('pulse', 'p'), filter: 'highpass' as const, cutoff: 0x08 };
+    const sup = createInstrument('super', 'p', pulse);
+    expect(sup).toMatchObject({ filter: 'highpass', cutoff: 0x08 });
+    // None of the bass filter's settings mix into the old filter.
+    expect(sup.resonance).toBeUndefined();
+    expect(sup.cutoffEnv).toBeUndefined();
+  });
+
   it('has wave presets of 32 steps from 0 to 15', () => {
     for (const p of WAVE_PRESETS) {
       expect(p.table).toHaveLength(32);
@@ -61,9 +84,9 @@ describe('instruments in song files', () => {
     const song = createEmptySong();
     SYNTH_KINDS.forEach((kind, i) => (song.instruments[i + 1] = { ...createInstrument(kind, kind), vibrato: 3, detune: -7 }));
     song.samples.push({ name: 'click', rate: 22050, data: Float32Array.from([0, 0.5, -0.5]) });
-    song.instruments[5] = { ...createInstrument('sample', 'click'), sample: 0, loop: [0, 3] };
+    song.instruments[SYNTH_KINDS.indexOf('sample') + 1] = { ...createInstrument('sample', 'click'), sample: 0, loop: [0, 3] };
     const back = parseSong(serializeSong(song));
-    expect(back.instruments.slice(0, 6)).toEqual(song.instruments.slice(0, 6));
+    expect(back.instruments.slice(0, SYNTH_KINDS.length + 1)).toEqual(song.instruments.slice(0, SYNTH_KINDS.length + 1));
     expect(back.samples[0]!.rate).toBe(22050);
   });
 
@@ -82,6 +105,11 @@ describe('instruments in song files', () => {
     expect(bad({ ...createInstrument('sample', 's'), sample: 4 })).toThrow(/sample must be/);
     expect(bad({ ...createInstrument('noise', 'n'), short: 'yes' })).toThrow(/short must be/);
     expect(bad({ ...createInstrument('fm', 'f'), modEnv: null })).toThrow(/modEnv/);
+    expect(bad({ ...createInstrument('super', 'a'), unison: 0 })).toThrow(/unison must be a whole number from 1 to 7/);
+    expect(bad({ ...createInstrument('super', 'a'), unison: 8 })).toThrow(/unison must be/);
+    expect(bad({ ...createInstrument('super', 'a'), shape: 0x41 })).toThrow(/shape must be/);
+    expect(bad({ ...createInstrument('super', 'a'), spread: 1.5 })).toThrow(/spread must be/);
+    expect(bad({ ...createInstrument('super', 'a'), sub: -1 })).toThrow(/sub must be/);
     expect(bad({ ...createInstrument('sample', 's'), sample: -1, loop: [5, 2] })).toThrow(/loop must be/);
   });
 

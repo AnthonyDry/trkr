@@ -35,7 +35,7 @@ function envelopeFromValues(a: number, d: number, s: number, r: number) {
 //   (x >= 31) is checked row by row against where those rows moved, below;
 //   the new boxes are checked in test/instrument-fx.test.ts and
 //   test/navigation.test.ts.
-// - The TYPE row has a seventh type, analog, which only fits at this width
+// - The TYPE row has two more types, super and analog, which only fit at this width
 //   with shorter TYPE and NAME labels, so those two rows are not compared;
 //   test/instruments-screen.test.ts checks them.
 const INSTRUMENT_DIFFERENCES = (x: number, y: number) => (y >= 4 && x >= 31) || (y === 22 && x < 30);

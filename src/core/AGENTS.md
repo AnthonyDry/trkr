@@ -29,8 +29,8 @@ touches a terminal or an audio device. `serialize.ts` uses Node's
   `setTrackMix` for volume and pan (undoable, merged per setting)) and
   `History` (undo, redo, merge, `seal()`).
 - `instruments.ts`: instrument kinds, `createInstrument()` (keeps the
-  envelope and synth settings when switching kind; a new analog gets
-  the ladder filter unless the old instrument had a filter),
+  envelope and synth settings when switching kind; a new analog or
+  super gets a filter unless the old instrument had a filter),
   `createKitInstrument()`, `ANALOG_WAVES`,
   `WAVE_PRESETS`, `firstFreeSlot()`, `patternsUsing()`, and
   `instrumentProblem()`, the per-kind validation `parseSong()` uses.

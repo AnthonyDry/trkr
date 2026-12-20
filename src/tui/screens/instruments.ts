@@ -67,6 +67,46 @@ export type EditSection = (typeof EDIT_SECTIONS)[number];
 
 const ids = (rows: [Control | null, Control | null][]): string[] => rows.flat().filter((c): c is Control => c !== null).map((c) => c.id);
 
+/** Columns the TYPE label takes, before the first kind. */
+const TYPE_LABEL = 5;
+
+/**
+ * Which kinds the TYPE row shows in `room` columns. Each kind is a chip
+ * two wider than its name. They sit a space apart when they all fit, side
+ * by side when only that fits, and otherwise the row shows as many as fit
+ * around the selected one, keeping a column each side for the ‹ › marks
+ * that say there are more. So the row works at any width.
+ */
+export function typeWindow(kinds: readonly string[], selected: number, room: number): { first: number; last: number; gap: boolean } {
+  const chip = (i: number) => kinds[i]!.length + 2;
+  const all = kinds.reduce((n, _, i) => n + chip(i), 0);
+  if (all + kinds.length - 1 <= room) return { first: 0, last: kinds.length - 1, gap: true };
+  if (all <= room) return { first: 0, last: kinds.length - 1, gap: false };
+  const at = Math.max(0, Math.min(kinds.length - 1, selected));
+  let first = at;
+  let last = at;
+  const used = () => {
+    let n = 0;
+    for (let i = first; i <= last; i++) n += chip(i);
+    return n + (first > 0 ? 1 : 0) + (last < kinds.length - 1 ? 1 : 0);
+  };
+  // Grow to the right first, then the left, while the next kind still fits.
+  for (let grew = true; grew; ) {
+    grew = false;
+    if (last < kinds.length - 1) {
+      last++;
+      if (used() <= room) grew = true;
+      else last--;
+    }
+    if (first > 0) {
+      first--;
+      if (used() <= room) grew = true;
+      else first++;
+    }
+  }
+  return { first, last, gap: false };
+}
+
 /** True for a name trkr gave the instrument itself, which follows its type or kit. */
 function isDefaultName(name: string, kits: readonly KitDefinition[]): boolean {
   return (INSTRUMENT_KINDS as readonly string[]).includes(name) || kits.some((k) => name === `${k.name} kit`);
@@ -449,7 +489,7 @@ export class InstrumentsScreen {
     if (!inst || inst.kind === 'kit') {
       // An empty slot or a kit has one box: there is nothing to filter or shape.
       const title = inst ? `EDIT · ${hex2(this.slot)} ${inst.name}` : `EDIT · ${hex2(this.slot)}`;
-      const edit = this.plainRows(colour);
+      const edit = this.plainRows(colour, inner);
       while (edit.length < list.length) edit.push({ segs: [] });
       const box = boxColours(this.area === 'edit');
       drawBox(buf, x, top + 2, editWidth, title, box.title, edit, box.border);
@@ -458,8 +498,10 @@ export class InstrumentsScreen {
 
     // A synth or sample gets a box per section, stacked, so Tab moves the
     // accent border from box to box. On short terminals the graph gives up
-    // rows first (down to one), then the preview line, then the graph's axis.
-    // On tall ones the graph grows, and the ENVELOPE box runs down level with the list.
+    // rows first (down to one), then the preview line, then the graph's axis,
+    // and last the graph's final row (super's fourth row of sliders needs
+    // it at 26 rows). On tall ones the graph grows, and the ENVELOPE box
+    // runs down level with the list.
     const room = buf.height - top - 4;
     const table = this.focus === 'table' && inst.kind === 'wave';
     // The wave table is a SOUND setting, but its keys work on the graph, so that box gets the border.
@@ -483,7 +525,7 @@ export class InstrumentsScreen {
     const spare = room - present.reduce((n, section) => n + sectionRows(section, 1, false, false).length + 2, 0);
     const axis = spare >= 1;
     const showPreview = this.prompt !== null || spare >= 2;
-    const graphRows = 1 + Math.max(0, Math.min(MAX_GRAPH_ROWS - 1, spare - 2));
+    const graphRows = spare < 0 ? 0 : 1 + Math.max(0, Math.min(MAX_GRAPH_ROWS - 1, spare - 2));
     const boxes: [string, BoxRow[], ReturnType<typeof boxColours>][] = present.map((section) => {
       const title =
         section === 'sound' ? `SOUND · ${hex2(this.slot)} ${inst.name}` : section === 'env' && table ? 'WAVE TABLE' : section === 'env' && this.focus.startsWith('flt.') ? 'ENVELOPE · FILTER' : BOX_TITLES[section];
@@ -539,14 +581,19 @@ export class InstrumentsScreen {
     return [text, focused ? T.bright : T.label, T.bg, focused];
   }
 
-  private typeRow(colour: string): Segment[] {
+  /** The TYPE row; `width` is the room inside the box. */
+  private typeRow(colour: string, width: number): Segment[] {
     const inst = this.instrument;
-    // Seven types only just fit in the box at 92 columns, so the labels are short.
     const row: Segment[] = [this.label('TYPE ', this.lit === 'type')];
-    INSTRUMENT_KINDS.forEach((kind, i) => {
-      if (i) row.push([' ', T.text, T.bg]);
+    const at = inst ? INSTRUMENT_KINDS.indexOf(inst.kind) : 0;
+    const { first, last, gap } = typeWindow(INSTRUMENT_KINDS, at, width - TYPE_LABEL);
+    if (first > 0) row.push(['‹', T.accent, T.bg, true]);
+    for (let i = first; i <= last; i++) {
+      const kind = INSTRUMENT_KINDS[i]!;
+      if (i > first && gap) row.push([' ', T.text, T.bg]);
       row.push(inst?.kind === kind ? [` ${kind} `, T.bg, colour, true] : [` ${kind} `, T.label, T.chip]);
-    });
+    }
+    if (last < INSTRUMENT_KINDS.length - 1) row.push(['›', T.accent, T.bg, true]);
     return row;
   }
 
@@ -556,11 +603,11 @@ export class InstrumentsScreen {
   }
 
   /** The single edit box of an empty slot or a kit. */
-  private plainRows(colour: string): BoxRow[] {
+  private plainRows(colour: string, width: number): BoxRow[] {
     const inst = this.instrument;
     const rows: BoxRow[] = [];
     const add = (...segs: Segment[]) => rows.push({ segs });
-    add(...this.typeRow(colour));
+    add(...this.typeRow(colour, width));
     add();
     if (!inst) {
       add(['Empty slot.', T.bright, T.bg, true]);
@@ -593,7 +640,7 @@ export class InstrumentsScreen {
 
   /** The SOUND box: type, name, the kind's sliders, and the preview line (or the WAV path being typed). */
   private soundRows(inst: Exclude<Instrument, { kind: 'kit' }>, colour: string, width: number, preview: boolean): BoxRow[] {
-    const rows: BoxRow[] = [{ segs: this.typeRow(colour) }, { segs: this.nameRow(inst) }, ...this.gridRows(controlsFor(inst), inst, colour)];
+    const rows: BoxRow[] = [{ segs: this.typeRow(colour, width) }, { segs: this.nameRow(inst) }, ...this.gridRows(controlsFor(inst), inst, colour)];
     if (this.prompt !== null) {
       rows.push({ segs: [['FILE     ', T.bright, T.bg, true], [this.prompt.slice(-(width - 10)), T.bright, T.bg], [' ', T.bg, T.bright]] });
     } else if (preview) {
