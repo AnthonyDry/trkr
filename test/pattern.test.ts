@@ -389,6 +389,21 @@ describe('the app', () => {
     expect(app.pattern.row).toBe(0x21);
   });
 
+  it('keeps the bar and beat band inside the grid’s outer borders', () => {
+    const { app } = setup();
+    app.pattern.row = 1;
+    const buf = screenText(app);
+    const y = buf.lines().findIndex((l) => l.startsWith(' 00 '));
+    const line = buf.lines()[y]!;
+    const borders = [...line].flatMap((ch, x) => (ch === '│' ? [x] : []));
+    const tracks = gridLayout(buf.width).tracks;
+    expect(borders).toHaveLength(tracks + 1);
+    expect(buf.get(borders[0]!, y).bg).toBe(NIGHT.bg);
+    expect(buf.get(borders.at(-1)!, y).bg).toBe(NIGHT.bg);
+    for (const x of borders.slice(1, -1)) expect(buf.get(x, y).bg).toBe(NIGHT.bar);
+    expect(buf.get(borders[0]! + 1, y).bg).toBe(NIGHT.bar);
+  });
+
   it('lights meter segments by level', () => {
     expect([0, 0.001, 0.02, 0.1, 0.3, 0.6, 1].map(meterSegments)).toEqual([0, 0, 1, 3, 5, 6, 6]);
   });

@@ -186,6 +186,10 @@ function sidebarBelowOutput(buf: CellBuffer, expected: Fixture): string[] {
 const GRID_WIDTH = 69;
 const MIX_LINES = 3;
 const GRID_MOVED = (x: number, y: number) => x < GRID_WIDTH && y >= 6 && y <= 31;
+// In the mockups the grid's outer │ borders took the row's background, so
+// bar, beat, cursor and playhead bands spilled past the box. They now keep
+// the panel background, and the band stops inside the borders.
+const OUTER_BORDERS = [4, GRID_WIDTH - 1];
 
 /** Grid lines that differ from the mockup line showing the same row number, wherever it is now. */
 function gridByRowNumber(buf: CellBuffer, expected: Fixture): string[] {
@@ -195,7 +199,7 @@ function gridByRowNumber(buf: CellBuffer, expected: Fixture): string[] {
   const compare = (from: number, to: number) => {
     for (let x = 0; x < GRID_WIDTH; x++) {
       const [ch, oldFg, oldBg, bold] = expected.rows[from]![x]!;
-      const [fg, bg] = [reshade(oldFg), reshade(oldBg)];
+      const [fg, bg] = [reshade(oldFg), ch === '│' && OUTER_BORDERS.includes(x) ? NIGHT.bg : reshade(oldBg)];
       const got = buf.get(x, to);
       const blank = ch === ' ' && got.ch === ' ';
       if (got.ch !== ch || got.bg !== bg || (!blank && (got.fg !== fg || got.bold !== (bold === 1)))) {

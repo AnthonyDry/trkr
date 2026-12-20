@@ -719,7 +719,9 @@ export class PatternScreen {
           else p.put(text, fg, bg, bold);
         };
 
-        p.put('│', T.border, rowBg).put(' ', T.text, bg);
+        // The outer borders keep the panel's background, so a highlighted
+        // row stays inside the box instead of spilling past its edges.
+        p.put('│', T.border, t === shown[0] ? T.bg : rowBg).put(' ', T.text, bg);
         if (cell.note === null) field('note', '---', dim);
         else if (cell.note === NOTE_OFF) field('note', '===', col(T.off), true);
         else field('note', noteName(cell.note), col(isPlay ? T.playNote : T.bright), true);
@@ -735,7 +737,7 @@ export class PatternScreen {
         else p.put(cell.fx.cmd, col(T.fx), bg, true).put(hex2(cell.fx.arg), col(T.fxArg), bg);
         p.put(' ', T.text, bg);
       }
-      p.put('│', T.border, rowBg);
+      p.put('│', T.border, T.bg);
     }
     border('╰', '┴', '╯');
 
