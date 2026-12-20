@@ -20,15 +20,20 @@ the whole UI can be tested with `test/app-harness.ts`.
   duck gain from the status (`ducks`). `gridLayout()` picks
   how many tracks fit (at least `MIN_VISIBLE_TRACKS` = 4, scrolling sideways).
 - `screens/instruments.ts`: `InstrumentsScreen`: slot list and edit box.
-  A synth or sample gets a stacked box per section (`EDIT_SECTIONS`:
+  Every slot starts with an INSTRUMENT box (section `inst`: TYPE, and
+  NAME with how many patterns use it; it stands in for the info line
+  other screens have, which saves the rows). A synth or sample then gets
+  a stacked box per section (`EDIT_SECTIONS`:
   SOUND, OSCILLATORS (analog only), FILTER, EFFECTS, ENVELOPE, whose
   header has the VOL and FILT envelopes (`flt.<stage>` fields; the
   first change copies the volume envelope into `cutoffEnv`), and MOD on
   FM; `sections()`), which Tab steps
   through after the list; ↑↓ run through every field (`fields()`).
   `section` is the one holding `focus`, and its box gets the accent
-  border (the graph box while the wave table is focused). A kit or an
-  empty slot has one EDIT box. On short terminals the graph shrinks
+  border (the graph box while the wave table is focused). A kit has a
+  KIT box under INSTRUMENT, and an empty slot only INSTRUMENT. Names
+  are at most `MAX_NAME` (10, `src/core/instruments.ts`) so they fit
+  the list; a kit's default name is `kitInstrumentName()`. On short terminals the graph shrinks
   first, then the preview line and the graph's axis go; on tall ones it
   grows (to `MAX_GRAPH_ROWS`) and the ENVELOPE box pads down. The slot
   list runs to the same bottom row, with the selected slot kept near

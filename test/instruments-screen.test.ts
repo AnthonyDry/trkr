@@ -156,7 +156,7 @@ describe('editing', () => {
     expect(player.previews).toEqual([]);
     expect(app.playing).toBe(false);
     type(app, 'a'.repeat(30));
-    expect(inst(app)?.name).toHaveLength(16);
+    expect(inst(app)?.name).toHaveLength(10);
     type(app, '\x1a'); // the whole rename is one undo step
     expect(inst(app)?.name).toBe('lead');
   });
@@ -291,7 +291,7 @@ describe('editing', () => {
     const row = (width: number) => {
       const buf = newFrame(width, 34);
       app.draw(buf);
-      return buf.lines()[5]!;
+      return buf.lines()[3]!;
     };
     // At 92 columns all eight fit, side by side.
     expect(row(92)).toContain('TYPE  pulse  wave  noise  fm  sample  super  analog  kit');
@@ -417,12 +417,38 @@ describe('sample instruments', () => {
 });
 
 describe('screen details', () => {
-  it('shows the instrument in the info line and the status chip, and usage across patterns', () => {
+  it('shows the slot, type, name and usage across patterns in the INSTRUMENT box, and the status chip', () => {
     const { app } = setup();
     app.song.patterns[0]!.rows[0]![0]!.inst = 1;
     const text = lines(app).lines();
-    expect(text[2]).toMatch(/^ INSTRUMENT {2}01 {2}lead {2}· {2}pulse +used in 1 pattern $/);
+    expect(text[2]!.slice(31)).toMatch(/^╭─ INSTRUMENT · 01 ─+╮$/);
+    expect(text[3]).toContain('TYPE  pulse  wave');
+    expect(text[4]!.slice(31)).toMatch(/^│ NAME {2}lead +used in 1 pattern │$/);
+    expect(text[5]!.slice(31)).toMatch(/^╰─+╯$/);
+    expect(text[6]!.slice(31)).toMatch(/^╭─ SOUND ─+╮$/);
     expect(text[25]).toContain(' 01 lead ');
+  });
+
+  it('fits a 10-character name in the slot list with a space before its type', () => {
+    const { app } = setup();
+    app.song.instruments[2] = createInstrument('super', 'abcdefghij');
+    app.song.instruments[3] = createInstrument('pulse', 'a name from an older file');
+    const text = lines(app).lines();
+    expect(text.find((l) => l.includes(' 02 '))).toMatch(/^│ {2}02 abcdefghij super +│/);
+    expect(text.find((l) => l.includes(' 03 '))).toMatch(/^│ {2}03 a name fro pulse +│/);
+  });
+
+  it('names a new kit instrument after its kit, short enough to type over', () => {
+    const { app } = setup();
+    app.song.instruments[1] = createInstrument('pulse', 'pulse'); // a default name, which follows the type
+    focusOn(app, 'type');
+    type(app, LEFT); // pulse → kit: the first kit, 808
+    expect(inst(app)?.name).toBe('808 kit');
+    focusOn(app, 'kit');
+    type(app, RIGHT.repeat(2)); // 909, then Lo-fi Dust, whose "Lo-fi Dust kit" would be too long
+    expect(inst(app)).toMatchObject({ kind: 'kit', name: 'Lo-fi Dust' });
+    type(app, RIGHT); // the default name still follows the kit
+    expect(inst(app)?.name).toBe('Chip kit');
   });
 
   it('points a kit to the Kits screen for its drums, and an empty slot how to fill it', () => {
@@ -430,7 +456,7 @@ describe('screen details', () => {
     app.song.instruments[7] = { kind: 'kit', name: '808', kit: { id: '808', version: 1 }, tweaks: new Array(12).fill(null) };
     app.pattern.instrument = 7;
     expect(lines(app).lines().join('\n')).toContain('each drum on the Kits screen: F3');
-    expect(app.instruments.fields()).toEqual(['type', 'name', 'kit']);
+    expect(app.instruments.sections()).toEqual([['inst', ['type', 'name']], ['kit', ['kit']]]);
     app.pattern.instrument = 9;
     expect(lines(app).lines().join('\n')).toContain('press N for a pulse');
   });

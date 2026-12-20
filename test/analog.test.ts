@@ -313,8 +313,8 @@ describe('the Instruments screen', () => {
 
   it('has an OSCILLATORS box between SOUND and FILTER, which Tab steps to', () => {
     const h = editing();
-    expect(h.app.instruments.sections().map(([name]) => name)).toEqual(['sound', 'osc', 'filter', 'fx', 'env']);
-    type(h.app, TAB);
+    expect(h.app.instruments.sections().map(([name]) => name)).toEqual(['inst', 'sound', 'osc', 'filter', 'fx', 'env']);
+    type(h.app, TAB + TAB);
     expect(h.app.instruments.focus).toBe('osc1.wave');
     expect(h.app.instruments.hints()[0]).toEqual(['Tab', 'filter']);
     const screen = text(h);

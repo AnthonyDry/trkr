@@ -68,6 +68,24 @@ export const MAX_DRUM_PITCH = 24;
 export const MAX_CHOKE_GROUP = 4;
 
 /** A kit instrument using a built-in kit, with no tweaks. */
+/**
+ * The longest name you can type for an instrument, so it fits the slot
+ * list beside its type. Names in older files may be longer; they are
+ * cut short where they are drawn.
+ */
+export const MAX_NAME = 10;
+
+/** The name a kit instrument gets until the user names it: "808 kit", or the kit's name alone when that would be too long. */
+export function kitInstrumentName(kit: { name: string }): string {
+  const name = `${kit.name} kit`;
+  return name.length <= MAX_NAME ? name : kit.name.slice(0, MAX_NAME);
+}
+
+/** True for a name trkr gave a kit instrument itself, now or (as "Lo-fi Dust kit") in older versions. */
+export function isKitInstrumentName(name: string, kits: readonly { name: string }[]): boolean {
+  return kits.some((k) => name === kitInstrumentName(k) || name === `${k.name} kit`);
+}
+
 export function createKitInstrument(kit: KitRef, name: string): KitInstrument {
   return { kind: 'kit', name, kit: { id: kit.id, version: kit.version }, tweaks: new Array<null>(KIT_DRUMS).fill(null) };
 }

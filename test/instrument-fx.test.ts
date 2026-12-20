@@ -210,7 +210,8 @@ describe('the FILTER and EFFECTS rows on the Instruments screen', () => {
     expect(app.instruments.fields()).not.toContain('drive');
     const text = screenText(app).join('\n');
     for (const box of ['SOUND', 'FILTER', 'EFFECTS', 'ENVELOPE']) expect(text).not.toContain(`╭─ ${box}`);
-    expect(text).toContain('╭─ EDIT · 01 drums');
+    expect(text).toContain('╭─ INSTRUMENT · 01');
+    expect(text).toContain('╭─ KIT');
   });
 });
 

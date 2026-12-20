@@ -4,7 +4,7 @@
 // follow the Kits mockup.
 
 import { setInstrument, type Command } from '../../core/commands';
-import { createKitInstrument, firstFreeSlot, MAX_CHOKE_GROUP, MAX_DRUM_PITCH } from '../../core/instruments';
+import { createKitInstrument, firstFreeSlot, isKitInstrumentName, kitInstrumentName, MAX_CHOKE_GROUP, MAX_DRUM_PITCH } from '../../core/instruments';
 import { noteName } from '../../core/notes';
 import type { DrumTweak, Instrument, KitInstrument, Song } from '../../core/song';
 import { anyRenderedKit } from '../../engine/kits/bank';
@@ -168,8 +168,8 @@ export class KitsScreen {
       slot = free;
     }
     // A name the user chose survives; a kit's default name follows the kit.
-    const defaultName = inst?.kind !== 'kit' || this.kits.some((k) => inst.name === `${k.name} kit`);
-    const name = defaultName ? `${kit.name} kit` : inst.name;
+    const defaultName = inst?.kind !== 'kit' || isKitInstrumentName(inst.name, this.kits);
+    const name = defaultName ? kitInstrumentName(kit) : inst.name;
     act({ type: 'command', command: setInstrument(this.song, slot, createKitInstrument(kit, name)) });
     if (slot !== this.slot) {
       act({ type: 'message', text: `${kit.name} kit added as instrument ${hex2(slot)}; ${hex2(this.slot)} ${inst!.name} is kept` });
