@@ -6,7 +6,7 @@
 // song shares. Instruments without them never get a bus and mix straight
 // into the output, exactly as before.
 
-import { audibleSettings, DEFAULT_DELAY_ROWS, DEFAULT_FEEDBACK, MAX_CHORUS, MAX_DELAY, MAX_FEEDBACK, MAX_REVERB } from '../core/instruments';
+import { audibleSettings, DEFAULT_CHORUS_DEPTH, DEFAULT_CHORUS_RATE, DEFAULT_DELAY_ROWS, DEFAULT_FEEDBACK, MAX_CHORUS, MAX_CHORUS_DEPTH, MAX_DELAY, MAX_FEEDBACK, MAX_REVERB } from '../core/instruments';
 import type { SynthSettings } from '../core/song';
 
 /** The longest delay line, in seconds; longer delay times are cut to this. */
@@ -15,9 +15,9 @@ export const MAX_DELAY_SECONDS = 4;
 export const MAX_FEEDBACK_GAIN = 0.85;
 // The chorus: one delayed copy per side, swept by a slow sine, the right
 // side a quarter turn behind the left for width.
-export const CHORUS_HZ = 0.8;
 const CHORUS_BASE_SECONDS = 0.012;
-const CHORUS_DEPTH_SECONDS = 0.004;
+/** How far the sweep reaches at depth 10, either side of the base. */
+const CHORUS_DEPTH_UNIT = 0.004;
 /** How loud the reverb comes back, against what was sent. */
 export const REVERB_LEVEL = 0.8;
 
@@ -32,6 +32,8 @@ export const chorusMix = (v: number) => v / MAX_CHORUS;
 export const delayMix = (v: number) => v / MAX_DELAY;
 export const feedbackGain = (v: number) => (v / MAX_FEEDBACK) * MAX_FEEDBACK_GAIN;
 export const reverbSend = (v: number) => v / MAX_REVERB;
+export const chorusHz = (v: number) => v / 10;
+export const chorusDepthSeconds = (v: number) => (v / DEFAULT_CHORUS_DEPTH) * CHORUS_DEPTH_UNIT;
 
 /** Delay time in frames: `rows` rows at the song's tempo, at most MAX_DELAY_SECONDS. */
 export function delayFrames(rows: number, bpm: number, rowsPerBeat: number, sampleRate: number): number {
@@ -53,7 +55,7 @@ export class Bus {
   private phase = 0;
 
   constructor(private readonly sampleRate: number) {
-    const size = Math.ceil((CHORUS_BASE_SECONDS + CHORUS_DEPTH_SECONDS) * sampleRate) + 2;
+    const size = Math.ceil((CHORUS_BASE_SECONDS + chorusDepthSeconds(MAX_CHORUS_DEPTH)) * sampleRate) + 2;
     this.chorusLeft = new Float32Array(size);
     this.chorusRight = new Float32Array(size);
   }
@@ -90,8 +92,8 @@ export class Bus {
     const cr = this.chorusRight;
     const csize = cl.length;
     const base = CHORUS_BASE_SECONDS * this.sampleRate;
-    const depth = CHORUS_DEPTH_SECONDS * this.sampleRate;
-    const step = CHORUS_HZ / this.sampleRate;
+    const depth = chorusDepthSeconds(s.chorusDepth ?? DEFAULT_CHORUS_DEPTH) * this.sampleRate;
+    const step = chorusHz(s.chorusRate ?? DEFAULT_CHORUS_RATE) / this.sampleRate;
     for (let i = 0; i < frames; i++) {
       let l = this.left[i]!;
       let r = this.right[i]!;

@@ -28,6 +28,11 @@ export const MAX_CRUSH = 15;
 export const MAX_DECIMATE = 15;
 export const MAX_CRUSH_MIX = 0x40;
 export const MAX_CHORUS = 0x40;
+export const MAX_CHORUS_RATE = 0x40;
+export const DEFAULT_CHORUS_RATE = 8;
+/** Deeper would sweep the copy past the sound it copies. */
+export const MAX_CHORUS_DEPTH = 0x28;
+export const DEFAULT_CHORUS_DEPTH = 0x10;
 export const MAX_DELAY = 0x40;
 export const MAX_DELAY_ROWS = 0x10;
 export const DEFAULT_DELAY_ROWS = 3;
@@ -35,7 +40,7 @@ export const MAX_FEEDBACK = 0x40;
 export const DEFAULT_FEEDBACK = 0x20;
 export const MAX_REVERB = 0x40;
 /** Synth settings every kind shares; they carry over when the kind changes. */
-const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'delay', 'delayRows', 'feedback', 'reverb', 'fxOff'] as const;
+const COMMON_SETTINGS = ['volume', 'transpose', 'detune', 'vibrato', 'drive', 'driveTone', 'filter', 'cutoff', 'resonance', 'filterEnv', 'crush', 'decimate', 'crushMix', 'chorus', 'chorusRate', 'chorusDepth', 'delay', 'delayRows', 'feedback', 'reverb', 'fxOff'] as const;
 
 /** Drums in a kit instrument, on notes C-1 to B-1. */
 export const KIT_DRUMS = 12;
@@ -212,6 +217,8 @@ export function instrumentProblem(inst: unknown, sampleCount: number): string | 
     range('decimate', 0, MAX_DECIMATE) ??
     range('crushMix', 0, MAX_CRUSH_MIX) ??
     range('chorus', 0, MAX_CHORUS) ??
+    range('chorusRate', 1, MAX_CHORUS_RATE) ??
+    range('chorusDepth', 0, MAX_CHORUS_DEPTH) ??
     range('delay', 0, MAX_DELAY) ??
     range('delayRows', 1, MAX_DELAY_ROWS) ??
     range('feedback', 0, MAX_FEEDBACK) ??

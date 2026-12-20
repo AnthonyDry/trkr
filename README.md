@@ -205,7 +205,10 @@ They run on everything the instrument plays, after the track's volume
 and pan:
 
 6. **Chorus** (00–40): mixes in a slowly swept copy of the sound, a
-   little different on each side, for width and shimmer.
+   little different on each side, for width and shimmer. **Rate**
+   (01–40) is how fast it sweeps, in tenths of a hertz (08, 0.8 Hz, by
+   default), and **depth** (00–28) how far (10 by default; higher
+   wobbles the pitch more).
 7. **Delay** (00–40) sets how loud the echoes are. **Dly rows** (01–10)
    is the time between echoes in rows, so it follows the tempo; 03 is a
    dotted eighth at 4 rows a beat. **Feedback** (00–40) is how much of
