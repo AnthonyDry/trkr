@@ -18,8 +18,7 @@
   ],
   "packages": {
     ".": {
-      "package-name": "termtrkr",
-      "release-as": "1.0.0"
+      "package-name": "termtrkr"
     }
   }
 }
