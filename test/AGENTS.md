@@ -78,7 +78,7 @@ Run one file with `npx vitest run test/<file>.test.ts`.
   `afterEach`, as `layouts.test.ts` does).
 - Don't leave scratch or debug test files here.
 - Draw frames at least `MIN_HEIGHT` (34) rows tall: below that the app
-  draws only a "needs at least 70×34" note. To test how a layout copes
+  draws only the "Make the window bigger" warning (`src/tui/too-small.ts`). To test how a layout copes
   with fewer rows, set `app.minHeight` lower in that test and say why.
 
 ## Windows and other platforms

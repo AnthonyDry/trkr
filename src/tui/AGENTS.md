@@ -90,6 +90,11 @@ the whole UI can be tested with `test/app-harness.ts`.
   (the splash, then `App`); `show()` swaps the view without leaving the
   alternate screen. `runApp()` is a session with just the app.
   `processTerminal()`.
+- `too-small.ts`: `drawTooSmall()`, what `App.draw()` shows below
+  `MIN_WIDTH` × `App.minHeight`: the logo, a headline saying which way
+  to resize (`tooSmallHeadline()`), a WINDOW SIZE box with a meter per
+  size, the keys that still work and any app message (there is no status
+  bar). The logo goes first when space is short, then the box.
 - `splash.ts`: the loading screen. `drawSplash(buf, state)` is pure:
   logo, version, `TAGLINE` and a progress line, centred, with only the
   name and progress line when the logo doesn't fit. `Splash` is the view

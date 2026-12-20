@@ -28,6 +28,7 @@ import { SongScreen, type SongAction } from './screens/song';
 import { applyTheme, colourModeFor, theme as T } from './theme';
 import { setKeyLayout } from './keymap';
 import { drawHelp } from './help';
+import { drawTooSmall } from './too-small';
 
 export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config', 'File'] as const;
 /** The File screen sits behind the badge at the left of the tab bar, before Pattern. */
@@ -655,8 +656,8 @@ export class App implements ConfigHost, FileHost {
 
   draw(buf: CellBuffer): void {
     if (buf.width < MIN_WIDTH || buf.height < this.minHeight) {
-      const p = new Painter(buf, 0, T.text, T.bg);
-      p.put(` trkr needs at least ${MIN_WIDTH}×${this.minHeight}; this terminal is ${buf.width}×${buf.height}.`, T.label);
+      const message = this.message && this.now() < this.message.until ? this.message : null;
+      drawTooSmall(buf, { need: { width: MIN_WIDTH, height: this.minHeight }, message });
       return;
     }
     this.pattern.clampCursor();
