@@ -19,6 +19,7 @@ import {
   MAX_FILTER_ENV,
   MAX_RESONANCE,
   MAX_REVERB,
+  MAX_TONE,
   MAX_TRANSPOSE,
   MAX_VIBRATO,
   WAVE_PRESETS,
@@ -221,6 +222,14 @@ const drive = slider('drive', 'DRIVE', {
   coarse: 4,
   format: hex2,
 });
+const driveTone = slider('driveTone', 'TONE', {
+  get: (i) => synth(i).driveTone ?? MAX_TONE,
+  set: (i, v) => ({ ...synth(i), driveTone: v }),
+  min: 0,
+  max: MAX_TONE,
+  coarse: 4,
+  format: hex2,
+});
 const FILTER_NAMES = { lowpass: 'low-pass', highpass: 'high-pass', bandpass: 'band-pass' } as const;
 /** Off, then each filter type in turn. */
 const filterType: Control = {
@@ -346,7 +355,7 @@ export const FX_CONTROL_ROWS = 2;
  * rows and feedback, and the reverb send.
  */
 export const FX_TABS: Record<FxName, FxTab> = {
-  drive: { label: 'DRIVE', pairs: [[drive, null]], about: 'Soft clipping before the filter, for grit.' },
+  drive: { label: 'DRIVE', pairs: [[drive, driveTone]], about: 'Soft clipping before the filter; tone darkens it.' },
   crush: { label: 'CRUSH', pairs: [[crush, decimate]], about: 'Fewer bits, and each sample held longer.' },
   chorus: { label: 'CHORUS', pairs: [[chorus, null]], about: 'A slowly swept copy on each side, for width.' },
   delay: { label: 'DELAY', pairs: [[delay, delayRows], [feedback, null]], about: 'Echoes a number of rows apart, so on tempo.' },

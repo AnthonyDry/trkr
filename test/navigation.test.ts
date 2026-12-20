@@ -133,7 +133,7 @@ describe('Instruments: the sections of the edit box', () => {
     type(app, TAB + TAB + KEYS.up); // effects, then up into the filter
     expect(app.instruments.focus).toBe('filterEnv');
     type(app, TAB + TAB + KEYS.up); // envelope, then up into the effects tab's last control
-    expect(app.instruments.focus).toBe('drive');
+    expect(app.instruments.focus).toBe('driveTone');
   });
 
   it('reaches the envelope of an FM instrument and its MOD envelope in one section', () => {

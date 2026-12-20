@@ -75,6 +75,7 @@ export interface SynthSettings {
   // Effects, in the order they run: drive, filter, the volume envelope,
   // then bitcrush and decimate. All are off when missing.
   drive?: number; // 00–40: gain into a soft clipper, before the filter
+  driveTone?: number; // 00–40: a low-pass after the clipper, 400 Hz at 00; default 40, open
   filter?: FilterType; // missing: no filter
   cutoff?: number; // 00–40: 20 Hz to 20 kHz, evenly in pitch; default 30
   resonance?: number; // 00–40; default 10
