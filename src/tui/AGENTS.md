@@ -75,6 +75,11 @@ the whole UI can be tested with `test/app-harness.ts`.
   (`FILE_ENTRIES`), through `FileHost`.
 - `help.ts`: the ? overlay. `GLOBAL` keys, `screenSection()` per screen,
   `EFFECT_HELP` on Pattern.
+- `tools-overlay.ts`: `ToolsOverlay`, the pattern tools from plugins
+  (Ctrl+T on Pattern, `{ type: 'tools', target }`). App holds it in
+  `tools` and gives it every key until Esc; Enter returns the tool and
+  its settings, which App runs with `runPatternTool()`
+  (`src/plugins/run.ts`). Settings are kept per tool in App.
 - `input.ts`: `InputParser`: raw bytes -> `Key` (xterm sequences, kitty
   protocol, Alt as ESC prefix or CSI modifier). `key()` builds a Key.
 - `keymap.ts`: layouts (qwerty, swedish, azerty, dvorak) for piano and

@@ -28,6 +28,11 @@ import { SongScreen, type SongAction } from './screens/song';
 import { applyTheme, colourModeFor, theme as T } from './theme';
 import { setKeyLayout } from './keymap';
 import { drawHelp } from './help';
+import { PluginError } from '../plugins/manifest';
+import type { ToolParams } from '../plugins/api';
+import type { PluginRegistry } from '../plugins/registry';
+import { runPatternTool } from '../plugins/run';
+import { ToolsOverlay } from './tools-overlay';
 import { drawTooSmall } from './too-small';
 
 export const SCREENS = ['Pattern', 'Instr', 'Kits', 'Song', 'Config', 'File'] as const;
@@ -83,6 +88,8 @@ export interface AppOptions {
   trueColour?: boolean;
   /** Called between pieces of a WAV export; tests make it instant. */
   pause?: () => Promise<void>;
+  /** What the installed plugins added (pattern tools). Missing means none. */
+  plugins?: PluginRegistry;
 }
 
 /** A question in the status bar, answered by typing and Enter. */
@@ -131,6 +138,10 @@ export class App implements ConfigHost, FileHost {
   private prompt: Prompt | null = null;
   /** The ? help overlay is showing. */
   helpOpen = false;
+  /** The pattern tools overlay (Ctrl+T on Pattern), while it is open. */
+  tools: ToolsOverlay | null = null;
+  /** Each tool's last settings, so it opens as it was left. */
+  private readonly toolValues = new Map<string, ToolParams>();
   private readonly now: () => number;
   /** Counts content changes, so autosave writes only when something changed. */
   private changes = 0;
@@ -180,6 +191,10 @@ export class App implements ConfigHost, FileHost {
     }
     if (this.helpOpen) {
       this.helpOpen = false; // any key closes the help, and does nothing else
+      return;
+    }
+    if (this.tools) {
+      this.toolsKey(this.tools, key);
       return;
     }
     // Text fields get typed characters, Space and Escape before the global keys.
@@ -298,6 +313,27 @@ export class App implements ConfigHost, FileHost {
     else if (key.name === 'space') prompt.text += ' ';
   }
 
+  /** A key while the tools overlay is open. A tool that fails leaves it open, to try other settings. */
+  private toolsKey(overlay: ToolsOverlay, key: Key): void {
+    const outcome = overlay.handleKey(key);
+    if (outcome?.type === 'close') this.tools = null;
+    if (outcome?.type !== 'run') return;
+    const { tool } = outcome.tool;
+    try {
+      const { command, changed } = runPatternTool(this.song, tool, overlay.target, outcome.params);
+      this.tools = null;
+      if (!command) {
+        this.showMessage(`${tool.name} changed nothing`);
+        return;
+      }
+      this.execute(command);
+      this.showMessage(`${tool.name}: changed ${changed} cell${changed === 1 ? '' : 's'}`);
+    } catch (err) {
+      if (!(err instanceof PluginError)) throw err;
+      this.showMessage(err.message, true);
+    }
+  }
+
   // --- Actions from the screens ---------------------------------------------
 
   private perform(action: PatternAction): void {
@@ -315,6 +351,11 @@ export class App implements ConfigHost, FileHost {
     }
     if (action.type === 'seal') {
       this.history.seal();
+      return;
+    }
+    if (action.type === 'tools') {
+      const plugins = this.options.plugins;
+      this.tools = new ToolsOverlay(plugins?.tools ?? [], action.target, this.toolValues, plugins?.errors ?? []);
       return;
     }
     this.execute(action.command);
@@ -700,7 +741,9 @@ export class App implements ConfigHost, FileHost {
         chip = this.fileScreen.statusChip();
         break;
     }
+    if (this.tools) hints = this.tools.hints();
     this.drawStatusBar(new Painter(buf, buf.height - 1, T.text, T.bg), hints, chip);
+    this.tools?.draw(buf);
     if (this.helpOpen) drawHelp(buf, this.screenName);
   }
 

@@ -54,6 +54,7 @@ trkr examples                    # list the example songs
 trkr example chip-quest          # open one in the tracker
 trkr docs [name]                 # list the guides, or read one
 trkr devices                     # list audio outputs
+trkr plugin add tools            # install a plugin (see "Plugins")
 ```
 
 The tracker, `play` and `render` also take an example's name: `trkr
@@ -145,6 +146,7 @@ pick yours on the Config screen.
 | Shift+arrows | select a block |
 | Ctrl+C / Ctrl+X / Ctrl+V | copy / cut / paste the block (or the cell) |
 | Alt+↑ / Alt+↓ | transpose the block a semitone |
+| Ctrl+T | pattern tools from plugins, on the block (or the whole track). See "Plugins" |
 | Delete / Backspace | in the instrument, volume or effect column: clear just that column |
 | Delete / Backspace on a note | clear the whole cell; the notes below stay where they are |
 | Enter | play from this row, looping the pattern |
@@ -336,6 +338,45 @@ the pump without hearing that kick. Stems keep their ducking too. The
 ducked track's chorus, delay and reverb tails aren't ducked, only the
 notes themselves.
 
+## Plugins
+
+Plugins add features that not everyone needs, so the main download stays
+small. They are npm packages, installed into trkr's own folder:
+`~/.local/share/trkr/plugins` (or under `$XDG_DATA_HOME`), or
+`%LOCALAPPDATA%\trkr\plugins` on Windows. Installing needs `npm`.
+
+```sh
+trkr plugin add tools            # an official plugin, by its short name
+trkr plugin add ./my-plugin      # a folder or .tgz, while writing one
+trkr plugin list                 # what is installed, and what it adds
+trkr plugin remove tools
+trkr plugin update               # update every plugin
+```
+
+Official plugins are published as `@termtrkr/plugin-<name>`. Anything
+else asks first, since a plugin runs code on your computer (`--yes`
+skips the question). Plugins load when trkr starts; one that fails to
+load is skipped with a message.
+
+### Pattern tools
+
+On the Pattern screen, Ctrl+T opens the tools on the selected block, or
+on the whole current track when nothing is selected. ↑↓ pick a tool, Tab
+goes to its settings (←→ change them, Shift+←→ in bigger steps), Enter
+runs it and Esc closes. A tool's changes undo in one step with Ctrl+Z,
+and each tool remembers its settings until trkr quits.
+
+`trkr plugin add tools` installs these:
+
+| Tool | Does |
+| --- | --- |
+| Euclid | spreads hits evenly over the steps (3 over 8 is the tresillo), repeated down the block; uses each track's first note, or C-4 |
+| Arpeggiate | fills the empty rows after each note with the notes of a chord on it (major, minor, maj7, min7, power, octave), up, down or up-down |
+| Humanize | moves each note's volume up or down at random, by up to the amount; the same seed gives the same result |
+| Reverse | reverses the rows of each track in the block |
+
+To write a plugin, see `plugins/AGENTS.md` in the repository.
+
 ## Song format
 
 A song is one JSON file, samples included, so it can be shared as is.
@@ -387,6 +428,8 @@ npm install
 npm run check    # typecheck, lint, unit and end-to-end tests
 npm run build    # dist/cli.js
 node dist/cli.js
+npm run build:plugins            # build the plugins in plugins/*
+node dist/cli.js plugin add ./plugins/tools
 ```
 
 ## Licence

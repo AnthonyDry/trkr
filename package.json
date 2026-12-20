@@ -30,6 +30,9 @@
     "examples",
     "docs"
   ],
+  "workspaces": [
+    "plugins/*"
+  ],
   "engines": {
     "node": ">=24"
   },
@@ -38,6 +41,7 @@
   },
   "scripts": {
     "build": "tsup",
+    "build:plugins": "npm run build --workspaces --if-present",
     "test": "vitest run && vitest run --config vitest.e2e.config.ts",
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",

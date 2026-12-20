@@ -4,7 +4,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 // (vitest.e2e.config.ts), not alongside the other test files.
 export default defineConfig({
   test: {
-    include: ['test/**/*.test.ts'],
+    include: ['test/**/*.test.ts', 'plugins/*/test/**/*.test.ts'],
     exclude: [...configDefaults.exclude, 'test/e2e.test.ts'],
   },
 });

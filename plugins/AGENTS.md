@@ -1,0 +1,72 @@
+# plugins
+
+Official trkr plugins, one npm workspace each, published separately as
+`@termtrkr/<folder name>`. They don't ship in the `termtrkr` package;
+users add them with `trkr plugin add <name>`. How trkr installs and
+loads them is in `src/plugins/AGENTS.md`.
+
+- `api/`: `@termtrkr/plugin-api`, the API types for plugin authors,
+  built from `src/plugins/api.ts` (tsup with `dts`).
+- `tools/`: `@termtrkr/plugin-tools`, pattern tools: Euclid, Arpeggiate,
+  Humanize, Reverse. One file per tool in `src/`, tests in `test/`.
+
+## Writing a plugin
+
+A plugin's package.json names the API it targets and its entry module:
+
+```json
+{
+  "name": "@termtrkr/plugin-example",
+  "type": "module",
+  "trkr": { "api": 1, "main": "dist/index.js", "contributes": { "patternTools": ["example"] } }
+}
+```
+
+The entry module default-exports `{ activate(host) { ... } }` (or
+exports `activate`), and registers what it adds:
+
+```ts
+import type { TrkrPlugin } from '@termtrkr/plugin-api';
+
+const plugin: TrkrPlugin = {
+  activate(host) {
+    host.registerPatternTool({
+      id: 'example',
+      name: 'Example',
+      description: 'One line for the tools overlay.',
+      params: [{ kind: 'number', id: 'n', name: 'amount', min: 0, max: 16, default: 4 }],
+      run: ({ cells, params }) => cells, // a block of the same shape
+    });
+  },
+};
+export default plugin;
+```
+
+Rules for pattern tools:
+
+- `run()` gets `cells[row][track]`, a copy, and returns a block of the
+  same shape. trkr rejects bad cells (notes outside 0–127 or -1,
+  volumes above 40, unknown effects) and changes nothing.
+- Same input, same output: no state between runs. Randomness takes a
+  seed param (see `tools/src/humanize.ts`).
+- Import from `@termtrkr/plugin-api` with `import type` only, so the
+  built plugin has no runtime dependencies.
+
+## Adding a plugin to this repo
+
+1. `plugins/<name>/` with `package.json` (version `0.0.0`, `"files":
+   ["dist"]`, `publishConfig.access: public`, the repo's licence), a
+   `tsup.config.ts` building `src/index.ts` to `dist/index.js`, and a
+   copy of `LICENSE`.
+2. Tests in `plugins/<name>/test/*.test.ts`; `vitest.config.ts` picks
+   them up. Check each tool with `PluginRegistry` and `runPatternTool()`
+   from `src/plugins`, as `tools/test/tools.test.ts` does.
+3. Add it to `release-please-config.json`, `.release-please-manifest.json`
+   (`0.0.0`) and a `npm publish --workspace plugins/<name>` step in
+   `.github/workflows/release.yml`. `test/package.test.ts` checks all
+   three.
+4. Try it: `npm run build:plugins`, then
+   `XDG_CONFIG_HOME=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d) node dist/cli.js plugin add ./plugins/<name>`
+   (run the tracker with the same variables).
+5. The package name must exist on npm with trusted publishing set up
+   before the release workflow can publish it. The user does that.

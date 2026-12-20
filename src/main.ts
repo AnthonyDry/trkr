@@ -17,6 +17,11 @@ import { Splash, type SplashState } from './tui/splash';
 import { openSession, processTerminal, type Terminal } from './tui/terminal';
 import { applyTheme, colourModeFor } from './tui/theme';
 import { EXAMPLE_SONGS, examplePath, findExample, findGuide, GUIDES, guidePath, packageRoot } from './resources';
+import { PLUGIN_USAGE, pluginCommand, type PluginDeps } from './plugins/cli';
+import { PluginError } from './plugins/manifest';
+import { loadPlugins } from './plugins/loader';
+import { pluginsDir } from './plugins/paths';
+import type { PluginRegistry } from './plugins/registry';
 
 export const DEFAULT_SAMPLE_RATE = 44100;
 
@@ -64,6 +69,10 @@ export interface Deps {
   root?: string;
   /** Shows a guide in a pager; false if there is none, and the text is printed instead. Missing means print. */
   page?: (text: string) => Promise<boolean>;
+  /** The plugins folder, npm and the trust prompt. Missing means the real ones. */
+  plugins?: PluginDeps;
+  /** Loads the installed plugins for the tracker. Missing means none, so tests never load the user's. */
+  loadPlugins?: () => Promise<PluginRegistry>;
 }
 
 const defaultDeps: Deps = {
@@ -73,6 +82,7 @@ const defaultDeps: Deps = {
   interrupted: () => new Promise((resolve) => process.once('SIGINT', () => resolve())),
   splashMs: 250,
   page: pageText,
+  loadPlugins: () => loadPlugins(pluginsDir()),
 };
 
 const USAGE = `Usage:
@@ -91,6 +101,7 @@ const USAGE = `Usage:
                                       open an example song in the tracker
   trkr docs [name]                    list the guides, or read one
   trkr devices                        list audio output devices
+${PLUGIN_USAGE}
   trkr --version`;
 
 /** Runs the CLI and returns the exit code. */
@@ -118,11 +129,20 @@ export async function main(argv: string[], io: Io = consoleIo, deps: Deps = defa
         return await docs(rest, io, deps);
       case 'devices':
         return await devices(io);
+      case 'plugin':
+      case 'plugins':
+        return await pluginCommand(rest, io, deps.plugins);
       default:
         return await tracker(argv, io, deps);
     }
   } catch (err) {
-    if (err instanceof SongFormatError || err instanceof ConfigError || err instanceof UsageError || err instanceof AudioOutputError) {
+    if (
+      err instanceof SongFormatError ||
+      err instanceof ConfigError ||
+      err instanceof UsageError ||
+      err instanceof AudioOutputError ||
+      err instanceof PluginError
+    ) {
       io.err(err.message);
       if (err instanceof UsageError) io.err(USAGE);
       return 1;
@@ -399,6 +419,10 @@ async function runTracker(source: TrackerSource, io: Io, deps: Deps): Promise<nu
     // Command-line audio options apply to this run only; they aren't saved.
     const audio = { ...config.audio, ...(backend && { backend }), ...(source.device && { device: source.device }) };
 
+    step({ step: 'plugins' });
+    const plugins = deps.loadPlugins ? await untilQuit(deps.loadPlugins()) : undefined;
+    if (plugins === QUIT) return 0;
+
     step({ step: 'audio', audio: audio.device ? `${audio.backend}, ${audio.device}` : audio.backend });
     const open = (settings: AudioConfig) =>
       deps.openPlayer(app?.song ?? song, {
@@ -444,7 +468,13 @@ async function runTracker(source: TrackerSource, io: Io, deps: Deps): Promise<nu
         return player;
       },
       trueColour,
+      plugins,
     });
+    const pluginError = plugins?.errors[0];
+    if (pluginError) {
+      const more = plugins.errors.length - 1;
+      app.showMessage(`${pluginError}${more ? ` (and ${more} more; see trkr plugin list)` : ''}`, true);
+    }
     if (audioError) app.showMessage(`No audio: ${audioError}`, true);
     session.show(app);
     await session.quit;

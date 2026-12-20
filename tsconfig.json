@@ -13,7 +13,11 @@
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "noEmit": true
+    "noEmit": true,
+    // Plugins in plugins/* import the API by its package name; in the repo
+    // that is trkr's own source, so no build is needed to typecheck them.
+    "paths": { "@termtrkr/plugin-api": ["./src/plugins/api.ts"] }
   },
-  "include": ["src", "test", "*.config.ts"]
+  "include": ["src", "test", "plugins", "*.config.ts"],
+  "exclude": ["plugins/*/dist"]
 }

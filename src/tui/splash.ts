@@ -11,7 +11,7 @@ import { theme as T } from './theme';
 export const TAGLINE = '6-track keyboard tracker';
 
 /** The startup steps, in order. */
-export const SPLASH_STEPS = ['song', 'config', 'audio', 'ready'] as const;
+export const SPLASH_STEPS = ['song', 'config', 'plugins', 'audio', 'ready'] as const;
 export type SplashStep = (typeof SPLASH_STEPS)[number];
 
 export interface SplashState {
@@ -30,6 +30,8 @@ export function progressText(state: SplashState): string {
       return 'reading song…';
     case 'config':
       return 'loading config…';
+    case 'plugins':
+      return 'loading plugins…';
     case 'audio':
       return `starting audio${state.audio ? ` (${state.audio})` : ''}…`;
     case 'ready':

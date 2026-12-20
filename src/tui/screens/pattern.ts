@@ -26,6 +26,7 @@ import {
 import { EFFECT_NAMES } from '../../engine/effects';
 import type { SongPosition } from '../../engine/sequencer';
 import type { EngineStatus } from '../../audio/protocol';
+import type { ToolTarget } from '../../plugins/run';
 import { hexDigit, instrumentKey, isNoteOffKey, octaveKey, pianoOffset } from '../keymap';
 import type { Key } from '../input';
 import { Painter, type Segment } from '../painter';
@@ -135,7 +136,9 @@ export type PatternAction =
   | { type: 'ask'; label: string; text: string; submit: (text: string) => void }
   | { type: 'seal' }
   | { type: 'play'; from: SongPosition; patternLoop: boolean }
-  | { type: 'message'; text: string; error?: boolean };
+  | { type: 'message'; text: string; error?: boolean }
+  /** Ctrl+T: open the pattern tools on this block. */
+  | { type: 'tools'; target: ToolTarget };
 
 /** Copied cells, rows[row][track]; kept across patterns. */
 export type Block = Cell[][];
@@ -228,6 +231,10 @@ export class PatternScreen {
     if (key.ctrl && !key.alt && (key.name === 'c' || key.name === 'x' || key.name === 'v')) {
       if (key.name === 'v') this.paste(act);
       else this.copy(key.name === 'x', act);
+      return true;
+    }
+    if (key.ctrl && !key.alt && key.name === 't') {
+      act({ type: 'tools', target: this.toolTarget() });
       return true;
     }
     if (key.ctrl && (key.name === 'up' || key.name === 'down')) {
@@ -465,6 +472,16 @@ export class PatternScreen {
     this.anchor = null;
     this.row = Math.min(this.row, this.pattern.length - 1);
     act({ type: 'message', text: `Order entry ${hex2(next)} of ${hex2(this.song.order.length)}: pattern ${hex2(this.patternIndex)}` });
+  }
+
+  /** What a pattern tool works on: the selection, or the whole current track of this pattern. */
+  toolTarget(): ToolTarget {
+    const sel = this.selection;
+    return {
+      pattern: this.patternIndex,
+      rows: sel ? sel.rows : [0, this.pattern.length - 1],
+      tracks: sel ? sel.tracks : [this.track, this.track],
+    };
   }
 
   /** The selection, or the cell under the cursor when nothing is selected. */
