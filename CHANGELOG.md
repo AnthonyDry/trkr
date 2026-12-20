@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/AnthonyDry/trkr/compare/v1.0.0...v1.1.0) (2026-12-20)
+
+
+### Features
+
+* **instruments:** put each edit section in a box ([cdab25b](https://github.com/AnthonyDry/trkr/commit/cdab25b3a37ec080b54f936d615534a30b5ca38a))
+* **tui:** show term over the logo ([3dee6f6](https://github.com/AnthonyDry/trkr/commit/3dee6f6b4e34f5bf69c533fb0de1bccd88e33c4f))
+
 ## 1.0.0 (2026-12-20)
 
 The first release. Run it with `npx termtrkr`, or install it with
