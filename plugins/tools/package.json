@@ -1,0 +1,46 @@
+{
+  "name": "@termtrkr/plugin-tools",
+  "version": "0.0.0",
+  "description": "Pattern tools for trkr: Euclid, Arpeggiate, Humanize and Reverse",
+  "keywords": [
+    "trkr",
+    "termtrkr",
+    "tracker",
+    "plugin"
+  ],
+  "homepage": "https://github.com/AnthonyDry/trkr/tree/main/plugins#readme",
+  "bugs": {
+    "url": "https://github.com/AnthonyDry/trkr/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnthonyDry/trkr.git",
+    "directory": "plugins/tools"
+  },
+  "license": "GPL-3.0-or-later",
+  "author": "Anthony Dry",
+  "type": "module",
+  "main": "dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "trkr": {
+    "api": 1,
+    "main": "dist/index.js",
+    "contributes": {
+      "patternTools": [
+        "euclid",
+        "arpeggiate",
+        "humanize",
+        "reverse"
+      ]
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "prepack": "npm run build"
+  }
+}
