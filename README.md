@@ -215,7 +215,8 @@ and pan:
    each echo comes back; even at 40 they die away. **Ping-pong**
    (←→ turns it on or off) bounces the echoes left, right, left.
 8. **Reverb** (00–40) sends the sound to a reverb, a big room shared by
-   the whole song.
+   the whole song. **Tone** (00–40) darkens what this instrument sends,
+   from 400 Hz at 00; at 40, the default, it is open.
 
 All of them are off in a new instrument, and in songs saved before they
 existed. Kit instruments don't have effects. An instrument's `fxOff`

@@ -6,7 +6,8 @@
 // song shares. Instruments without them never get a bus and mix straight
 // into the output, exactly as before.
 
-import { audibleSettings, DEFAULT_CHORUS_DEPTH, DEFAULT_CHORUS_RATE, DEFAULT_DELAY_ROWS, DEFAULT_FEEDBACK, MAX_CHORUS, MAX_CHORUS_DEPTH, MAX_DELAY, MAX_FEEDBACK, MAX_REVERB } from '../core/instruments';
+import { audibleSettings, DEFAULT_CHORUS_DEPTH, DEFAULT_CHORUS_RATE, DEFAULT_DELAY_ROWS, DEFAULT_FEEDBACK, MAX_CHORUS, MAX_CHORUS_DEPTH, MAX_DELAY, MAX_FEEDBACK, MAX_REVERB, MAX_TONE } from '../core/instruments';
+import { onePole, toneHz } from './voices/fx';
 import type { SynthSettings } from '../core/song';
 
 /** The longest delay line, in seconds; longer delay times are cut to this. */
@@ -53,6 +54,8 @@ export class Bus {
   private readonly chorusRight: Float32Array;
   private chorusAt = 0;
   private phase = 0;
+  /** The reverb tone's low-pass, on what this bus sends. */
+  private sendState = 0;
 
   constructor(private readonly sampleRate: number) {
     const size = Math.ceil((CHORUS_BASE_SECONDS + chorusDepthSeconds(MAX_CHORUS_DEPTH)) * sampleRate) + 2;
@@ -82,6 +85,8 @@ export class Bus {
     const feedback = feedbackGain(s.feedback ?? DEFAULT_FEEDBACK);
     const send = reverb ? reverbSend(s.reverb ?? 0) : 0;
     const pingPong = s.pingPong ?? false;
+    const toneSetting = s.reverbTone ?? MAX_TONE;
+    const tone = toneSetting < MAX_TONE ? onePole(toneHz(toneSetting), this.sampleRate) : 0;
     if (delay > 0 && !this.delayLeft) {
       const size = Math.floor(MAX_DELAY_SECONDS * this.sampleRate);
       this.delayLeft = new Float32Array(size);
@@ -132,7 +137,14 @@ export class Bus {
       const o = (offset + i) * 2;
       out[o] = out[o]! + l;
       out[o + 1] = out[o + 1]! + r;
-      if (send > 0) reverb![i] = reverb![i]! + (l + r) * 0.5 * send;
+      if (send > 0) {
+        let wet = (l + r) * 0.5 * send;
+        if (tone > 0) {
+          this.sendState = flush(this.sendState + (wet - this.sendState) * tone);
+          wet = this.sendState;
+        }
+        reverb![i] = reverb![i]! + wet;
+      }
     }
   }
 }
