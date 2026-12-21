@@ -124,10 +124,11 @@ const audio: PluginAudio = {
 2. Tests in `plugins/<name>/test/*.test.ts`; `vitest.config.ts` picks
    them up. Check each tool with `PluginRegistry` and `runPatternTool()`
    from `src/plugins`, as `tools/test/tools.test.ts` does.
-3. Add it to `release-please-config.json`, `.release-please-manifest.json`
-   (`0.0.0`) and a `npm publish --workspace plugins/<name>` step in
-   `.github/workflows/release.yml`. `test/package.test.ts` checks all
-   three.
+3. Add it to `OFFICIAL_PLUGINS` in `src/plugins/install.ts` (so
+   `trkr plugin list` offers it), `release-please-config.json`,
+   `.release-please-manifest.json` (`0.0.0`) and a `npm publish
+   --workspace plugins/<name>` step in `.github/workflows/release.yml`.
+   `test/package.test.ts` checks all four.
 4. Try it: `npm run build:plugins`, then
    `XDG_CONFIG_HOME=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d) node dist/cli.js plugin add ./plugins/<name>`
    (run the tracker with the same variables).

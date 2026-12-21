@@ -4,6 +4,7 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { OFFICIAL_PLUGINS, officialPackage } from '../src/plugins/install';
 import { expect, it } from 'vitest';
 import pkg from '../package.json';
 import { EXAMPLE_SONGS, GUIDES } from '../src/resources';
@@ -75,4 +76,21 @@ it('is licensed under the GPL, version 3 or later', () => {
   const licence = readFileSync(join(root, 'LICENSE'), 'utf8');
   expect(licence).toContain('GNU GENERAL PUBLIC LICENSE');
   expect(licence).toContain('Version 3, 29 June 2007');
+});
+
+// `trkr plugin list` offers the official plugins that aren't installed,
+// from a list in the app: it must name every plugin in plugins/* (except
+// the API types package, which isn't a plugin), and nothing else.
+it('lists every official plugin in the app', () => {
+  const root = join(import.meta.dirname, '..');
+  const plugins = readdirSync(join(root, 'plugins'), { withFileTypes: true })
+    .filter((d) => d.isDirectory())
+    .filter((d) => 'trkr' in (JSON.parse(readFileSync(join(root, 'plugins', d.name, 'package.json'), 'utf8')) as object))
+    .map((d) => d.name)
+    .sort();
+  expect(OFFICIAL_PLUGINS.map((p) => p.short).sort()).toEqual(plugins);
+  for (const { short } of OFFICIAL_PLUGINS) {
+    const pkg = JSON.parse(readFileSync(join(root, 'plugins', short, 'package.json'), 'utf8')) as { name: string };
+    expect(pkg.name).toBe(officialPackage(short));
+  }
 });

@@ -32,7 +32,9 @@ folder is a private npm project whose dependencies are the plugins.
   a song). `add()` removes
   a package again if it isn't a plugin this trkr can load.
 - `cli.ts`: `trkr plugin add|remove|list|update`; asks before a
-  non-official package unless `--yes`.
+  non-official package unless `--yes`. `listPlugins()` shows every
+  official plugin (`OFFICIAL_PLUGINS` in `install.ts`), installed or not,
+  then the others.
 - `registry.ts`: `PluginRegistry`, what the loaded plugins registered.
   `hostFor(plugin, hasAudio)` checks each contribution as it is
   registered; an instrument needs an `audio` module. `guides` lists the

@@ -208,8 +208,15 @@ describe('trkr plugin', () => {
     const npm = fakeNpm({ '@termtrkr/plugin-tools': TOOLS });
     const { io, out } = capture();
     expect(await main(['plugin', 'list'], io, deps(npm))).toBe(0);
-    expect(out[0]).toBe('No plugins installed. Try: trkr plugin add tools');
-    expect(out[1]).toBe(`Folder: ${dir}`);
+    expect(out).toEqual([
+      'Official plugins:',
+      '  tools    not installed  pattern tools: Euclid, Arpeggiate, Humanize and Reverse · trkr plugin add tools',
+      '  virtual  not installed  Virtual instruments: play your VST3, CLAP and AU synths · trkr plugin add virtual',
+      '',
+      'No plugins installed. Add one with: trkr plugin add <name>',
+      '',
+      `Folder: ${dir}`,
+    ]);
 
     out.length = 0;
     expect(await main(['plugin', 'add', 'tools'], io, deps(npm))).toBe(0);
@@ -217,11 +224,40 @@ describe('trkr plugin', () => {
 
     out.length = 0;
     await main(['plugin', 'list'], io, deps(npm));
-    expect(out[0]).toBe('@termtrkr/plugin-tools 1.0.0  pattern tools: euclid');
+    expect(out.slice(0, 4)).toEqual([
+      'Official plugins:',
+      '  tools    installed 1.0.0  pattern tools: euclid',
+      '  virtual  not installed    Virtual instruments: play your VST3, CLAP and AU synths · trkr plugin add virtual',
+      '',
+    ]);
 
     out.length = 0;
     expect(await main(['plugin', 'remove', 'tools'], io, deps(npm))).toBe(0);
     expect(out).toEqual(['Removed @termtrkr/plugin-tools']);
+  });
+
+  it('lists other plugins after the official ones, and says which can’t load', async () => {
+    const npm = fakeNpm({ 'trkr-plugin-foo': TOOLS, '@termtrkr/plugin-virtual': { version: '1.0.0', trkr: { api: 99 } } });
+    await main(['plugin', 'add', 'trkr-plugin-foo', '--yes'], capture().io, deps(npm));
+    // Break an installed plugin the way an old trkr sees a newer one.
+    await mkdir(join(dir, 'node_modules', '@termtrkr', 'plugin-virtual'), { recursive: true });
+    await writeFile(join(dir, 'node_modules', '@termtrkr', 'plugin-virtual', 'package.json'), JSON.stringify({ name: '@termtrkr/plugin-virtual', version: '1.0.0', trkr: { api: 99 } }));
+    const project = JSON.parse(await readFile(join(dir, 'package.json'), 'utf8')) as { dependencies: Record<string, string> };
+    project.dependencies['@termtrkr/plugin-virtual'] = '^1.0.0';
+    await writeFile(join(dir, 'package.json'), JSON.stringify(project));
+
+    const { io, out } = capture();
+    await main(['plugin', 'list'], io, deps(npm));
+    expect(out[2]).toMatch(/^ {2}virtual {2}installed \? +can't load: @termtrkr\/plugin-virtual is built for plugin API 99/);
+    expect(out.slice(4, 7)).toEqual(['Other plugins:', '  trkr-plugin-foo 1.0.0  pattern tools: euclid', '']);
+    expect(out).not.toContain('No plugins installed. Add one with: trkr plugin add <name>');
+  });
+
+  it('names the official plugins when a short name does not exist', async () => {
+    const npm = fakeNpm({});
+    const { io, err } = capture();
+    expect(await main(['plugin', 'add', 'toolz'], io, deps(npm))).toBe(1);
+    expect(err.join('\n')).toMatch(/404 Not Found - @termtrkr\/plugin-toolz\nOfficial plugins: tools, virtual$/);
   });
 
   it('asks before installing a third-party plugin', async () => {
