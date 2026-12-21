@@ -6,6 +6,21 @@ on:
   pull_request:
 
 jobs:
+  # Typecheck and lint give the same answer on every OS and Node, so they
+  # run once here, beside the test matrix rather than before it.
+  lint:
+    name: typecheck · lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+
   test:
     name: ${{ matrix.os }} · Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
@@ -26,7 +41,8 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -yq libpipewire-0.3-0t64
       - run: npm ci
-      - run: npm run check
+      # Tests run on every OS: most CI failures so far were Windows-only.
+      - run: npm test
       - run: npm run build
       - run: npm run build:plugins
 
