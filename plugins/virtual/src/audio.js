@@ -1,9 +1,9 @@
 import { Buffer } from 'node:buffer';
-import { isAbsolute } from 'node:path';
 import process from 'node:process';
 import { URL } from 'node:url';
 import { isMainThread, Worker } from 'node:worker_threads';
 
+import { helperPath } from './helper.js';
 import { serveEditors } from './live-editor.js';
 
 const tracks = new Map();
@@ -117,7 +117,7 @@ function settingsFor(params) {
 }
 
 function start(track, rate, id, state, slot) {
-  if (!isAbsolute(process.env.TRKR_PLUGHOST ?? '')) throw new Error('Set TRKR_PLUGHOST to the absolute helper path');
+  helperPath(); // say now, not on the first block, when there is no helper
   const previous = tracks.get(track);
   if (previous?.editor) {
     previous.owner = track;

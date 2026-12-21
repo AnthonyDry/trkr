@@ -8,7 +8,15 @@ loads them is in `src/plugins/AGENTS.md`.
 - `api/`: `@termtrkr/plugin-api`, the API types for plugin authors,
   built from `src/plugins/api.ts` (tsup with `dts`).
 - `tools/`: `@termtrkr/plugin-tools`, pattern tools: Euclid, Arpeggiate,
-  Humanize, Reverse. One file per tool in `src/`, tests in `test/`.
+  Humanize, Reverse. One file per tool in `src/`, tests in `test/`, the
+  guide in `docs/tools.md`.
+- `virtual/`: `@termtrkr/plugin-virtual`, VST3, CLAP and AU instruments.
+  Plain JS in `src/`, plus `helper/`, a Rust program (`trkr-plughost`)
+  that hosts the synths. The release workflow builds the helper for each
+  platform in `HELPER_TARGETS` and publishes them in the package's
+  `bin/`. CI builds it on Linux, macOS and Windows and runs it from a
+  packed install. Its own README covers the layout, the helper protocol
+  and the silent native smoke tests; `docs/virtual.md` is the user guide.
 
 ## Writing a plugin
 
@@ -51,6 +59,21 @@ Rules for pattern tools:
   seed param (see `tools/src/humanize.ts`).
 - Import from `@termtrkr/plugin-api` with `import type` only, so the
   built plugin has no runtime dependencies.
+
+## Shipping a guide
+
+List markdown guides in the manifest and add their folder to `files`:
+
+```json
+"files": ["dist", "docs"],
+"trkr": { "contributes": { "docs": [{ "name": "example", "title": "One line for the list", "file": "docs/example.md" }] } }
+```
+
+`trkr docs` lists them under "From plugins", `trkr docs example` shows
+one, `trkr plugin add` points to it and the ? help lists it. Names are
+lowercase letters, digits and `-`; a name a built-in guide (or an earlier
+plugin) has is skipped. Add a test that the guide names what the plugin
+has, as `tools/test/docs.test.ts` and `virtual/test/package.test.ts` do.
 
 ## Writing an instrument plugin
 

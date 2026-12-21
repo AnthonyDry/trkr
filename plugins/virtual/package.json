@@ -1,13 +1,55 @@
 {
   "name": "@termtrkr/plugin-virtual",
   "version": "0.0.0",
-  "private": true,
-  "type": "module",
+  "description": "Virtual instruments for trkr: play your VST3, CLAP and Audio Unit synths",
+  "keywords": [
+    "trkr",
+    "termtrkr",
+    "tracker",
+    "plugin",
+    "vst3",
+    "clap",
+    "audio-unit",
+    "synth"
+  ],
+  "homepage": "https://github.com/AnthonyDry/trkr/tree/main/plugins/virtual#readme",
+  "bugs": {
+    "url": "https://github.com/AnthonyDry/trkr/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AnthonyDry/trkr.git",
+    "directory": "plugins/virtual"
+  },
   "license": "GPL-3.0-or-later",
+  "author": "Anthony Dry",
+  "type": "module",
+  "files": [
+    "src",
+    "bin",
+    "docs"
+  ],
   "trkr": {
     "api": 2,
-    "main": "index.js",
-    "audio": "audio.js",
-    "contributes": { "instruments": ["virtual"] }
+    "main": "src/index.js",
+    "audio": "src/audio.js",
+    "contributes": {
+      "instruments": [
+        "virtual"
+      ],
+      "docs": [
+        {
+          "name": "virtual",
+          "title": "Virtual instruments: play VST3, CLAP and AU synths",
+          "file": "docs/virtual.md"
+        }
+      ]
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "helper": "node scripts/build-helper.js"
   }
 }

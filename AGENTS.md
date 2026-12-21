@@ -64,7 +64,8 @@ src/audio/        playback worker, output backends, WAV, export
 src/tui/          App, screens, input parser, drawing, themes, help
 src/plugins/      plugin install (npm --prefix), loading, the plugin API
 plugins/          official plugins, npm workspaces published as
-                  @termtrkr/* (not in the termtrkr package)
+                  @termtrkr/* (not in the termtrkr package); virtual/
+                  also has a Rust helper, built per platform on release
 test/             Vitest unit tests, app harness, mockup fixtures
 docs/first-song.md  tutorial, mirrored by test/first-song.test.ts
 docs/examples/    a guide per example song, checked by

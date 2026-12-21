@@ -1,59 +1,45 @@
-# VST3, CLAP and Audio Unit instruments in live playback and WAV export
+# @termtrkr/plugin-virtual
 
-This private API 2 plugin adds **Virtual** to TYPE. It lives outside the
-published workspaces. Its package name is `@termtrkr/plugin-virtual`. The tracker needs no new dependencies.
+Virtual instruments for trkr: VST3, CLAP and Audio Unit synths, played
+from the pattern, in live playback and in WAV export. Users install it
+with `trkr plugin add virtual` and read `trkr docs virtual`
+([docs/virtual.md](docs/virtual.md)). This file is for working on it.
+
+## Layout
+
+- `src/`: the plugin, plain JavaScript with no dependencies. `index.js`
+  registers the Virtual type and its picker catalog, `audio.js` makes
+  the sound (a worker and a helper process per track, see "How it
+  works"), `catalog.js` scans and caches synths, `pipe.js` talks to one
+  helper, `live-editor.js` routes editor requests to a playing AU, and
+  `helper.js` finds the helper.
+- `helper/`: `trkr-plughost`, the Rust program that hosts the synths.
+- `bin/<platform>-<arch>/`: prebuilt helpers. Not in git; the release
+  workflow builds one per platform in `HELPER_TARGETS` (`src/helper.js`)
+  and publishes them all in this package.
+- `scripts/`: building the helper, release checks and the silent
+  native smoke tests.
+- `docs/virtual.md`: the user guide, `trkr docs virtual`.
+
+## Try it from the repository
+
+With Rust installed (and `libxcb1-dev` on Linux):
+
+```sh
+npm run build
+npm run helper --workspace plugins/virtual   # builds bin/<this platform>/
+XDG_CONFIG_HOME=$(mktemp -d) XDG_DATA_HOME=$(mktemp -d) sh -c '
+  node dist/cli.js plugin add ./plugins/virtual --yes
+  node dist/cli.js --backend none'
+```
+
+`TRKR_PLUGHOST` (an absolute path) overrides the prebuilt helper, for
+example with a debug build in `helper/target/debug/`.
 
 Songs saved by the early `@termtrkr/plugin-vst` build open with Virtual.
-If you installed that build locally, remove it with `trkr plugin remove vst`
-before installing Virtual. Update `TRKR_PLUGHOST` to the new helper path.
+Remove that build with `trkr plugin remove vst` before installing this.
 
-## Choose a synth
-
-Build trkr and the helper as below. Install the local plugin with
-`node dist/cli.js plugin add ./experiments/virtual/plugin --yes` and set
-`TRKR_PLUGHOST` to the helper's absolute path. Start trkr with
-`node dist/cli.js --backend none` for silent editing.
-
-1. On F2 choose an empty slot, Tab to TYPE and press ← to reach Virtual
-   when it is the last type. Press Enter to open the picker.
-2. The first scan runs when the picker has no cached entries. Press /
-   to search by name, developer, format or ID. ↑↓ or PgUp/PgDn move
-   the selection. Tab and Shift+Tab cycle through All and the available
-   formats (AU, CLAP, VST3). Enter loads, Esc cancels and R rescans.
-3. On macOS, Tab to SOUND and press Enter on **Open plugin editor**.
-   Use the synth's own interface, then close its window to apply the sound
-   as one undoable edit. Press Esc in trkr to discard the session.
-4. Use **Change instrument** to reopen the picker. OUTPUT, TRANSPOSE
-   and sends belong to trkr. Ctrl+S saves the synth ID and native state.
-
-For live tweaking on macOS, start a loop using a single AU slot on one
-track, then open its editor. The editor attaches to the prepared instance
-for that slot. Adjustments affect held notes immediately. Space in trkr
-starts or stops playback while the editor is open. Other tracker commands
-wait until you close or cancel the editor. Close the window before saving.
-Esc discards the edited instance and cuts its current note.
-
-Only one prepared instance follows the editor live. Other tracks using
-that slot pick up the state on a new note after the window closes.
-VST3, CLAP and AUs without a matching prepared instance still use a
-separate editor and apply changes on the next note after closing.
-Native windows require
-a macOS desktop and an embedded Cocoa view supplied by the instrument.
-Some instruments, including Apple AUMIDISynth, have no such view.
-Missing editors and failed saves leave the previous sound intact.
-Older songs with percentage values still load. Native state takes
-precedence once the instrument has been edited.
-
-Each scan runs native code. Only scan libraries you trust. The helper
-scans each library separately with a five-second timeout. A VST3 bundle
-can contribute several instrument classes. Each has a distinct ID, even
-when two classes share a display name.
-
-| System | Default folders |
-| --- | --- |
-| macOS | `~/Library/Audio/Plug-Ins/{VST3,CLAP}`, `/Library/Audio/Plug-Ins/{VST3,CLAP}` |
-| Linux | `~/.vst3`, `~/.clap`, `/usr/lib/{vst3,clap}`, `/usr/local/lib/{vst3,clap}` |
-| Windows | `%CommonProgramFiles%\{VST3,CLAP}`, `%LOCALAPPDATA%\Programs\Common\{VST3,CLAP}` |
+## Discovery details
 
 `VST3_PATH` and `CLAP_PATH` add search directories. For isolated testing,
 set `TRKR_VST3_PATH` or `TRKR_CLAP_PATH` or both to absolute bundle paths.
@@ -80,8 +66,8 @@ PolySynth example. The commands below are for macOS.
 
 ```sh
 npm run build
-cargo build --locked --manifest-path experiments/virtual/Cargo.toml
-cargo build --locked --manifest-path experiments/virtual/Cargo.toml --example fault
+cargo build --locked --manifest-path plugins/virtual/helper/Cargo.toml
+cargo build --locked --manifest-path plugins/virtual/helper/Cargo.toml --example fault
 scratch=$(mktemp -d)
 git clone https://github.com/prokopyl/clack.git "$scratch/clack"
 git -C "$scratch/clack" checkout 27ca28391b57a61bad4bb5099288a7bf9247350d
@@ -95,7 +81,7 @@ git -C "$scratch/vst3" checkout 1f47ed1dcbaf38556b4d57719b99b0cf39704ec2
   PROFILE=debug bash scripts/bundle-test-plugin.sh
 )
 vst="$scratch/vst3/test_plugins/TestSynth.vst3"
-node experiments/virtual/smoke.js "$synth" "$scratch/demo" --vst3 "$vst" --au
+node plugins/virtual/scripts/smoke.js "$synth" "$scratch/demo" --vst3 "$vst" --au
 ```
 
 The smoke test installs the plugin in a temporary trkr data directory,
@@ -118,9 +104,9 @@ same shell.
 ```sh
 (
   export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
-  export TRKR_PLUGHOST="$PWD/experiments/virtual/target/debug/trkr-plughost"
+  export TRKR_PLUGHOST="$PWD/plugins/virtual/helper/target/debug/trkr-plughost"
   export TRKR_VST3_PATH="$vst" TRKR_CLAP_PATH="$synth" TRKR_CLAP_ID=org.rust-audio.clack.polysynth
-  node dist/cli.js plugin add ./experiments/virtual/plugin --yes
+  node dist/cli.js plugin add ./plugins/virtual --yes
   node dist/cli.js "$scratch/demo/polysynth.trkr" --backend none
   node dist/cli.js play "$scratch/demo/polysynth.trkr" --backend none --once
   node dist/cli.js render "$scratch/demo/polysynth.trkr" "$scratch/again.wav"
@@ -156,10 +142,10 @@ closes Apple AUSampler and the VST3 fixture, then checks the restored
 sound in memory. Rebuild normally afterwards to keep windows open.
 
 ```sh
-CFLAGS=-DTRKR_EDITOR_SMOKE cargo build --manifest-path experiments/virtual/Cargo.toml --locked --bins
-node experiments/virtual/editor-smoke.js "$vst"
-node experiments/virtual/live-editor-smoke.js
-cargo build --manifest-path experiments/virtual/Cargo.toml --locked --bins
+CFLAGS=-DTRKR_EDITOR_SMOKE cargo build --manifest-path plugins/virtual/helper/Cargo.toml --locked --bins
+node plugins/virtual/scripts/editor-smoke.js "$vst"
+node plugins/virtual/scripts/live-editor-smoke.js
+cargo build --manifest-path plugins/virtual/helper/Cargo.toml --locked --bins
 ```
 
 The live check drives a silent worker with two AUSampler slots, lowers
@@ -228,5 +214,7 @@ track mixing and effects. Closing stdin ends processing.
 - Pipe waits are synchronous and add up across tracks. A busy system or
   a demanding instrument can cause dropouts. The silent test measures
   engine underruns only.
-- This test is opt-in and uses the real native example. Normal tracker
-  builds and tests need neither Rust nor a CLAP installation.
+- The smoke tests are opt-in and use real native examples. Normal
+  tracker builds and tests need neither Rust nor a CLAP installation;
+  CI builds the helper on each platform and checks that the packed
+  plugin finds and runs it.

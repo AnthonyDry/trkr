@@ -1,8 +1,8 @@
 import { Buffer } from 'node:buffer';
 import { execFile } from 'node:child_process';
-import { isAbsolute } from 'node:path';
 import process from 'node:process';
 import { cached, library, scan } from './catalog.js';
+import { helperPath } from './helper.js';
 import { requestEditor } from './live-editor.js';
 
 async function edit({ params, state }, signal, slot) {
@@ -13,8 +13,7 @@ async function edit({ params, state }, signal, slot) {
     const result = await requestEditor(slot, params.id, signal, state);
     if (result) return result;
   }
-  const helper = process.env.TRKR_PLUGHOST;
-  if (!isAbsolute(helper ?? '')) throw new Error('Set TRKR_PLUGHOST to the absolute helper path.');
+  const helper = helperPath();
   const data = Buffer.from(state ?? '', 'base64');
   const legacy = Object.entries(params).filter(([key, v]) => /^p\d{1,10}$/.test(key) && Number.isInteger(v)).slice(0, 8);
   const env = { ...process.env, TRKR_PLUGIN_PATH: source.path, TRKR_PLUGIN_FORMAT: source.format,

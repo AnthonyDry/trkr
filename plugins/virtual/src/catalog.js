@@ -6,6 +6,7 @@ import { homedir } from 'node:os';
 import { delimiter, dirname, isAbsolute, join } from 'node:path';
 import process from 'node:process';
 import { promisify } from 'node:util';
+import { helperPath } from './helper.js';
 
 const run = promisify(execFile);
 const env = process.env;
@@ -60,7 +61,7 @@ export function library(id) {
 const clean = (s) => String(s ?? '').replace(/[\p{Cc}\p{Cf}]/gu, '').trim();
 
 async function discover() {
-  if (!isAbsolute(env.TRKR_PLUGHOST ?? '')) throw new Error('Set TRKR_PLUGHOST to the absolute helper path.');
+  const helper = helperPath({ env });
   const paths = new Map();
   if (isolated) {
     for (const format of overrides) {
@@ -77,7 +78,7 @@ async function discover() {
   let failed = 0;
   const probes = [...paths].map(([path, format]) => ({ path, format }));
   async function query(arg, format, path, id) {
-    const { stdout } = await run(env.TRKR_PLUGHOST, [arg], {
+    const { stdout } = await run(helper, [arg], {
       env: { ...env, TRKR_PLUGIN_PATH: path, TRKR_PLUGIN_FORMAT: format, TRKR_PLUGIN_ID: id },
       timeout: 5000, killSignal: 'SIGKILL', windowsHide: true,
     });
@@ -110,7 +111,7 @@ async function discover() {
       failed++;
     }
   }
-  if (failed && !found.size) throw new Error('Scan failed. Check TRKR_PLUGHOST and the plugin libraries.');
+  if (failed && !found.size) throw new Error('Scan failed. Check the helper (trkr docs virtual) and the plugin libraries.');
   const entries = [...found.values()].sort((a, b) => a.name.localeCompare(b.name));
   await mkdir(dirname(file), { recursive: true });
   const tmp = file + '.' + process.pid;
