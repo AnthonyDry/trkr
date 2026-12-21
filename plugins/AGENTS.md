@@ -84,6 +84,12 @@ const audio: PluginAudio = {
   differ from playback.
 - trkr applies transpose, the volume column, track volume and pan, and
   the sends. A module that throws is switched off until trkr restarts.
+- Optional `prepareLive({ sampleRate, tracks, warn })` runs in the playback
+  worker before the song starts. It has five seconds to resolve. Track
+  numbers are hints from the file. Edits can introduce other tracks or
+  start setup during playback, so handle voices created during setup.
+  Use `warn(message)` for recoverable failures. Release resources in
+  `closeLive()` on song replacement or shutdown, even during setup.
 - `test/fixtures/plugins/sine/` is a small complete example.
 
 ## Adding a plugin to this repo

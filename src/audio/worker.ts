@@ -11,7 +11,7 @@
 
 import { parentPort, receiveMessageOnPort, workerData } from 'node:worker_threads';
 import { EngineHost } from './host';
-import { loadPluginAudio } from './plugin-audio';
+import { loadPluginAudio, type PluginAudioHost } from './plugin-audio';
 import { spawnFirst } from './out-pipe';
 import { STATUS_INTERVAL_MS, type FromEngine, type ToEngine, type WorkerData } from './protocol';
 import { ClockSink, PipeSink, RingSink, type Sink } from './sinks';
@@ -48,28 +48,51 @@ async function createSink(): Promise<{ sink: Sink; output: string; bufferFrames:
   }
 }
 
-function run(host: EngineHost, waitMs: number): void {
+function run(host: EngineHost, waitMs: number, plugins: PluginAudioHost): void {
+  let preparing: Promise<void> | undefined;
+  const deferred: ToEngine[] = [];
   let nextStatus = performance.now();
   const slice = () => {
     const sliceEnd = performance.now() + SLICE_MS;
     do {
       const seen = Atomics.load(wake, 0);
+      // Keep the sink fed with silence during setup. A close or replacement
+      // song must still get through if a native instrument is slow to start.
+      if (!preparing && deferred.length) {
+        for (const message of deferred) host.handle(message);
+        deferred.length = 0;
+      }
       for (let m = receiveMessageOnPort(commands); m; m = receiveMessageOnPort(commands)) {
         const message = m.message as ToEngine;
+        if (message.type === 'load') {
+          deferred.length = 0;
+          const setup = plugins.prepareLive(message.song, sampleRate);
+          preparing = setup;
+          void setup?.then(() => {
+            if (preparing === setup) preparing = undefined;
+          });
+        } else if (preparing && message.type !== 'close' && message.type !== 'kit') {
+          // Kit data is cached across songs and sent only once, so never defer it.
+          deferred.push(message);
+          continue;
+        }
         host.handle(message);
         if (message.type === 'close') {
+          plugins.closeLive();
           commands.close();
           port.close();
           return;
         }
       }
-      host.pump();
+      // A slow instrument may never catch up with the sink. Check for stop
+      // and close commands between batches even if the sink stays writable.
+      const more = host.pump(4);
       const now = performance.now();
       if (now >= nextStatus) {
         post({ type: 'status', ...host.status() });
         nextStatus = now + STATUS_INTERVAL_MS;
       }
-      Atomics.wait(wake, 0, seen, waitMs);
+      if (!more) Atomics.wait(wake, 0, seen, waitMs);
     } while (performance.now() < sliceEnd);
     setImmediate(slice);
   };
@@ -84,7 +107,7 @@ try {
   // Wake at least four times per buffer, so the output never drops below 3/4 full.
   const waitMs = Math.max(1, Math.min(20, Math.floor((bufferFrames / sampleRate) * 250)));
   post({ type: 'ready', output });
-  run(host, waitMs);
+  run(host, waitMs, plugins);
 } catch (err) {
   post({ type: 'error', message: (err as Error).message });
   port.close();

@@ -8,7 +8,7 @@ import { exportSong } from '../audio/export';
 import type { EngineStatus } from '../audio/protocol';
 import { decodeWav, WavFormatError } from '../audio/wav';
 import { DEFAULT_CONFIG, type AudioConfig, type Config } from '../config';
-import { History, type Command } from '../core/commands';
+import { History, setInstrument, type Command } from '../core/commands';
 import type { SongEdit } from '../core/edits';
 import { createInstrument, WAVE_PRESETS } from '../core/instruments';
 import { autosaveFilePath, parseSong, serializeSong, SONG_EXTENSION, songFilePath, SongFormatError, stripSongExtension } from '../core/serialize';
@@ -188,7 +188,17 @@ export class App implements ConfigHost, FileHost {
     return this.prompt !== null;
   }
 
+  private editor?: AbortController;
+
   handleKey(key: Key): void {
+    if (this.editor) {
+      if (key.name === 'escape') {
+        this.editor.abort();
+        this.editor = undefined;
+        this.showMessage('Editor cancelled');
+      } else this.showMessage('Close the plugin window to apply edits, or Esc here to discard them.');
+      return;
+    }
     this.pattern.clampCursor();
     if (this.prompt) {
       this.promptKey(key);
@@ -196,6 +206,10 @@ export class App implements ConfigHost, FileHost {
     }
     if (this.helpOpen) {
       this.helpOpen = false; // any key closes the help, and does nothing else
+      return;
+    }
+    if (this.screenName === 'Instr' && this.instruments.picker) {
+      this.instruments.handleKey(key, (a) => this.performInstruments(a));
       return;
     }
     if (this.tools) {
@@ -373,6 +387,25 @@ export class App implements ConfigHost, FileHost {
     }
   }
 
+  private async openEditor({ slot, edit }: Extract<InstrumentsAction, { type: 'editor' }>): Promise<void> {
+    const inst = this.song.instruments[slot];
+    if (inst?.kind !== 'plugin') return;
+    const session = new AbortController();
+    this.editor = session;
+    this.showMessage('Close the plugin window to apply edits, or Esc here to discard them.');
+    try {
+      const state = await edit({ instrument: inst.instrument, params: { ...inst.params }, state: inst.state }, session.signal);
+      if (session.signal.aborted || this.song.instruments[slot] !== inst) return;
+      if (typeof state !== 'string' || !state) throw new Error('No state returned by editor');
+      if (state !== inst.state) this.execute(setInstrument(this.song, slot, { ...inst, state }));
+      this.showMessage('Plugin editor closed');
+    } catch (error) {
+      if (!session.signal.aborted) this.showMessage(error instanceof Error ? error.message : 'Plugin editor failed', true);
+    } finally {
+      if (this.editor === session) this.editor = undefined;
+    }
+  }
+
   private performInstruments(action: InstrumentsAction | KitsAction): void {
     switch (action.type) {
       case 'command':
@@ -381,6 +414,9 @@ export class App implements ConfigHost, FileHost {
       case 'preview':
         if (this.player) this.player.preview(action.slot, action.note, 'instrument' in action ? action.instrument : undefined);
         else this.showMessage(`No audio: ${this.audioError ?? 'no output'}`, true);
+        break;
+      case 'editor':
+        void this.openEditor(action);
         break;
       case 'loadSample':
         void this.loadSample(action.slot, action.path);
@@ -757,6 +793,7 @@ export class App implements ConfigHost, FileHost {
     if (this.tools) hints = this.tools.hints();
     this.drawStatusBar(new Painter(buf, buf.height - 1, T.text, T.bg), hints, chip);
     this.tools?.draw(buf);
+    if (this.screenName === 'Instr') this.instruments.picker?.draw(buf);
     if (this.helpOpen) drawHelp(buf, this.screenName);
   }
 

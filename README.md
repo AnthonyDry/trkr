@@ -158,7 +158,7 @@ pick yours on the Config screen.
 
 | Screen | Keys |
 | --- | --- |
-| Instr | Tab: slot list, then the INSTRUMENT (type, name and preset), SOUND, OSCILLATORS (analog only), FILTER, EFFECTS and ENVELOPE boxes, or INSTRUMENT and KIT on a kit (Shift+Tab goes back). In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In a box ↑↓ setting (on into the next box), ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. NAME takes up to 10 characters. On PRESET ←→ picks a ready-made sound for the type (see [Presets](#presets)). On the EFFECTS chips ←→ picks the effect to show and Enter switches it on or off. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
+| Instr | Tab: slot list, then the INSTRUMENT (type, name and preset), SOUND, OSCILLATORS (analog only), FILTER, EFFECTS and ENVELOPE boxes, or INSTRUMENT and KIT on a kit (Shift+Tab goes back). In the list ↑↓ slot (PgUp/PgDn 16), Enter edit. In a box ↑↓ setting (on into the next box), ←→ adjust (Shift for fine); TYPE includes kit, and KIT picks which. With the experimental Virtual type selected, Enter opens the synth picker, Tab filters by format, / searches and R rescans. NAME takes up to 10 characters. On PRESET ←→ picks a ready-made sound for the type (see [Presets](#presets)). On the EFFECTS chips ←→ picks the effect to show and Enter switches it on or off. Anywhere: Z X C audition low/mid/high (Z–M on a kit), N new, Ctrl+D duplicate, Del delete |
 | Kits | Tab: kit list or drums. In the list ↑↓ kit; in the drums ↑↓ drum, ←→ adjust, Shift+←→ pitch, volume, pan or choke. Z–M audition, Enter use kit (a synth in the slot is kept: the kit goes in the next free slot) |
 | Song | ↑↓ order, A or Ins add (repeat the pattern), D add a copy to change, Enter on `+ add a new pattern` adds an empty one, Del remove, + − pattern, L loop, Enter play here; Tab to the SONG and PATTERN boxes, where ↑↓ picks a setting, ←→ changes it (Shift: by 10 BPM or a bar of rows) and Enter types it; T B S N R type tempo, rows a beat, song name, pattern name and rows from anywhere |
 | Config | Tab next box, ↑↓ setting, ←→ change, Enter apply or edit, Esc back |
@@ -395,6 +395,16 @@ what to install. `trkr play` and `trkr render` load instrument plugins
 too.
 
 To write a plugin, see `plugins/AGENTS.md` in the repository.
+The experimental [Virtual instrument](experiments/vst/README.md) hosts
+VST3, CLAP and macOS Audio Unit synths with a locally built helper.
+On F2 choose **Virtual** on TYPE
+and press Enter to scan installed instruments. Search with /, filter by format with Tab,
+select with ↑↓ and press Enter to load. R rescans, Esc cancels. On macOS, Tab to SOUND
+and press Enter on **Open plugin editor**. Close the native window to apply
+the sound, then Ctrl+S saves its state in the song. Esc in trkr discards
+the editor session. OUTPUT, TRANSPOSE and sends stay in trkr.
+The library path stays on your machine. This
+plugin is available from the repository only.
 
 ## Song format
 

@@ -83,12 +83,31 @@ export interface PatternTool {
 
 // --- Instruments (API 2) -----------------------------------------------------
 
+export interface InstrumentSource {
+  id: string;
+  name: string;
+  vendor: string;
+  format: string;
+  params?: ToolParam[];
+}
+
+export interface InstrumentCatalog {
+  /** A native editor can return opaque state when its window closes. */
+  edit?(instrument: PluginInstrumentData, signal: AbortSignal): Promise<string>;
+  entries: InstrumentSource[];
+  scan(): Promise<{ entries: InstrumentSource[]; failed?: number }>;
+}
+
 /**
  * An instrument type a plugin adds to the Instr screen's TYPE row. Its
  * params are edited there and saved in the song; the audio module gets
  * them for each note.
  */
 export interface InstrumentType {
+  /** Optional picker on TYPE. The selected source ID is stored in params.id. */
+  catalog?: InstrumentCatalog;
+  /** Former IDs to recognize in songs, without extra choices on TYPE. */
+  aliases?: string[];
   /** Unique within the plugin, such as 'sine'. Saved in songs, so never change it. */
   id: string;
   /** Shown on the TYPE row: at most 8 characters. */
@@ -138,5 +157,9 @@ export interface PluginVoice {
  * same input, so an export sounds like playback.
  */
 export interface PluginAudio {
+  /** Optional live setup before playback. Tracks are hints from the song at load time. */
+  prepareLive?(context: { sampleRate: number; tracks: number[]; sources: { track: number; id: string; state?: string }[]; warn: (message: string) => void }): void | Promise<void>;
+  /** Release live resources on song replacement or worker shutdown, even during setup. */
+  closeLive?(): void;
   createVoice(inst: PluginInstrumentData, ctx: VoiceContext): PluginVoice | null;
 }
