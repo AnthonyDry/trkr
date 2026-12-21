@@ -1,6 +1,7 @@
 // The help overlay: the global keys, the current screen's keys, and on the
 // pattern screen the effect commands. ? opens it; any key closes it.
 
+import { shortPluginName } from '../plugins/install';
 import { drawBox, type BoxRow } from './box';
 import { noteOffLabel, pianoKeyLabel } from './keymap';
 import type { Segment } from './painter';
@@ -146,9 +147,18 @@ function screenSection(screen: HelpScreen): Section {
   }
 }
 
-export function helpSections(screen: HelpScreen): Section[] {
+/** A plugin's guide, read in a shell with `trkr docs <name>`. */
+export interface HelpGuide {
+  plugin: string;
+  name: string;
+}
+
+export function helpSections(screen: HelpScreen, guides: readonly HelpGuide[] = []): Section[] {
   const sections = [GLOBAL, screenSection(screen)];
   if (screen === 'Pattern') sections.push({ title: 'EFFECTS · per tick · 00 = last', keys: EFFECT_HELP });
+  if (guides.length) {
+    sections.push({ title: 'PLUGIN GUIDES · in a shell', keys: guides.map((g) => [`trkr docs ${g.name}`, shortPluginName(g.plugin)]) });
+  }
   return sections;
 }
 
@@ -171,8 +181,8 @@ function fit(segs: Segment[], max: number): Segment[] {
 }
 
 /** Draws the help in one box in the middle of the screen, in as many columns as the height needs. */
-export function drawHelp(buf: CellBuffer, screen: HelpScreen): void {
-  const sections = helpSections(screen).map((s): Segment[][] => [
+export function drawHelp(buf: CellBuffer, screen: HelpScreen, guides: readonly HelpGuide[] = []): void {
+  const sections = helpSections(screen, guides).map((s): Segment[][] => [
     [[s.title, T.label, T.bg, true]],
     ...s.keys.map(([key, what]): Segment[] => [[key.padEnd(KEY_WIDTH), T.bright, T.bg, true], [what, T.text, T.bg]]),
   ]);

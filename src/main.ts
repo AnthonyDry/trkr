@@ -19,8 +19,8 @@ import { applyTheme, colourModeFor } from './tui/theme';
 import { EXAMPLE_SONGS, examplePath, findExample, findGuide, GUIDES, guidePath, packageRoot } from './resources';
 import { PLUGIN_USAGE, pluginCommand, type PluginDeps } from './plugins/cli';
 import { PluginError } from './plugins/manifest';
-import { loadPlugins, pluginAudioEntries } from './plugins/loader';
-import { missingPluginsMessage } from './plugins/install';
+import { loadPlugins, pluginAudioEntries, pluginGuides, type InstalledGuide } from './plugins/loader';
+import { missingPluginsMessage, shortPluginName } from './plugins/install';
 import { loadPluginAudio, type PluginAudioEntry } from './audio/plugin-audio';
 import { requiredPlugins } from './core/song';
 import { pluginsDir } from './plugins/paths';
@@ -78,6 +78,8 @@ export interface Deps {
   loadPlugins?: () => Promise<PluginRegistry>;
   /** The installed plugins' audio modules, for `play` and `render`. Missing means none. */
   pluginAudio?: () => Promise<PluginAudioEntry[]>;
+  /** The installed plugins' guides, for `trkr docs`. Missing means none. */
+  pluginGuides?: () => Promise<InstalledGuide[]>;
 }
 
 const defaultDeps: Deps = {
@@ -89,6 +91,7 @@ const defaultDeps: Deps = {
   page: pageText,
   loadPlugins: () => loadPlugins(pluginsDir()),
   pluginAudio: () => pluginAudioEntries(pluginsDir()),
+  pluginGuides: () => pluginGuides(pluginsDir()),
 };
 
 const USAGE = `Usage:
@@ -364,16 +367,33 @@ function openExample(name: string, values: { backend?: string; device?: string }
 async function docs(args: string[], io: Io, deps: Deps): Promise<number> {
   if (args.length > 1) throw new UsageError('docs takes at most one guide name');
   const name = args[0];
+  // A plugin can't replace a built-in guide, nor one an earlier plugin has.
+  const fromPlugins: InstalledGuide[] = [];
+  for (const g of (await deps.pluginGuides?.()) ?? []) {
+    if (!findGuide(g.name) && !fromPlugins.some((p) => p.name === g.name)) fromPlugins.push(g);
+  }
   if (!name) {
-    const width = Math.max(...GUIDES.map((g) => g.name.length));
+    const width = Math.max(...[...GUIDES, ...fromPlugins].map((g) => g.name.length));
     io.out('Guides:\n');
     for (const g of GUIDES) io.out(`  ${g.name.padEnd(width)}  ${g.title}`);
+    if (fromPlugins.length) {
+      io.out('\nFrom plugins:\n');
+      for (const g of fromPlugins) io.out(`  ${g.name.padEnd(width)}  ${g.title} (${shortPluginName(g.plugin)})`);
+    }
     io.out('\nRead one with `trkr docs <name>`. The README has every key and setting.');
     return 0;
   }
   const guide = findGuide(name);
-  if (!guide) throw new UsageError(`There is no guide called ${name}. The guides are: ${GUIDES.map((g) => g.name).join(', ')}`);
-  const text = await readFile(guidePath(deps.root ?? packageRoot(), guide), 'utf8');
+  const plugin = guide ? undefined : fromPlugins.find((g) => g.name === name);
+  if (!guide && !plugin) {
+    const names = [...GUIDES, ...fromPlugins].map((g) => g.name).join(', ');
+    throw new UsageError(`There is no guide called ${name}. The guides are: ${names}`);
+  }
+  const path = guide ? guidePath(deps.root ?? packageRoot(), guide) : plugin!.path;
+  const text = await readFile(path, 'utf8').catch((err: NodeJS.ErrnoException) => {
+    if (!plugin) throw err;
+    throw new PluginError(`${plugin.plugin} lists the guide ${name}, but its file is missing (${err.code ?? err.message}). Try trkr plugin update.`);
+  });
   if (!(await (deps.page?.(text) ?? Promise.resolve(false)))) io.out(text.trimEnd());
   return 0;
 }

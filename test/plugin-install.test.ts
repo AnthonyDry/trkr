@@ -34,6 +34,7 @@ describe('parseManifest', () => {
       audio: null,
       patternTools: ['euclid'],
       instruments: [],
+      docs: [],
     });
   });
 
