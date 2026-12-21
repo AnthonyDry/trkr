@@ -1,6 +1,6 @@
 {
   "name": "@termtrkr/plugin-tools",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Pattern tools for trkr: Euclid, Arpeggiate, Humanize and Reverse",
   "keywords": [
     "trkr",

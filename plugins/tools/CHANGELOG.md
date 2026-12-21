@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/AnthonyDry/trkr/compare/plugin-tools-v1.0.0...plugin-tools-v1.1.0) (2026-12-21)
+
+
+### Features
+
+* **plugins:** let plugins ship guides ([1914339](https://github.com/AnthonyDry/trkr/commit/1914339a39709fbc54772ada7ae139deb5cd5b17))
+
 ## 1.0.0 (2026-12-20)
 
 
