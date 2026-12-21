@@ -191,7 +191,7 @@ export class App implements ConfigHost, FileHost {
   private editor?: AbortController;
 
   handleKey(key: Key): void {
-    if (this.editor) {
+    if (this.editor && !(key.name === 'space' && !key.ctrl && !key.alt)) {
       if (key.name === 'escape') {
         this.editor.abort();
         this.editor = undefined;
@@ -394,7 +394,7 @@ export class App implements ConfigHost, FileHost {
     this.editor = session;
     this.showMessage('Close the plugin window to apply edits, or Esc here to discard them.');
     try {
-      const state = await edit({ instrument: inst.instrument, params: { ...inst.params }, state: inst.state }, session.signal);
+      const state = await edit({ instrument: inst.instrument, params: { ...inst.params }, state: inst.state }, session.signal, slot);
       if (session.signal.aborted || this.song.instruments[slot] !== inst) return;
       if (typeof state !== 'string' || !state) throw new Error('No state returned by editor');
       if (state !== inst.state) this.execute(setInstrument(this.song, slot, { ...inst, state }));

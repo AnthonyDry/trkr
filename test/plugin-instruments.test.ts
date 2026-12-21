@@ -497,6 +497,16 @@ describe('plugin instruments on the Instr screen', () => {
     expect(h.app.song.instruments[32]).not.toHaveProperty('state');
   });
 
+  it('passes the selected slot and allows playback while the editor is open', async () => {
+    const edit = vi.fn().mockResolvedValue('native');
+    const h = virtual(edit);
+    await flush();
+    type(h.app, KEYS.enter + '\t' + KEYS.enter + ' ');
+    expect(edit.mock.calls[0]![2]).toBe(32);
+    expect(h.player.plays).toHaveLength(1);
+    await flush();
+  });
+
   it('ignores late editor results after Esc and preserves the slot on failure', async () => {
     const edit = vi.fn().mockResolvedValueOnce('ignored').mockRejectedValueOnce(new Error('No editor'));
     const h = virtual(edit);

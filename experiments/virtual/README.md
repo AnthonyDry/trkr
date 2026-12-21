@@ -26,9 +26,18 @@ Build trkr and the helper as below. Install the local plugin with
 4. Use **Change instrument** to reopen the picker. OUTPUT, TRANSPOSE
    and sends belong to trkr. Ctrl+S saves the synth ID and native state.
 
-The editor opens a separate instance. While it is open, tracker commands
-wait until you close or cancel the editor. The new sound applies on the
-next note. The editor itself has no audio output. Native windows require
+For live tweaking on macOS, start a loop using a single AU slot on one
+track, then open its editor. The editor attaches to the prepared instance
+for that slot. Adjustments affect held notes immediately. Space in trkr
+starts or stops playback while the editor is open. Other tracker commands
+wait until you close or cancel the editor. Close the window before saving.
+Esc discards the edited instance and cuts its current note.
+
+Only one prepared instance follows the editor live. Other tracks using
+that slot pick up the state on a new note after the window closes.
+VST3, CLAP and AUs without a matching prepared instance still use a
+separate editor and apply changes on the next note after closing.
+Native windows require
 a macOS desktop and an embedded Cocoa view supplied by the instrument.
 Some instruments, including Apple AUMIDISynth, have no such view.
 Missing editors and failed saves leave the previous sound intact.
@@ -149,8 +158,13 @@ sound in memory. Rebuild normally afterwards to keep windows open.
 ```sh
 CFLAGS=-DTRKR_EDITOR_SMOKE cargo build --manifest-path experiments/virtual/Cargo.toml --locked --bins
 node experiments/virtual/editor-smoke.js "$vst"
+node experiments/virtual/live-editor-smoke.js
 cargo build --manifest-path experiments/virtual/Cargo.toml --locked --bins
 ```
+
+The live check drives a silent worker with two AUSampler slots, lowers
+one slot's gain while its note is held and checks that the other slot's
+level stays steady. Only the test build performs the gain change.
 
 ## How it works
 
@@ -167,7 +181,12 @@ them on song load and keeps the sink filled with silence during setup.
 Each helper has three seconds to answer a warm-up request. Opening a new
 song or closing the player shuts the helpers down.
 
-On a crash or after an eight-millisecond wait for a live block, the
+For live AUs the main thread hosts the editor and a rendering thread
+handles audio. File descriptors 3 and 4 carry editor requests and state
+replies separately from the audio stream. The UI asks the audio worker
+for the selected slot and synth ID over a process-local BroadcastChannel.
+
+On a crash or after a live block times out (16 ms for AU, 8 ms otherwise), the
 plugin silences the affected note and starts a replacement for the next
 note. A second failure silences that track until the song is reopened.
 Adding a track or switching synth IDs on a track may start a note late

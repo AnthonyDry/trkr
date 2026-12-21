@@ -93,7 +93,7 @@ export interface InstrumentSource {
 
 export interface InstrumentCatalog {
   /** A native editor can return opaque state when its window closes. */
-  edit?(instrument: PluginInstrumentData, signal: AbortSignal): Promise<string>;
+  edit?(instrument: PluginInstrumentData, signal: AbortSignal, slot: number): Promise<string>;
   entries: InstrumentSource[];
   scan(): Promise<{ entries: InstrumentSource[]; failed?: number }>;
 }
@@ -158,7 +158,7 @@ export interface PluginVoice {
  */
 export interface PluginAudio {
   /** Optional live setup before playback. Tracks are hints from the song at load time. */
-  prepareLive?(context: { sampleRate: number; tracks: number[]; sources: { track: number; id: string; state?: string }[]; warn: (message: string) => void }): void | Promise<void>;
+  prepareLive?(context: { sampleRate: number; tracks: number[]; sources: { track: number; slot?: number; id: string; state?: string }[]; warn: (message: string) => void }): void | Promise<void>;
   /** Release live resources on song replacement or worker shutdown, even during setup. */
   closeLive?(): void;
   createVoice(inst: PluginInstrumentData, ctx: VoiceContext): PluginVoice | null;
