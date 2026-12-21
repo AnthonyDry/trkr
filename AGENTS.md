@@ -11,14 +11,15 @@ extend it: `src/core/`, `src/engine/`, `src/audio/`, `src/tui/`,
 
 ## Stack
 
-- TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node >= 24 (the versions CI tests).
+- TypeScript (strict, `noUncheckedIndexedAccess`), ESM, Node >= 24 (CI tests 24).
 - One runtime dependency: `node-web-audio-api`.
 - tsup builds three bundles into `dist/` (see `tsup.config.ts`):
   `cli.js`, `audio-worker.js` (from `src/audio/worker.ts`) and
   `ring-processor.js` (from `src/audio/ring-processor.ts`).
 - Vitest 5 for tests, ESLint 10 with `typescript-eslint` recommended rules.
 - CI (`.github/workflows/ci.yml`) runs `npm run check` and `npm run build`
-  on Linux, macOS and Windows with Node 24 and 26, then packs and runs
+  on Linux, macOS and Windows with Node 24 (the current LTS), then
+  packs and runs
   the tarball. Linux runners need `libpipewire-0.3-0t64` for
   `node-web-audio-api`. macOS and Windows runners are too slow to play
   without dropouts, so the e2e tests skip their underrun counts there

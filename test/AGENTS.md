@@ -87,7 +87,7 @@ Run one file with `npx vitest run test/<file>.test.ts`.
 
 ## Windows and other platforms
 
-CI runs every test on Linux, macOS and Windows (Node 24 and 26). Most
+CI runs every test on Linux, macOS and Windows (Node 24). Most
 CI failures so far passed on a Mac and failed on Windows. Before you
 push, check a new test against this list:
 
