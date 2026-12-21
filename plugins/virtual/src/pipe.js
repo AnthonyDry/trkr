@@ -7,6 +7,7 @@ import { setTimeout } from 'node:timers';
 import { parentPort, workerData } from 'node:worker_threads';
 
 import { library } from './catalog.js';
+import { helperPath } from './helper.js';
 
 const { rate, status, samples, id, state, live } = workerData;
 const source = library(id);
@@ -26,7 +27,7 @@ if (!source) {
 function connect({ path, format }) {
   const data = Buffer.from(state ?? '', 'base64');
   const shared = live && format === 'AU' && process.platform === 'darwin';
-  const child = spawn(process.env.TRKR_PLUGHOST, [String(rate)], {
+  const child = spawn(helperPath(), [String(rate)], {
     stdio: shared ? ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] : 'pipe',
     env: { ...process.env, TRKR_LIVE_AU: shared ? '1' : '0', TRKR_STATE_SIZE: String(data.length), TRKR_PLUGIN_ID: id, TRKR_PLUGIN_PATH: path, TRKR_PLUGIN_FORMAT: format },
   });

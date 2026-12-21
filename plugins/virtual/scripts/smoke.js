@@ -31,7 +31,7 @@ const dir = mkdtempSync(join(tmpdir(), 'trkr-clap-'));
 const env = {
   ...process.env, XDG_DATA_HOME: dir, XDG_CONFIG_HOME: dir, LOCALAPPDATA: dir, APPDATA: dir,
   TRKR_CLAP_PATH: resolve(clap), TRKR_CLAP_ID: id,
-  TRKR_PLUGHOST: join(here, 'target', 'debug', process.platform === 'win32' ? 'trkr-plughost.exe' : 'trkr-plughost'),
+  TRKR_PLUGHOST: join(here, '..', 'helper', 'target', 'debug', process.platform === 'win32' ? 'trkr-plughost.exe' : 'trkr-plughost'),
 };
 const apple = 'au:aumu:6d73796e:6170706c';
 delete env.TRKR_AU_ID;
@@ -43,7 +43,7 @@ delete env.TRKR_VST3_PATH;
 if (vst3) env.TRKR_VST3_PATH = resolve(vst3);
 
 function cli(...args) {
-  const result = spawnSync(process.execPath, [resolve(here, '../../dist/cli.js'), ...args],
+  const result = spawnSync(process.execPath, [resolve(here, '../../../dist/cli.js'), ...args],
     { env, timeout: 30000, encoding: 'utf8', windowsHide: true });
   if (result.error) throw result.error;
   assert.equal(result.status, 0, result.stderr);
@@ -54,7 +54,7 @@ try {
   const input = join(dir, 'song.trkr');
   const output = join(dir, 'out.wav');
   writeFileSync(input, JSON.stringify(song));
-  cli('plugin', 'add', join(here, 'plugin'), '--yes');
+  cli('plugin', 'add', join(here, '..'), '--yes');
   assert.equal(cli('render', input, output), '');
   const wav = readFileSync(output);
   const rate = wav.readUInt32LE(24);
@@ -94,7 +94,7 @@ try {
   process.stdout.write('Missing synth, missing helper and ID mismatch each warned once and rendered silence.\n');
   // Run discovery in a fresh process with the temporary data folder.
   const discovery = spawnSync(process.execPath, ['--input-type=module', '-e',
-    "import { scan } from './plugin/catalog.js'; await scan();"],
+    "import { scan } from '../src/catalog.js'; await scan();"],
     { cwd: here, env, timeout: 10000, encoding: 'utf8' });
   assert.equal(discovery.status, 0, discovery.stderr);
   const entries = JSON.parse(readFileSync(join(dir, 'trkr/virtual/instruments.json'), 'utf8'));

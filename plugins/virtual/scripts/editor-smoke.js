@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path';
 import process from 'node:process';
 
 assert.equal(process.platform, 'darwin');
-const helper = join(import.meta.dirname, 'target/debug/trkr-plughost');
+const helper = join(import.meta.dirname, '../helper/target/debug/trkr-plughost');
 const sampler = 'au:aumu:73616d70:6170706c';
 const synth = 'vst3:5445535453594E5450524F4300000001';
 const empty = Buffer.alloc(0);

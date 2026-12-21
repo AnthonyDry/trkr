@@ -30,6 +30,11 @@
       "package-name": "@termtrkr/plugin-tools",
       "component": "plugin-tools",
       "include-component-in-tag": true
+    },
+    "plugins/virtual": {
+      "package-name": "@termtrkr/plugin-virtual",
+      "component": "plugin-virtual",
+      "include-component-in-tag": true
     }
   }
 }

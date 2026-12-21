@@ -60,6 +60,7 @@ jobs:
           cd "$RUNNER_TEMP"
           npx --yes --package "$tarball" trkr plugin add "$plugin"
           npx --yes --package "$tarball" trkr plugin list | grep -q "pattern tools: euclid"
+          npx --yes --package "$tarball" trkr docs tools | grep -q "# Pattern tools"
           npx --yes --package "$tarball" trkr plugin remove tools
           npx --yes --package "$tarball" trkr plugin list | grep -q "No plugins installed"
 
@@ -70,3 +71,39 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -yq sox
           AUDIODEV=null node dist/cli.js play test/songs/demo.json --backend sox --seconds 1
+
+  # The virtual plugin's native helper: it must build on every platform the
+  # release ships, and the packed plugin must find and run it once installed.
+  virtual:
+    name: virtual helper · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the XCB headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq libxcb1-dev
+      - run: npm ci
+      - run: npm run helper --workspace plugins/virtual
+      - name: Pack, install and run the helper from the installed plugin
+        shell: bash
+        run: |
+          npm pack
+          tarball="$PWD/$(ls termtrkr-*.tgz)"
+          (cd plugins/virtual && npm pack --pack-destination "$RUNNER_TEMP")
+          plugin="$RUNNER_TEMP/$(cd "$RUNNER_TEMP" && ls termtrkr-plugin-virtual-*.tgz)"
+          echo "plugin size: $(du -h "$plugin" | cut -f1)"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data" LOCALAPPDATA="$RUNNER_TEMP/data" XDG_CONFIG_HOME="$RUNNER_TEMP/config" APPDATA="$RUNNER_TEMP/config"
+          cd "$RUNNER_TEMP"
+          npx --yes --package "$tarball" trkr plugin add "$plugin"
+          npx --yes --package "$tarball" trkr plugin list | grep -q "instruments: virtual; guides: virtual"
+          npx --yes --package "$tarball" trkr docs virtual | grep -q "Virtual instruments"
+          folder=$(npx --yes --package "$tarball" trkr plugin list | sed -n 's/^Folder: //p')
+          node "$GITHUB_WORKSPACE/plugins/virtual/scripts/check-install.js" "$folder"

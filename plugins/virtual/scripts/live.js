@@ -11,12 +11,12 @@ export async function checkLive(song, env, fault, edit) {
   const here = import.meta.dirname;
   const { port1, port2 } = new MessageChannel();
   const wake = new Int32Array(new SharedArrayBuffer(4));
-  const pluginAudio = [{ plugin: '@termtrkr/plugin-virtual', url: pathToFileURL(join(here, 'plugin/audio.js')).href }];
+  const pluginAudio = [{ plugin: '@termtrkr/plugin-virtual', url: pathToFileURL(join(here, '../src/audio.js')).href }];
   if (fault) {
     const binary = process.platform === 'win32' ? 'fault.exe' : 'fault';
-    env = { ...env, TRKR_FAULT: fault, TRKR_PLUGHOST: join(here, 'target/debug/examples', binary) };
+    env = { ...env, TRKR_FAULT: fault, TRKR_PLUGHOST: join(here, '../helper/target/debug/examples', binary) };
   }
-  const worker = new Worker(resolve(here, '../../dist/audio-worker.js'), {
+  const worker = new Worker(resolve(here, '../../../dist/audio-worker.js'), {
     workerData: { sampleRate: 44100, sink: { kind: 'clock', bufferFrames: 2048 }, commands: port2, wake: wake.buffer, pluginAudio },
     transferList: [port2], env,
   });

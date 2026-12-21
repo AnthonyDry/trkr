@@ -22,6 +22,7 @@ jobs:
       version: ${{ steps.rp.outputs.version }}
       api: ${{ steps.rp.outputs['plugins/api--release_created'] }}
       tools: ${{ steps.rp.outputs['plugins/tools--release_created'] }}
+      virtual: ${{ steps.rp.outputs['plugins/virtual--release_created'] }}
     steps:
       # A PR opened with the default GITHUB_TOKEN doesn't start other
       # workflows, so CI would never run on the release PR. A PAT does.
@@ -32,9 +33,42 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  publish:
+  # The virtual plugin carries trkr-plughost, a native program, built here
+  # for each platform. The publish job puts all of them in the package.
+  helpers:
     needs: release-please
-    if: needs.release-please.outputs.any == 'true'
+    if: needs.release-please.outputs.virtual == 'true'
+    strategy:
+      matrix:
+        include:
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          # The oldest supported runner, so the helper needs an older glibc.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Install the XCB headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq libxcb1-dev
+      - run: rustup target add ${{ matrix.target }}
+      - run: node plugins/virtual/scripts/build-helper.js --target ${{ matrix.target }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: helper-${{ matrix.target }}
+          path: plugins/virtual/bin
+          if-no-files-found: error
+
+  publish:
+    needs: [release-please, helpers]
+    # Runs when helpers is skipped (no virtual release), not when it failed.
+    if: always() && needs.release-please.outputs.any == 'true' && needs.helpers.result != 'failure' && needs.helpers.result != 'cancelled'
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -64,6 +98,19 @@ jobs:
         run: npm publish --workspace plugins/api
       - if: needs.release-please.outputs.tools == 'true'
         run: npm publish --workspace plugins/tools
+      - if: needs.release-please.outputs.virtual == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: helper-*
+          path: plugins/virtual/bin
+          merge-multiple: true
+      # Artifacts lose the executable bit; check every platform is there.
+      - if: needs.release-please.outputs.virtual == 'true'
+        run: |
+          chmod +x plugins/virtual/bin/*/trkr-plughost
+          node plugins/virtual/scripts/check-helpers.js
+      - if: needs.release-please.outputs.virtual == 'true'
+        run: npm publish --workspace plugins/virtual
 
       - name: Run the published package with npx
         if: needs.release-please.outputs.created == 'true'

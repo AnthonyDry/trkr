@@ -5,18 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import { checkLive } from './live.js';
-import { requestEditor } from './plugin/live-editor.js';
+import { requestEditor } from '../src/live-editor.js';
 
 const data = mkdtempSync(join(tmpdir(), 'trkr-live-editor-'));
 const id = 'au:aumu:73616d70:6170706c';
 Object.assign(process.env, {
   XDG_DATA_HOME: data, XDG_CONFIG_HOME: data, TRKR_AU_ID: id,
-  TRKR_PLUGHOST: join(import.meta.dirname, 'target/debug/trkr-plughost'),
+  TRKR_PLUGHOST: join(import.meta.dirname, '../helper/target/debug/trkr-plughost'),
 });
 delete process.env.TRKR_VST3_PATH;
 delete process.env.TRKR_CLAP_PATH;
 try {
-  const { scan } = await import('./plugin/catalog.js');
+  const { scan } = await import('../src/catalog.js');
   const { entries } = await scan();
   assert.equal(entries[0].id, id);
   const instrument = { kind: 'plugin', plugin: '@termtrkr/plugin-virtual', name: 'AUSampler', instrument: 'virtual', params: { id } };
