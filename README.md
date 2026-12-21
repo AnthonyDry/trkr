@@ -400,8 +400,10 @@ VST3, CLAP and macOS Audio Unit synths with a locally built helper.
 On F2 choose **Virtual** on TYPE
 and press Enter to scan installed instruments. Search with /, filter by format with Tab,
 select with ↑↓ and press Enter to load. R rescans, Esc cancels. On macOS, Tab to SOUND
-and press Enter on **Open plugin editor**. Close the native window to apply
-the sound, then Ctrl+S saves its state in the song. Esc in trkr discards
+and press Enter on **Open plugin editor**. To hear changes live on one
+track, loop an Audio Unit instrument before opening its window. Other
+formats apply edits on close. Close the window and press Ctrl+S to save
+the sound in the song. Esc in trkr discards
 the editor session. OUTPUT, TRANSPOSE and sends stay in trkr.
 The library path stays on your machine. This
 plugin is available from the repository only.

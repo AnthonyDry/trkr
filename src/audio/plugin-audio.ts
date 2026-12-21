@@ -55,7 +55,7 @@ export class PluginAudioHost implements PluginVoices {
       };
       if (!song.instruments.some((_, slot) => uses(slot))) continue;
       const tracks = new Set<number>();
-      const sources = new Map<number, { id: string; state?: string }>();
+      const sources = new Map<number, { slot: number; id: string; state?: string }>();
       for (const pattern of song.patterns) {
         for (const row of pattern.rows) {
           row.forEach((cell, track) => {
@@ -63,7 +63,7 @@ export class PluginAudioHost implements PluginVoices {
             tracks.add(track);
             const inst = song.instruments[cell.inst];
             if (inst?.kind === 'plugin' && typeof inst.params.id === 'string' && !sources.has(track)) {
-              sources.set(track, { id: inst.params.id, state: inst.state });
+              sources.set(track, { slot: cell.inst, id: inst.params.id, state: inst.state });
             }
           });
         }
@@ -74,7 +74,7 @@ export class PluginAudioHost implements PluginVoices {
     if (pending.length) return Promise.all(pending).then(() => {});
   }
 
-  private beginLive(plugin: string, audio: PluginAudio, sampleRate: number, tracks: number[], ids = new Map<number, { id: string; state?: string }>()): Promise<void> | undefined {
+  private beginLive(plugin: string, audio: PluginAudio, sampleRate: number, tracks: number[], ids = new Map<number, { slot: number; id: string; state?: string }>()): Promise<void> | undefined {
     const session = new AbortController();
     this.live.set(plugin, session);
     const warn = (message: string) => {

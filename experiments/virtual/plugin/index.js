@@ -3,11 +3,16 @@ import { execFile } from 'node:child_process';
 import { isAbsolute } from 'node:path';
 import process from 'node:process';
 import { cached, library, scan } from './catalog.js';
+import { requestEditor } from './live-editor.js';
 
-function edit({ params, state }, signal) {
+async function edit({ params, state }, signal, slot) {
   if (process.platform !== 'darwin') throw new Error('Native editors currently require macOS');
   const source = library(params.id);
   if (!source) throw new Error('Synth missing. Rescan in Virtual.');
+  if (source.format === 'AU' && Number.isInteger(slot)) {
+    const result = await requestEditor(slot, params.id, signal, state);
+    if (result) return result;
+  }
   const helper = process.env.TRKR_PLUGHOST;
   if (!isAbsolute(helper ?? '')) throw new Error('Set TRKR_PLUGHOST to the absolute helper path.');
   const data = Buffer.from(state ?? '', 'base64');

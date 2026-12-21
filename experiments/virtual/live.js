@@ -7,7 +7,7 @@ import { clearTimeout, setTimeout } from 'node:timers';
 import { pathToFileURL } from 'node:url';
 import { MessageChannel, Worker } from 'node:worker_threads';
 
-export async function checkLive(song, env, fault) {
+export async function checkLive(song, env, fault, edit) {
   const here = import.meta.dirname;
   const { port1, port2 } = new MessageChannel();
   const wake = new Int32Array(new SharedArrayBuffer(4));
@@ -28,6 +28,7 @@ export async function checkLive(song, env, fault) {
 
   const warnings = [];
   const levels = [];
+  let editing;
   let underruns = 0;
   let timer;
   const exit = once(worker, 'exit');
@@ -44,10 +45,19 @@ export async function checkLive(song, env, fault) {
         if (message.type === 'error') reject(new Error(message.message));
         if (message.type !== 'status') return;
         underruns = message.underruns;
-        if (message.playing) levels.push(message.levels);
+        if (message.playing) {
+          levels.push(message.levels);
+          if (edit && !editing && levels.length >= 3 && message.levels[0] > 0) {
+            editing = edit(levels).catch(reject);
+          }
+        }
         else if (levels.length) done();
       });
     });
+    if (edit) {
+      assert(editing, 'no note to edit');
+      await editing;
+    }
   } finally {
     clearTimeout(timer);
     send({ type: 'close' });

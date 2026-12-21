@@ -7,8 +7,17 @@ static NSWindow *window;
 static id<AUCocoaUIBase> factory;
 
 void editor_init(void) {
+    // The live helper renders even when its window is hidden or unfocused.
+    static id activity;
+    const char *mode = getenv("TRKR_LIVE_AU");
+    bool live = mode && !strcmp(mode, "1");
+    if (live && !activity) {
+        activity = [NSProcessInfo.processInfo beginActivityWithOptions:
+            NSActivityUserInitiatedAllowingIdleSystemSleep | NSActivityLatencyCritical
+            reason:@"Processing tracker audio"];
+    }
     [NSApplication sharedApplication];
-    [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+    [NSApp setActivationPolicy:live ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
     [NSApp finishLaunching];
 }
 
@@ -72,6 +81,12 @@ bool unit_editor(AudioUnit unit) {
     editor_parent(view.frame.size.width, view.frame.size.height);
     window.contentView = view;
     editor_show();
+#ifdef TRKR_EDITOR_SMOKE
+    // Exercise a native gain edit on the same AU while a note is held.
+    if (getenv("TRKR_LIVE_AU") && !strcmp(getenv("TRKR_LIVE_AU"), "1")) {
+        AudioUnitSetParameter(unit, 900, kAudioUnitScope_Global, 0, -48, 0);
+    }
+#endif
     while (editor_tick()) {}
     window.contentView = nil;
     factory = nil;

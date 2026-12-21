@@ -8,7 +8,7 @@ import { parentPort, workerData } from 'node:worker_threads';
 
 import { library } from './catalog.js';
 
-const { rate, status, samples, id, state } = workerData;
+const { rate, status, samples, id, state, live } = workerData;
 const source = library(id);
 if (!source) {
   const reason = process.env.TRKR_CLAP_ID ? 'song instrument does not match TRKR_CLAP_ID' : 'Virtual synth missing. Rescan in Virtual.';
@@ -25,9 +25,12 @@ if (!source) {
 
 function connect({ path, format }) {
   const data = Buffer.from(state ?? '', 'base64');
+  const shared = live && format === 'AU' && process.platform === 'darwin';
   const child = spawn(process.env.TRKR_PLUGHOST, [String(rate)], {
-    env: { ...process.env, TRKR_STATE_SIZE: String(data.length), TRKR_PLUGIN_ID: id, TRKR_PLUGIN_PATH: path, TRKR_PLUGIN_FORMAT: format },
+    stdio: shared ? ['pipe', 'pipe', 'pipe', 'pipe', 'pipe'] : 'pipe',
+    env: { ...process.env, TRKR_LIVE_AU: shared ? '1' : '0', TRKR_STATE_SIZE: String(data.length), TRKR_PLUGIN_ID: id, TRKR_PLUGIN_PATH: path, TRKR_PLUGIN_FORMAT: format },
   });
+  let editor;
   let diagnostics = '';
   let failure;
   let expected = 0;
@@ -42,6 +45,10 @@ function connect({ path, format }) {
 
   function fail(message) {
     failure ??= message;
+    if (editor) {
+      parentPort.postMessage({ error: failure });
+      editor = undefined;
+    }
     if (expected) {
       const bytes = Buffer.from(failure).subarray(0, samples.length);
       samples.set(bytes);
@@ -73,9 +80,39 @@ function connect({ path, format }) {
     finish(header === 'SLP1' ? 2 : 1);
   });
 
+  // State can be many MB. Never mix it with the fixed-size audio replies.
+  if (shared) {
+    child.stdio[3].on('error', (e) => fail(e.message));
+    child.stdio[4].on('error', (e) => fail(e.message));
+    child.stdio[4].on('data', (bytes) => {
+      if (!editor) return fail('Unexpected AU editor reply');
+      editor.chunks.push(bytes);
+      editor.length += bytes.length;
+      if (editor.length < 8) return;
+      if (!editor.size) {
+        const header = Buffer.concat(editor.chunks, 8);
+        editor.size = header.readUInt32LE(4) + 8;
+        if (editor.size > 32 * 1024 * 1024 + 8) return fail('AU state too large');
+      }
+      if (editor.length < editor.size) return;
+      const packet = Buffer.concat(editor.chunks);
+      if (packet.length !== editor.size || packet.length === 8) return fail('Invalid AU state');
+      const tag = packet.toString('ascii', 0, 4);
+      if (tag === 'TRKS') parentPort.postMessage({ state: packet.subarray(8).toString('base64') });
+      else parentPort.postMessage({ error: tag === 'FAIL' ? packet.subarray(8).toString() : 'Invalid AU reply' });
+      editor = undefined;
+    });
+  }
   parentPort.on('message', (request) => {
+    if (request === 'edit') {
+      if (!shared || failure) return parentPort.postMessage({ error: failure || 'Editor unavailable' });
+      editor = { chunks: [], length: 0 };
+      child.stdio[3].write(Buffer.of(1));
+      return;
+    }
     if (!request) {
       parentPort.close();
+      if (shared) child.stdio[3].end();
       child.stdin.end();
       setTimeout(() => child.kill('SIGKILL'), 200).unref();
       return;

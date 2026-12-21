@@ -4,7 +4,8 @@ use serde_json::json;
 use std::{
     env,
     ffi::{CStr, c_char, c_void},
-    io, ptr,
+    io::{self, Read, Write},
+    ptr,
 };
 
 type Handle = *mut c_void;
@@ -142,23 +143,91 @@ pub fn run(arg: &str) -> Result<()> {
                 })?;
             }
         }
-        if !unsafe { unit_editor(handle) } {
-            return Err("This Audio Unit has no native Cocoa editor".into());
-        }
-        // save_unit returns an owned CFData. Borrow its bytes only until release.
-        unsafe {
-            let data = save_unit(handle);
-            if data.is_null() {
-                return Err("AU state unavailable".into());
-            }
-            let result = crate::protocol::save(std::slice::from_raw_parts(
-                CFDataGetBytePtr(data),
-                CFDataGetLength(data) as usize,
-            ));
-            CFRelease(data);
-            return result;
-        }
+        return crate::protocol::save(&edit(&unit)?);
     }
+    if env::var("TRKR_LIVE_AU").as_deref() == Ok("1") {
+        return live(&unit, controls, rate);
+    }
+    render(&unit, controls, rate, None)
+}
+
+fn edit(unit: &Unit) -> Result<Vec<u8>> {
+    if !unsafe { unit_editor(unit.0) } {
+        return Err("This Audio Unit has no native Cocoa editor".into());
+    }
+    // Copy the owned CFData before releasing it on the main thread.
+    unsafe {
+        let data = save_unit(unit.0);
+        if data.is_null() {
+            return Err("AU state unavailable".into());
+        }
+        let size = CFDataGetLength(data);
+        let bytes = if (1..=32 * 1024 * 1024).contains(&size) {
+            Some(std::slice::from_raw_parts(CFDataGetBytePtr(data), size as usize).to_vec())
+        } else {
+            None
+        };
+        CFRelease(data);
+        bytes.ok_or_else(|| "invalid AU state size".into())
+    }
+}
+
+// AudioToolbox supports rendering on a dedicated thread while the main
+// thread owns the view. The scoped thread joins before Unit is disposed.
+struct RenderUnit<'a>(&'a Unit);
+unsafe impl Send for RenderUnit<'_> {}
+impl RenderUnit<'_> {
+    fn run(
+        self,
+        controls: &[Control],
+        rate: u32,
+        edited: &std::sync::atomic::AtomicBool,
+    ) -> std::result::Result<(), String> {
+        render(self.0, controls, rate, Some(edited)).map_err(|e| e.to_string())
+    }
+}
+
+fn live(unit: &Unit, controls: &[Control], rate: u32) -> Result<()> {
+    use std::{
+        fs::File,
+        os::fd::FromRawFd,
+        sync::atomic::{AtomicBool, Ordering},
+    };
+    // Only the live AU launcher supplies these two dedicated editor pipes.
+    let (mut requests, mut responses) = unsafe { (File::from_raw_fd(3), File::from_raw_fd(4)) };
+    crate::editor::init();
+    let edited = AtomicBool::new(false);
+    std::thread::scope(|scope| -> Result<()> {
+        let renderer = RenderUnit(unit);
+        let flag = &edited;
+        let audio = scope.spawn(move || renderer.run(controls, rate, flag));
+        let mut command = [0];
+        while requests.read(&mut command)? != 0 {
+            // Reapplying legacy defaults on each note would undo knob moves.
+            let previous = edited.swap(true, Ordering::AcqRel);
+            let (tag, bytes) = match edit(unit) {
+                Ok(data) => (b"TRKS", data),
+                Err(err) => {
+                    edited.store(previous, Ordering::Release);
+                    (b"FAIL", err.to_string().into_bytes())
+                }
+            };
+            responses.write_all(tag)?;
+            responses.write_all(&(bytes.len() as u32).to_le_bytes())?;
+            responses.write_all(&bytes)?;
+        }
+        audio.join().map_err(|_| "AU renderer panicked")??;
+        Ok(())
+    })
+}
+
+fn render(
+    unit: &Unit,
+    controls: &[Control],
+    rate: u32,
+    edited: Option<&std::sync::atomic::AtomicBool>,
+) -> Result<()> {
+    let handle = unit.0;
     let (mut input, mut output) = (io::stdin().lock(), io::stdout().lock());
     let mut reply = Reply::new();
     let (mut left, mut right) = ([0f32; MAX], [0f32; MAX]);
@@ -172,7 +241,9 @@ pub fn run(arg: &str) -> Result<()> {
                 unit.midi(0x80, key, 0)?
             }
             if block.action != 2 {
-                for p in controls {
+                let restore =
+                    !edited.is_some_and(|flag| flag.load(std::sync::atomic::Ordering::Acquire));
+                for p in controls.iter().filter(|_| restore) {
                     let value = block
                         .parameter(p.id)
                         .map_or(p.initial, |v| p.min + (p.max - p.min) * v as f32);
