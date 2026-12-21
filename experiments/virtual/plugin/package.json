@@ -1,5 +1,5 @@
 {
-  "name": "@termtrkr/plugin-vst",
+  "name": "@termtrkr/plugin-virtual",
   "version": "0.0.0",
   "private": true,
   "type": "module",

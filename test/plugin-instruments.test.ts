@@ -53,6 +53,14 @@ describe('plugin instruments in songs', () => {
     expect(parseSong(serializeSong(song)).instruments[1]).toEqual(inst);
   });
 
+  it.each(['clap', 'virtual'])('opens early %s songs with the renamed Virtual package', (instrument) => {
+    const inst = createPluginInstrument('@termtrkr/plugin-vst', instrument, 'Bass', { id: 'synth', p1: 35 });
+    inst.state = 'abc=';
+    const song = parseSong(serializeSong(songWith(inst)));
+    expect(requiredPlugins(song)).toEqual(['@termtrkr/plugin-virtual']);
+    expect(parseSong(serializeSong(song)).instruments[1]).toEqual({ ...inst, plugin: '@termtrkr/plugin-virtual' });
+  });
+
   it('say what is wrong with a bad one', () => {
     const inst = sine();
     expect(instrumentProblem({ ...inst, plugin: '' }, 0)).toMatch(/plugin must be/);
@@ -65,10 +73,10 @@ describe('plugin instruments in songs', () => {
 
   it('are not synths, and the song lists the plugins it needs', () => {
     const song = songWith(sine());
-    song.instruments[2] = { ...sine(), plugin: '@termtrkr/plugin-vst' };
+    song.instruments[2] = { ...sine(), plugin: '@termtrkr/plugin-virtual' };
     song.instruments[3] = sine();
     expect(isSynth(song.instruments[1])).toBe(false);
-    expect(requiredPlugins(song)).toEqual(['@termtrkr/plugin-vst', PLUGIN]);
+    expect(requiredPlugins(song)).toEqual(['@termtrkr/plugin-virtual', PLUGIN]);
   });
 
   it('keep the level and sends when the type changes, both ways', () => {
@@ -80,8 +88,8 @@ describe('plugin instruments in songs', () => {
   });
 
   it('says which plugins are missing and how to get them', () => {
-    expect(missingPluginsMessage(['@termtrkr/plugin-vst', PLUGIN], [PLUGIN])).toBe(
-      "This song uses @termtrkr/plugin-vst, which isn't installed; its instruments stay silent. Install with: trkr plugin add vst",
+    expect(missingPluginsMessage(['@termtrkr/plugin-virtual', PLUGIN], [PLUGIN])).toBe(
+      "This song uses @termtrkr/plugin-virtual, which isn't installed; its instruments stay silent. Install with: trkr plugin add virtual",
     );
     expect(missingPluginsMessage([PLUGIN], [PLUGIN])).toBeNull();
     expect(shortPluginName('@termtrkr/plugin-tools')).toBe('tools');

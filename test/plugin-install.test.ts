@@ -70,13 +70,14 @@ describe('parseManifest', () => {
 
 describe('resolveSpec', () => {
   it('turns a short name into the official package', () => {
+    expect(resolveSpec('virtual').spec).toBe('@termtrkr/plugin-virtual');
     expect(resolveSpec('tools')).toEqual({ spec: '@termtrkr/plugin-tools', name: '@termtrkr/plugin-tools', local: false, official: true });
     expect(resolveSpec('tools@0.2.0').spec).toBe('@termtrkr/plugin-tools@0.2.0');
   });
 
   it('keeps scoped and trkr-plugin- names as they are', () => {
     expect(resolveSpec('@me/drums@^1')).toEqual({ spec: '@me/drums@^1', name: '@me/drums', local: false, official: false });
-    expect(resolveSpec('@termtrkr/plugin-vst').official).toBe(true);
+    expect(resolveSpec('@termtrkr/plugin-virtual').official).toBe(true);
     expect(resolveSpec('trkr-plugin-foo')).toMatchObject({ name: 'trkr-plugin-foo', official: false });
   });
 

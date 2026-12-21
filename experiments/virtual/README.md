@@ -1,12 +1,16 @@
 # VST3, CLAP and Audio Unit instruments in live playback and WAV export
 
 This private API 2 plugin adds **Virtual** to TYPE. It lives outside the
-published workspaces. The tracker needs no new dependencies.
+published workspaces. Its package name is `@termtrkr/plugin-virtual`. The tracker needs no new dependencies.
+
+Songs saved by the early `@termtrkr/plugin-vst` build open with Virtual.
+If you installed that build locally, remove it with `trkr plugin remove vst`
+before installing Virtual. Update `TRKR_PLUGHOST` to the new helper path.
 
 ## Choose a synth
 
 Build trkr and the helper as below. Install the local plugin with
-`node dist/cli.js plugin add ./experiments/vst/plugin --yes` and set
+`node dist/cli.js plugin add ./experiments/virtual/plugin --yes` and set
 `TRKR_PLUGHOST` to the helper's absolute path. Start trkr with
 `node dist/cli.js --backend none` for silent editing.
 
@@ -67,8 +71,8 @@ PolySynth example. The commands below are for macOS.
 
 ```sh
 npm run build
-cargo build --locked --manifest-path experiments/vst/Cargo.toml
-cargo build --locked --manifest-path experiments/vst/Cargo.toml --example fault
+cargo build --locked --manifest-path experiments/virtual/Cargo.toml
+cargo build --locked --manifest-path experiments/virtual/Cargo.toml --example fault
 scratch=$(mktemp -d)
 git clone https://github.com/prokopyl/clack.git "$scratch/clack"
 git -C "$scratch/clack" checkout 27ca28391b57a61bad4bb5099288a7bf9247350d
@@ -82,7 +86,7 @@ git -C "$scratch/vst3" checkout 1f47ed1dcbaf38556b4d57719b99b0cf39704ec2
   PROFILE=debug bash scripts/bundle-test-plugin.sh
 )
 vst="$scratch/vst3/test_plugins/TestSynth.vst3"
-node experiments/vst/smoke.js "$synth" "$scratch/demo" --vst3 "$vst" --au
+node experiments/virtual/smoke.js "$synth" "$scratch/demo" --vst3 "$vst" --au
 ```
 
 The smoke test installs the plugin in a temporary trkr data directory,
@@ -105,9 +109,9 @@ same shell.
 ```sh
 (
   export XDG_CONFIG_HOME="$scratch/config" XDG_DATA_HOME="$scratch/data"
-  export TRKR_PLUGHOST="$PWD/experiments/vst/target/debug/trkr-plughost"
+  export TRKR_PLUGHOST="$PWD/experiments/virtual/target/debug/trkr-plughost"
   export TRKR_VST3_PATH="$vst" TRKR_CLAP_PATH="$synth" TRKR_CLAP_ID=org.rust-audio.clack.polysynth
-  node dist/cli.js plugin add ./experiments/vst/plugin --yes
+  node dist/cli.js plugin add ./experiments/virtual/plugin --yes
   node dist/cli.js "$scratch/demo/polysynth.trkr" --backend none
   node dist/cli.js play "$scratch/demo/polysynth.trkr" --backend none --once
   node dist/cli.js render "$scratch/demo/polysynth.trkr" "$scratch/again.wav"
@@ -124,7 +128,7 @@ variables to use discovery and cached IDs.
 {
   "kind": "plugin",
   "name": "PolySynth",
-  "plugin": "@termtrkr/plugin-vst",
+  "plugin": "@termtrkr/plugin-virtual",
   "instrument": "virtual",
   "params": { "id": "org.rust-audio.clack.polysynth" }
 }
@@ -143,9 +147,9 @@ closes Apple AUSampler and the VST3 fixture, then checks the restored
 sound in memory. Rebuild normally afterwards to keep windows open.
 
 ```sh
-CFLAGS=-DTRKR_EDITOR_SMOKE cargo build --manifest-path experiments/vst/Cargo.toml --locked --bins
-node experiments/vst/editor-smoke.js "$vst"
-cargo build --manifest-path experiments/vst/Cargo.toml --locked --bins
+CFLAGS=-DTRKR_EDITOR_SMOKE cargo build --manifest-path experiments/virtual/Cargo.toml --locked --bins
+node experiments/virtual/editor-smoke.js "$vst"
+cargo build --manifest-path experiments/virtual/Cargo.toml --locked --bins
 ```
 
 ## How it works
