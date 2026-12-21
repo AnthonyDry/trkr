@@ -59,6 +59,17 @@ function setup(capacity = BLOCK_FRAMES * 64) {
 
 const rowFrame = (song: Song, row: number) => tickBoundary(row * song.ticksPerRow, song, RATE);
 
+it('yields between batches when a slow instrument cannot fill the sink', () => {
+  const { host, sink } = setup(6 * BLOCK_FRAMES);
+  host.handle({ type: 'play' });
+  expect(host.pump(4)).toBe(true);
+  expect(sink.total).toBe(4 * BLOCK_FRAMES);
+  host.handle({ type: 'stop' });
+  sink.take();
+  expect(host.pump(4)).toBe(false);
+  expect(peak(sink.take())).toBe(0);
+});
+
 describe('the master limiter, live', () => {
   it('holds the song and a preview on top of it under the ceiling', () => {
     const { song, sink, host } = setup();

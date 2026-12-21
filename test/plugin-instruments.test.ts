@@ -1,8 +1,9 @@
+import type { PluginInstrumentData } from '../src/plugins/api';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EngineHost } from '../src/audio/host';
 import { loadPluginAudio, PluginAudioHost } from '../src/audio/plugin-audio';
 import type { Sink } from '../src/audio/sinks';
@@ -16,7 +17,7 @@ import type { PluginAudio } from '../src/plugins/api';
 import { missingPluginsMessage, shortPluginName } from '../src/plugins/install';
 import { loadPlugins, pluginAudioEntries } from '../src/plugins/loader';
 import { PluginRegistry } from '../src/plugins/registry';
-import { harness, KEYS, screenText, statusBar, type } from './app-harness';
+import { flush, harness, KEYS, screenText, statusBar, type } from './app-harness';
 import { channel, parseWavHeader, peak } from './helpers';
 
 const FIXTURE = join(import.meta.dirname, 'fixtures', 'plugins', 'sine');
@@ -150,6 +151,66 @@ describe('loading instrument plugins', () => {
 });
 
 describe('PluginAudioHost', () => {
+  it('prepares only live modules used by the song and releases them on replacement', async () => {
+    const warnings: string[] = [];
+    const host = new PluginAudioHost((message) => warnings.push(message));
+    const closeLive = vi.fn();
+    const prepareLive = vi.fn(({ warn }) => warn('restarting'));
+    const unused = vi.fn();
+    host.add(PLUGIN, { createVoice: () => null, prepareLive, closeLive });
+    host.add('unused', { createVoice: () => null, prepareLive: unused });
+    const song = songWith(sine(), 2);
+    song.patterns[0]!.rows[1]![2]!.inst = 1;
+    renderSong(song, RATE, host);
+    expect(prepareLive).not.toHaveBeenCalled();
+    await host.prepareLive(song, RATE);
+    expect(prepareLive).toHaveBeenCalledWith({ sampleRate: RATE, tracks: [2], sources: [], warn: expect.any(Function) });
+    expect(unused).not.toHaveBeenCalled();
+    expect(warnings).toEqual([`${PLUGIN}: restarting`]);
+    expect(host.has(PLUGIN)).toBe(true);
+    await host.prepareLive(createEmptySong(), RATE);
+    expect(closeLive).toHaveBeenCalledOnce();
+    // First use after adding the plugin by edit.
+    host.createVoice(sine(), { sampleRate: RATE, track: 3, slot: 1 });
+    expect(prepareLive).toHaveBeenCalledTimes(2);
+    host.closeLive();
+    expect(closeLive).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores late setup failures from a replaced song', async () => {
+    const host = new PluginAudioHost();
+    let rejectSetup!: (err: Error) => void;
+    host.add(PLUGIN, {
+      createVoice: () => null,
+      prepareLive: () => new Promise<void>((_, reject) => { rejectSetup = reject; }),
+    });
+    const pending = host.prepareLive(songWith(sine()), RATE);
+    host.closeLive();
+    await pending;
+    rejectSetup(new Error('old song'));
+    await Promise.resolve();
+    expect(host.has(PLUGIN)).toBe(true);
+  });
+
+  it('bounds live setup and keeps other modules available', async () => {
+    vi.useFakeTimers();
+    try {
+      const warnings: string[] = [];
+      const host = new PluginAudioHost((message) => warnings.push(message));
+      host.add(PLUGIN, { createVoice: () => null, prepareLive: () => new Promise<void>(() => {}) });
+      host.add('healthy', { createVoice: () => null });
+      const pending = host.prepareLive(songWith(sine()), RATE);
+      await vi.advanceTimersByTimeAsync(5000);
+      await pending;
+      expect(host.plugins).toEqual(['healthy']);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toMatch(/setup timed out/);
+      host.closeLive();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('makes stereo voices from an audio module, with transpose added', async () => {
     const host = await fixtureAudio();
     const voice = host.createVoice(sine({}, { transpose: 12 }), { sampleRate: RATE, track: 0, slot: 1 })!;
@@ -161,6 +222,17 @@ describe('PluginAudioHost', () => {
     expect(peak(l)).toBeCloseTo(48 / 64, 2);
     const crossings = l.slice(1).filter((v, i) => l[i]! < 0 && v >= 0).length;
     expect(crossings).toBe(3); // 400 samples of a 100-sample cycle, starting at phase 0
+  });
+
+  it('applies the instrument volume to both plugin channels', async () => {
+    const host = await fixtureAudio();
+    const voice = host.createVoice(sine({}, { volume: 32 }), { sampleRate: RATE, track: 0, slot: 1 })!;
+    voice.noteOn(69);
+    const l = new Float32Array(200);
+    const r = new Float32Array(200);
+    voice.renderStereo!(l, r, 0, 200);
+    expect(peak(l)).toBeCloseTo(0.375, 2);
+    expect(peak(r)).toBeCloseTo(0.375, 2);
   });
 
   it('writes at the offset it is given', async () => {
@@ -374,6 +446,141 @@ describe('plugin instruments on the Instr screen', () => {
     return r;
   }
   const text = (h: ReturnType<typeof harness>) => screenText(h.app, 120, 40).join('\n');
+
+  function virtual(edit?: (inst: PluginInstrumentData, signal: AbortSignal) => Promise<string>) {
+    const plugins = new PluginRegistry();
+    const first = { id: 'one', name: 'First', vendor: 'Dry', format: 'CLAP' };
+    const second = { ...first, id: 'two', name: 'Second', vendor: 'Red Fox', format: 'VST3',
+      params: [{ kind: 'number' as const, id: 'p1', name: 'Tone', min: 0, max: 100, default: 37 }] };
+    const scan = vi.fn(async () => ({ entries: [first, second] }));
+    plugins.hostFor(PLUGIN, true).registerInstrument({
+      id: 'virtual', aliases: ['clap'], name: 'Virtual', description: '', catalog: { entries: [], scan, edit },
+    });
+    const h = harness({ plugins });
+    h.app.screen = 1;
+    h.app.pattern.instrument = 32;
+    type(h.app, KEYS.enter + KEYS.left + KEYS.enter);
+    return { ...h, plugins, scan };
+  }
+
+  it('applies the native sound on close as one undoable edit and keeps it on disk', async () => {
+    const edit = vi.fn(async (inst: PluginInstrumentData) => {
+      expect(inst.params).toEqual({ id: 'two' });
+      inst.params.id = 'changed copy';
+      return 'c291bmQ=';
+    });
+    const h = virtual(edit);
+    await flush();
+    type(h.app, '/red' + KEYS.enter + '\t');
+    expect(text(h)).toContain('Open plugin editor');
+    expect(text(h)).not.toContain('TONE');
+    type(h.app, KEYS.enter);
+    await flush();
+    expect(edit).toHaveBeenCalledOnce();
+    expect(h.player.edits.at(-1)).toMatchObject({ kind: 'setInstrument', instrument: { state: 'c291bmQ=' } });
+    type(h.app, KEYS.save);
+    await flush();
+    expect(parseSong(h.files.text('/songs/tune.trkr')).instruments[32]).toMatchObject({ state: 'c291bmQ=', params: { id: 'two' } });
+    type(h.app, KEYS.undo);
+    expect(h.app.song.instruments[32]).not.toHaveProperty('state');
+    type(h.app, KEYS.redo);
+    expect(h.app.song.instruments[32]).toMatchObject({ state: 'c291bmQ=' });
+    type(h.app, KEYS.down + KEYS.enter + '/first' + KEYS.enter);
+    expect(h.app.song.instruments[32]).not.toHaveProperty('state');
+  });
+
+  it('ignores late editor results after Esc and preserves the slot on failure', async () => {
+    const edit = vi.fn().mockResolvedValueOnce('ignored').mockRejectedValueOnce(new Error('No editor'));
+    const h = virtual(edit);
+    await flush();
+    type(h.app, KEYS.enter + '\t' + KEYS.enter + KEYS.escape);
+    await flush();
+    expect(edit.mock.calls[0]![1].aborted).toBe(true);
+    type(h.app, KEYS.enter);
+    await flush();
+    expect(statusBar(h.app)).toContain('No editor');
+    expect(h.app.song.instruments[32]).not.toHaveProperty('state');
+  });
+
+  it('searches by developer, saves the source ID and controls and reopens without a scan', async () => {
+    const h = virtual();
+    await flush();
+    expect(text(h)).toContain('VIRTUAL INSTRUMENT · 20');
+    type(h.app, '/red fox' + KEYS.enter);
+    expect(h.player.plays).toHaveLength(0);
+    expect(h.app.song.instruments[32]).toMatchObject({ name: 'Second', params: { id: 'two', p1: 37 } });
+    expect(h.player.edits.at(-1)).toMatchObject({ kind: 'setInstrument', slot: 32 });
+    type(h.app, '\t' + KEYS.right + KEYS.save);
+    await flush();
+    const song = parseSong(h.files.text('/songs/tune.trkr'));
+    expect(song.instruments[32]).toMatchObject({ params: { id: 'two', p1: 41 } });
+    const opened = harness({ song, plugins: h.plugins });
+    opened.app.screen = 1;
+    opened.app.pattern.instrument = 32;
+    expect(text(opened)).toContain('Second · VST3');
+    expect(text(opened)).toContain('TONE');
+    expect(h.scan).toHaveBeenCalledOnce();
+    type(h.app, KEYS.undo + KEYS.undo);
+    expect(h.app.song.instruments[32]).toMatchObject({ params: {}, name: 'Virtual' });
+  });
+
+  it('filters by format, keeps search and saves the exact source across a reload', async () => {
+    const h = virtual();
+    await flush();
+    type(h.app, '/red\t');
+    expect(text(h)).toContain('No matches');
+    type(h.app, '\t');
+    const visible = screenText(h.app, 70, 34).join('\n');
+    expect(visible).toContain('VST3 1');
+    expect(visible).toContain('Second');
+    expect(visible).not.toContain('First');
+    type(h.app, KEYS.enter);
+    const saved = parseSong(serializeSong(h.app.song)).instruments[32];
+    expect(saved).toMatchObject({ instrument: 'virtual', params: { id: 'two' } });
+  });
+
+  it('keeps the former CLAP type readable and offers Virtual only once', async () => {
+    const h = virtual();
+    await flush();
+    const legacy = createPluginInstrument(PLUGIN, 'clap', 'Legacy', { id: 'one' });
+    const opened = harness({ plugins: h.plugins, song: songWith(legacy) });
+    opened.app.screen = 1;
+    expect(text(opened)).toContain('First · CLAP');
+    expect(h.plugins.instruments).toHaveLength(1);
+    expect(() => h.plugins.hostFor(PLUGIN, true).registerInstrument({ id: 'clap', name: 'Clash', description: '' })).toThrow(/twice/);
+    type(opened.app, KEYS.enter + KEYS.enter + '\x1b[Z' + KEYS.enter);
+    expect(opened.app.song.instruments[1]).toMatchObject({ instrument: 'virtual', name: 'Legacy', params: { id: 'two' } });
+    type(opened.app, KEYS.undo);
+    expect(opened.app.song.instruments[1]).toEqual(legacy);
+  });
+
+  it('captures navigation, rescan and cancel without changing the slot', async () => {
+    const h = virtual();
+    await flush();
+    const before = h.app.song.instruments[32];
+    type(h.app, 'r');
+    await flush();
+    expect(h.scan).toHaveBeenCalledTimes(2);
+    type(h.app, KEYS.down + '/nothing');
+    expect(screenText(h.app, 70, 34).join('\n')).toContain('No matches');
+    type(h.app, KEYS.escape);
+    expect(h.app.instruments.picker).toBeNull();
+    expect(h.app.song.instruments[32]).toBe(before);
+    expect(h.player.stops).toBe(0);
+  });
+
+  it('shows a failed scan and allows retrying from the same picker', async () => {
+    const h = virtual();
+    await flush();
+    h.scan.mockRejectedValueOnce(new Error('Helper unavailable'));
+    type(h.app, 'r');
+    await flush();
+    expect(text(h)).toContain('Helper unavailable');
+    type(h.app, 'r');
+    await flush();
+    type(h.app, KEYS.down + KEYS.enter);
+    expect(text(h)).toContain('Second · VST3');
+  });
 
   it('offers plugin types after the built-in kinds, and makes one with its defaults', async () => {
     const h = harness({ plugins: await registry() });

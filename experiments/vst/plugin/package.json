@@ -1,0 +1,13 @@
+{
+  "name": "@termtrkr/plugin-vst",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "license": "GPL-3.0-or-later",
+  "trkr": {
+    "api": 2,
+    "main": "index.js",
+    "audio": "audio.js",
+    "contributes": { "instruments": ["virtual"] }
+  }
+}

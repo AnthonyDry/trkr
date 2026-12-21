@@ -102,9 +102,10 @@ export class EngineHost {
     }
   }
 
-  /** Renders blocks until the sink is full. Silence is written while stopped. */
-  pump(): void {
+  /** Return true if the block budget ran out before the sink filled. */
+  pump(maxBlocks = Infinity): boolean {
     while (this.sink.writable() >= BLOCK_FRAMES) {
+      if (maxBlocks-- <= 0) return true;
       const engine = this.engine;
       if (engine) {
         const n = engine.render(this.block, BLOCK_FRAMES);
@@ -121,6 +122,7 @@ export class EngineHost {
       this.sink.write(this.block, BLOCK_FRAMES);
       this.written += BLOCK_FRAMES;
     }
+    return false;
   }
 
   status(): EngineStatus {

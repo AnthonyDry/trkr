@@ -1,0 +1,15 @@
+[package]
+name = "trkr-plughost"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "GPL-3.0-or-later"
+
+[dependencies]
+clack-host = "0.2"
+clack-extensions = { version = "0.2", features = ["clack-host", "audio-ports", "note-ports", "params", "gui", "state"] }
+serde_json = "1"
+vst3-host = { version = "0.12", default-features = false }
+
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"

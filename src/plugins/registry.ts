@@ -2,7 +2,7 @@
 // its own PluginHost, which checks what it is given, so a malformed
 // contribution fails when the plugin loads, not when someone uses it.
 
-import { PLUGIN_API_VERSION, type InstrumentType, type PatternTool, type PluginHost, type ToolParam } from './api';
+import { PLUGIN_API_VERSION, type InstrumentSource, type InstrumentType, type PatternTool, type PluginHost, type ToolParam } from './api';
 import { PluginError } from './manifest';
 
 export interface RegisteredTool {
@@ -30,7 +30,7 @@ export class PluginRegistry {
 
   /** The instrument type a plugin instrument in a song plays, if that plugin registered it. */
   instrumentType(plugin: string, id: string): InstrumentType | undefined {
-    return this.instruments.find((i) => i.plugin === plugin && i.type.id === id)?.type;
+    return this.instruments.find((i) => i.plugin === plugin && (i.type.id === id || i.type.aliases?.includes(id)))?.type;
   }
 
   /** The host one plugin's `activate()` gets. `hasAudio`: its manifest names an audio module. */
@@ -40,7 +40,11 @@ export class PluginRegistry {
       registerInstrument: (type) => {
         checkInstrument(type, plugin);
         if (!hasAudio) throw new PluginError(`${plugin} registered the instrument ${type.id}, but its package.json names no "trkr.audio" module`);
-        if (this.instrumentType(plugin, type.id)) throw new PluginError(`${plugin} registered the instrument ${type.id} twice`);
+        const ids = new Set<string>();
+        for (const id of [type.id, ...(type.aliases ?? [])]) {
+          if (ids.has(id) || this.instrumentType(plugin, id)) throw new PluginError(`${plugin} registered the instrument ${id} twice`);
+          ids.add(id);
+        }
         this.instruments.push({ plugin, type });
       },
       registerPatternTool: (tool) => {
@@ -54,6 +58,23 @@ export class PluginRegistry {
   }
 }
 
+/** Check both the initial cache and the results of each rescan. */
+export function checkSources(entries: InstrumentSource[]): void {
+  if (!Array.isArray(entries)) throw new PluginError('Expected a list of instruments');
+  const ids = new Set<string>();
+  for (const entry of entries) {
+    if (!entry?.id || !entry.name || ids.has(entry.id) ||
+        [entry.id, entry.name, entry.vendor, entry.format].some((v) => typeof v !== 'string' || /\p{Cc}/u.test(v))) {
+      throw new PluginError('Invalid or duplicate instrument in catalog');
+    }
+    ids.add(entry.id);
+    if (entry.params !== undefined && !Array.isArray(entry.params)) throw new PluginError('Invalid parameter list');
+    for (const p of entry.params ?? []) {
+      if (paramProblem(p) || p.id === 'id') throw new PluginError('Invalid instrument parameter');
+    }
+  }
+}
+
 function checkInstrument(type: InstrumentType, plugin: string): void {
   const bad = (what: string) => new PluginError(`${plugin}: instrument ${typeof type?.id === 'string' ? type.id : '?'} ${what}`);
   if (typeof type !== 'object' || type === null) throw new PluginError(`${plugin}: registerInstrument needs an instrument object`);
@@ -61,6 +82,14 @@ function checkInstrument(type: InstrumentType, plugin: string): void {
   if (typeof type.name !== 'string' || !type.name) throw bad('needs a name');
   if ([...type.name].length > MAX_TYPE_NAME) throw bad(`has a name longer than ${MAX_TYPE_NAME} characters`);
   if (type.description !== undefined && typeof type.description !== 'string') throw bad('has a description that is not text');
+  if (type.aliases !== undefined && (!Array.isArray(type.aliases) || type.aliases.some((id) => typeof id !== 'string' || !id))) {
+    throw bad('needs a list of aliases');
+  }
+  if (type.catalog !== undefined) {
+    if (typeof type.catalog?.scan !== 'function') throw bad('needs a catalog scan function');
+    if (type.catalog.edit !== undefined && typeof type.catalog.edit !== 'function') throw bad('needs a callable editor');
+    checkSources(type.catalog.entries);
+  }
   if (type.params !== undefined && !Array.isArray(type.params)) throw bad('has params that are not a list');
   for (const param of type.params ?? []) {
     const problem = paramProblem(param);

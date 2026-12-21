@@ -12,9 +12,11 @@ import { applyPreset, isPresetName, presetIndex, PRESETS } from '../../core/pres
 import { builtInKits, DRUM_COUNT, FIRST_DRUM_NOTE, PAD_LABELS, type KitDefinition } from '../../engine/kits/registry';
 import { FX_NAMES, isSynth, type Envelope, type FxName, type Instrument, type PluginInstrument, type Sample, type Song, type SynthInstrument } from '../../core/song';
 import { shortPluginName } from '../../plugins/install';
+import type { InstrumentCatalog } from '../../plugins/api';
 import type { RegisteredInstrument } from '../../plugins/registry';
 import { defaultParams } from '../../plugins/run';
 import { boxColours, drawBox, type BoxRow } from '../box';
+import { InstrumentPicker } from '../instrument-picker';
 import { instrumentKey, pianoKeyLabel, pianoOffset } from '../keymap';
 import type { Key } from '../input';
 import type { Segment } from '../painter';
@@ -44,6 +46,7 @@ import {
 import type { PatternScreen } from './pattern';
 
 export type InstrumentsAction =
+  | { type: 'editor'; slot: number; edit: NonNullable<InstrumentCatalog['edit']> }
   | { type: 'command'; command: Command }
   | { type: 'preview'; slot: number; note: number }
   | { type: 'loadSample'; slot: number; path: string }
@@ -127,6 +130,7 @@ const PRESET_WIDTH = 'PRESET '.length + MAX_NAME + 4 + ' 0/0'.length;
 
 
 export class InstrumentsScreen {
+  picker: InstrumentPicker | null = null;
   /** Where the keys go: the slot list or the edit box. */
   area: InstrumentsArea = 'list';
   /**
@@ -158,7 +162,7 @@ export class InstrumentsScreen {
 
   /** The type a plugin instrument plays, or undefined while its plugin isn't loaded. */
   private pluginType(inst: PluginInstrument): RegisteredInstrument | undefined {
-    return this.pluginTypes.find((t) => t.plugin === inst.plugin && t.type.id === inst.instrument);
+    return this.pluginTypes.find((t) => t.plugin === inst.plugin && (t.type.id === inst.instrument || t.type.aliases?.includes(inst.instrument)));
   }
 
   /** What the TYPE row offers: the built-in kinds, then each plugin instrument type. */
@@ -170,7 +174,8 @@ export class InstrumentsScreen {
   private typeIndex(inst: Instrument | null): number {
     if (!inst) return -1;
     if (inst.kind !== 'plugin') return (INSTRUMENT_KINDS as readonly string[]).indexOf(inst.kind);
-    const at = this.pluginTypes.findIndex((t) => t.plugin === inst.plugin && t.type.id === inst.instrument);
+    const registered = this.pluginType(inst);
+    const at = registered ? this.pluginTypes.indexOf(registered) : -1;
     return at < 0 ? -1 : INSTRUMENT_KINDS.length + at;
   }
 
@@ -182,7 +187,13 @@ export class InstrumentsScreen {
   /** The SOUND grid: the kind's sliders, or a plugin type's params with volume and transpose. */
   private controlRows(inst: Instrument): [Control | null, Control | null][] {
     if (inst.kind !== 'plugin') return controlsFor(inst);
-    return pluginControlsFor(this.pluginType(inst)?.type.params ?? []);
+    const type = this.pluginType(inst)?.type;
+    const source = type?.catalog?.entries.find((entry) => entry.id === inst.params.id);
+    const rows = pluginControlsFor(type?.catalog?.edit ? [] : source?.params ?? type?.params ?? []);
+    const output = rows[0]?.[1];
+    if (type?.catalog && output) rows[0]![1] = { ...output, label: 'OUTPUT' };
+    if (type?.catalog?.edit) return rows.map(([, control]) => [control, null]);
+    return rows;
   }
 
   /** The EFFECTS tabs an instrument has: all of them on a synth, the ones with tails on a plugin. */
@@ -219,7 +230,7 @@ export class InstrumentsScreen {
       if (!this.pluginType(inst)) return [['inst', ['type', 'name']]];
       return [
         ['inst', ['type', 'name']],
-        ['sound', ids(this.controlRows(inst))],
+        ['sound', [...(this.pluginType(inst)?.type.catalog?.edit ? (inst.params.id ? ['editor', 'choose'] : ['choose']) : []), ...ids(this.controlRows(inst))]],
         ['fx', ['fxtab', ...ids(fxControlsFor(inst, this.shownFx(inst)))]],
       ];
     }
@@ -266,6 +277,19 @@ export class InstrumentsScreen {
   }
 
   handleKey(key: Key, act: (action: InstrumentsAction) => void): boolean {
+    if (this.picker) {
+      const picked = this.picker.handleKey(key);
+      if (!picked) return true;
+      this.picker = null;
+      const inst = this.instrument;
+      if (picked === 'close' || inst?.kind !== 'plugin' || inst.params.id === picked.id) return true;
+      const type = this.pluginType(inst)?.type;
+      const old = type?.catalog?.entries.find((entry) => entry.id === inst.params.id);
+      const automatic = inst.name === type?.name || inst.name === old?.name.slice(0, MAX_NAME).trimEnd();
+      const name = automatic ? picked.name.slice(0, MAX_NAME).trimEnd() : inst.name;
+      this.write(act, createPluginInstrument(inst.plugin, type?.id ?? inst.instrument, name, { ...(type?.catalog?.edit ? {} : defaultParams(picked)), id: picked.id }, inst));
+      return true;
+    }
     if (this.prompt !== null) return this.handlePrompt(key, act);
     const inst = this.instrument;
     const plain = !key.ctrl && !key.alt;
@@ -308,6 +332,18 @@ export class InstrumentsScreen {
       if (!editing) {
         this.area = 'edit';
         return true;
+      }
+      if (['type', 'choose', 'editor'].includes(this.focus) && inst?.kind === 'plugin') {
+        const type = this.pluginType(inst)?.type;
+        if (type?.catalog) {
+          act({ type: 'seal' });
+          if (this.focus === 'editor' && type.catalog.edit && inst.params.id) {
+            act({ type: 'editor', slot: this.slot, edit: type.catalog.edit });
+            return true;
+          }
+          this.picker = new InstrumentPicker(type.catalog, String(inst.params.id ?? ''), `${type.name.toUpperCase()} INSTRUMENT · ${hex2(this.slot)}`);
+          return true;
+        }
       }
       if (this.focus === 'sample' && inst?.kind === 'sample') {
         this.prompt = '';
@@ -547,6 +583,11 @@ export class InstrumentsScreen {
   // --- Drawing ---------------------------------------------------------------
 
   hints(): [string, string][] {
+    if (this.picker) return this.picker.hints();
+    if (this.lit === 'editor' || this.lit === 'choose') return [['Enter', this.lit === 'editor' ? 'open' : 'choose synth'], ['↑↓', 'setting'], ['Tab', 'effects']];
+    if (this.lit === 'type' && this.instrument?.kind === 'plugin' && this.pluginType(this.instrument)?.type.catalog) {
+      return [['←→', 'type'], ['Enter', 'choose synth'], ['Tab', 'sound']];
+    }
     if (this.prompt !== null) return [['Enter', 'load'], ['Esc', 'cancel']];
     if (this.area === 'list') {
       return [['Tab', 'edit'], ['↑↓', 'slot'], ['N', 'new'], ['Enter', 'edit'], [this.previewKeys(), 'audition']];
@@ -670,8 +711,24 @@ export class InstrumentsScreen {
         boxColours(false),
       ]);
     } else {
-      const about = type.type.description ? [{ segs: [[type.type.description.slice(0, inner), T.label, T.bg]] as Segment[] }] : [];
-      boxes.push([`SOUND · ${shortPluginName(inst.plugin)}`, [...this.soundRows(inst, inner, true, colour), ...about], lit('sound')]);
+      const catalog = type.type.catalog;
+      const source = catalog?.entries.find((entry) => entry.id === inst.params.id);
+      const focused = source?.params?.find((p) => this.lit === `param.${p.id}`);
+      const description = focused ? `${focused.name} · ${inst.params[focused.id] ?? focused.default}` : type.type.description;
+      const about = description ? [{ segs: [[description.slice(0, inner), T.label, T.bg]] as Segment[] }] : [];
+      const sound = this.soundRows(inst, inner, true, colour);
+      if (catalog) {
+        const label = source ? `${source.name} · ${source.format}${source.vendor ? ` · ${source.vendor}` : ''}` : inst.params.id ? `Not listed · ${inst.params.id}` : 'No synth selected';
+        if (catalog.edit) {
+          for (const [field, title] of [['choose', inst.params.id ? 'Change instrument' : 'Choose instrument'], ['editor', 'Open plugin editor']] as const) {
+            if (field === 'editor' && !inst.params.id) continue;
+            const active = this.lit === field;
+            sound.unshift({ segs: [[`${active ? '▸' : ' '} ${title}  ↵`, active ? T.bg : T.text, active ? T.accent : T.bg, true]] });
+          }
+        }
+        sound.unshift({ segs: [[label.slice(0, inner), source ? T.bright : T.amber, T.bg, true]] });
+      }
+      boxes.push([`SOUND · ${catalog ? type.type.name : shortPluginName(inst.plugin)}`, [...sound, ...about], lit('sound')]);
       boxes.push([BOX_TITLES.fx, this.fxRows(inst, colour), lit('fx')]);
     }
     this.stack(buf, x, top, width, room, boxes);
@@ -698,13 +755,14 @@ export class InstrumentsScreen {
       const on = slot === this.slot;
       const bg = on ? (this.area === 'list' ? T.sel : T.chip) : T.bg;
       if (inst) {
+        const type = inst.kind === 'plugin' ? this.pluginType(inst)?.type : undefined;
         rows.push({
           bg,
           segs: [
             [on ? '▸' : ' ', T.accent, bg, true],
             [hex2(slot), instrumentColour(slot), bg, true],
             [` ${inst.name.slice(0, MAX_NAME).padEnd(MAX_NAME)} `, on ? T.bright : T.text, bg],
-            [inst.kind, T.label, bg],
+            [type?.catalog ? type.name : inst.kind, T.label, bg],
           ],
         });
       } else {
@@ -819,7 +877,12 @@ export class InstrumentsScreen {
 
   /** The SOUND box: the kind's sliders, and the preview line (or the WAV path being typed). */
   private soundRows(inst: Instrument, width: number, preview: boolean, colour: string): BoxRow[] {
-    const rows: BoxRow[] = this.gridRows(this.controlRows(inst), inst, colour);
+    const controls = this.controlRows(inst);
+    // At minimum width a second column would hide OUTPUT and TRANSPOSE.
+    const pairs = inst.kind === 'plugin' && width < 54
+      ? controls.flatMap((pair) => pair.flatMap((c): [Control, null][] => c ? [[c, null]] : []))
+      : controls;
+    const rows = this.gridRows(pairs, inst, colour);
     if (this.prompt !== null) {
       rows.push({ segs: [['FILE     ', T.bright, T.bg, true], [this.prompt.slice(-(width - 10)), T.bright, T.bg], [' ', T.bg, T.bright]] });
     } else if (preview) {

@@ -81,6 +81,8 @@ function screenSection(screen: HelpScreen): Section {
           ['PgUp PgDn', '16 slots'],
           [`${pianoKeyLabel(0)} ${pianoKeyLabel(2)} ${pianoKeyLabel(4)}`, 'audition low, mid, high'],
           ['Enter', 'edit, audition'],
+          ['  on Virtual', 'Enter pick, Tab format, / find'],
+          ['  Virtual SOUND', 'Enter editor, close to apply'],
           ['  on PRESET', '←→ ready-made sounds'],
           ['  on fx chips', '←→ pick, Enter on/off'],
           ['N', 'new instrument'],
