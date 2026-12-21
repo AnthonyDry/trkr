@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/AnthonyDry/trkr/compare/v1.3.0...v1.4.0) (2026-12-21)
+
+
+### Features
+
+* **plugins:** list official plugins in plugin list ([a89e410](https://github.com/AnthonyDry/trkr/commit/a89e41068adf6fc9bfb270aaf67771cd7c5b3acf))
+
 ## [1.3.0](https://github.com/AnthonyDry/trkr/compare/v1.2.0...v1.3.0) (2026-12-21)
 
 
