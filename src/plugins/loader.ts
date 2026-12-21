@@ -28,6 +28,7 @@ export async function loadPlugins(dir: string, load: ImportModule = importModule
       continue;
     }
     // The sound doesn't depend on the main module, so songs still play if that fails.
+    for (const doc of manifest.docs) registry.guides.push({ plugin: name, name: doc.name });
     if (manifest.audio) registry.audio.push({ plugin: name, url: pathToFileURL(join(store.packageDir(name), manifest.audio)).href });
     // Rolls back whatever a failing plugin registered before it failed.
     const before = registry.tools.length;
@@ -51,6 +52,23 @@ export async function loadPlugins(dir: string, load: ImportModule = importModule
  * Just the audio modules of the installed plugins, from their manifests,
  * without running any plugin code: what `trkr play` and `trkr render` need.
  */
+/** An installed plugin's guide, with the path of its markdown file. */
+export interface InstalledGuide {
+  plugin: string;
+  name: string;
+  title: string;
+  path: string;
+}
+
+/** The guides the installed plugins ship, from their manifests, without running plugin code. */
+export async function pluginGuides(dir: string): Promise<InstalledGuide[]> {
+  const store = new PluginStore(dir);
+  const plugins = await store.list().catch(() => []);
+  return plugins.flatMap(({ name, manifest }) =>
+    (manifest?.docs ?? []).map((doc) => ({ plugin: name, name: doc.name, title: doc.title, path: join(store.packageDir(name), doc.file) })),
+  );
+}
+
 export async function pluginAudioEntries(dir: string): Promise<{ plugin: string; url: string }[]> {
   const store = new PluginStore(dir);
   const plugins = await store.list().catch(() => []);

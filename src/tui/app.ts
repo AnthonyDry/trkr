@@ -794,7 +794,7 @@ export class App implements ConfigHost, FileHost {
     this.drawStatusBar(new Painter(buf, buf.height - 1, T.text, T.bg), hints, chip);
     this.tools?.draw(buf);
     if (this.screenName === 'Instr') this.instruments.picker?.draw(buf);
-    if (this.helpOpen) drawHelp(buf, this.screenName);
+    if (this.helpOpen) drawHelp(buf, this.screenName, this.options.plugins?.guides);
   }
 
   private drawTabBar(p: Painter): void {

@@ -31,6 +31,7 @@ export function describeContributions(m: PluginManifest): string {
   const parts = [
     ...(m.instruments.length ? [`instruments: ${m.instruments.join(', ')}`] : []),
     ...(m.patternTools.length ? [`pattern tools: ${m.patternTools.join(', ')}`] : []),
+    ...(m.docs.length ? [`guides: ${m.docs.map((d) => d.name).join(', ')}`] : []),
   ];
   return parts.length ? parts.join('; ') : 'no contributions listed';
 }
@@ -76,6 +77,7 @@ export async function pluginCommand(args: string[], io: PluginIo, deps: PluginDe
       io.out(`Installing ${spec.spec}…`);
       const manifest = await store.add(spec);
       io.out(`Added ${manifest.name} ${manifest.version} (${describeContributions(manifest)})`);
+      for (const doc of manifest.docs) io.out(`Read the guide: trkr docs ${doc.name}`);
       return 0;
     }
     case 'remove': {

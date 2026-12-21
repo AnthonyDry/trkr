@@ -22,7 +22,8 @@
   "type": "module",
   "main": "dist/index.js",
   "files": [
-    "dist"
+    "dist",
+    "docs"
   ],
   "trkr": {
     "api": 1,
@@ -33,6 +34,13 @@
         "arpeggiate",
         "humanize",
         "reverse"
+      ],
+      "docs": [
+        {
+          "name": "tools",
+          "title": "Pattern tools: Euclid, Arpeggiate, Humanize and Reverse",
+          "file": "docs/tools.md"
+        }
       ]
     }
   },

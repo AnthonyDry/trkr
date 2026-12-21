@@ -20,8 +20,8 @@ folder is a private npm project whose dependencies are the plugins.
   `@termtrkr/plugin-api`, and tsconfig `paths` points that name here.
 - `paths.ts`: `pluginsDir()`: `$XDG_DATA_HOME/trkr/plugins`, or
   `%LOCALAPPDATA%\trkr\plugins` on Windows.
-- `manifest.ts`: `parseManifest()` reads the `"trkr"` field (`main` and
-  `audio` must stay inside the package) and refuses an API outside
+- `manifest.ts`: `parseManifest()` reads the `"trkr"` field (`main`,
+  `audio` and each `contributes.docs` file must stay inside the package) and refuses an API outside
   `MIN_PLUGIN_API`..`PLUGIN_API_VERSION`, saying which side to update. `PluginError` is
   what `main()` prints without a stack trace.
 - `install.ts`: `resolveSpec()` (`tools` -> `@termtrkr/plugin-tools`;
@@ -35,8 +35,11 @@ folder is a private npm project whose dependencies are the plugins.
   non-official package unless `--yes`.
 - `registry.ts`: `PluginRegistry`, what the loaded plugins registered.
   `hostFor(plugin, hasAudio)` checks each contribution as it is
-  registered; an instrument needs an `audio` module. `audio` lists the
+  registered; an instrument needs an `audio` module. `guides` lists the
+  plugins' guides for the help overlay (`drawHelp()`). `audio` lists the
   audio modules to load in the worker and for export.
+- `loader.ts`: `pluginGuides(dir)` lists the installed plugins' guides
+  from their manifests, for `trkr docs` (`Deps.pluginGuides`).
 - `loader.ts`: `loadPlugins(dir)` imports each plugin (by file URL) and
   calls `activate()`. A plugin that fails is rolled back and becomes a
   line in `errors`; it never stops trkr. Its audio module stays listed,

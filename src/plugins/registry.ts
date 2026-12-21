@@ -25,6 +25,8 @@ export class PluginRegistry {
   readonly instruments: RegisteredInstrument[] = [];
   /** The audio modules to load where sound is made (the worker, exports). */
   readonly audio: { plugin: string; url: string }[] = [];
+  /** The guides plugins ship, for the help overlay (`trkr docs <name>`). */
+  readonly guides: { plugin: string; name: string }[] = [];
   /** A line per plugin that failed to load, for the status bar. */
   readonly errors: string[] = [];
 
