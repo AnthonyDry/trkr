@@ -235,7 +235,7 @@ export type PluginSettings = Pick<
 export interface PluginInstrument extends PluginSettings {
   kind: 'plugin';
   name: string;
-  plugin: string; // npm package name, e.g. '@termtrkr/plugin-vst'
+  plugin: string; // npm package name, e.g. '@termtrkr/plugin-virtual'
   instrument: string; // the plugin's instrument type id
   params: Record<string, number | string>;
   state?: string; // opaque to trkr, e.g. base64

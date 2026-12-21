@@ -395,7 +395,7 @@ what to install. `trkr play` and `trkr render` load instrument plugins
 too.
 
 To write a plugin, see `plugins/AGENTS.md` in the repository.
-The experimental [Virtual instrument](experiments/vst/README.md) hosts
+The experimental [Virtual instrument](experiments/virtual/README.md) hosts
 VST3, CLAP and macOS Audio Unit synths with a locally built helper.
 On F2 choose **Virtual** on TYPE
 and press Enter to scan installed instruments. Search with /, filter by format with Tab,

@@ -139,6 +139,12 @@ export function parseSong(text: string): Song {
 
 /** Brings an older song up to the current version: version 1 gets empty tracks 5 and 6. */
 function upgrade(song: Song): Song {
+  // Early Virtual builds used a format-specific package name.
+  for (const inst of song.instruments) {
+    if (inst?.kind === 'plugin' && inst.plugin === '@termtrkr/plugin-vst' && (inst.instrument === 'virtual' || inst.instrument === 'clap')) {
+      inst.plugin = '@termtrkr/plugin-virtual';
+    }
+  }
   if (song.tracks.length === TRACK_COUNT) return { ...song, version: SONG_FORMAT_VERSION };
   const added = createEmptySong().tracks.slice(song.tracks.length);
   return {

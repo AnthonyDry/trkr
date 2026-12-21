@@ -15,7 +15,7 @@ const { positionals: [clap, destination], values: { vst3, au } } = parseArgs({
 
 const here = import.meta.dirname;
 const id = 'org.rust-audio.clack.polysynth';
-const instrument = { kind: 'plugin', name: 'PolySynth', plugin: '@termtrkr/plugin-vst', instrument: 'clap', params: { id } };
+const instrument = { kind: 'plugin', name: 'PolySynth', plugin: '@termtrkr/plugin-virtual', instrument: 'clap', params: { id } };
 const tracks = Array.from({ length: 6 }, () => ({ name: '', volume: 48, pan: 0, mute: false, solo: false }));
 const rows = [69, 81, -1].map((key) => tracks.map((_, track) => ({
   note: track === 0 ? key : null, inst: track === 0 && key >= 0 ? 1 : null, vol: null, fx: null,
@@ -87,7 +87,7 @@ try {
     env[field] = value;
     const stderr = cli('render', input, output);
     assert.match(stderr, warning);
-    assert.equal(stderr.split('Plugin @termtrkr/plugin-vst stopped').length, 2, stderr);
+    assert.equal(stderr.split('Plugin @termtrkr/plugin-virtual stopped').length, 2, stderr);
     assert(readFileSync(output).subarray(44).every((byte) => byte === 0));
     env[field] = previous;
   }

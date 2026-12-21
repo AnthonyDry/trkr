@@ -11,7 +11,7 @@ export async function checkLive(song, env, fault) {
   const here = import.meta.dirname;
   const { port1, port2 } = new MessageChannel();
   const wake = new Int32Array(new SharedArrayBuffer(4));
-  const pluginAudio = [{ plugin: '@termtrkr/plugin-vst', url: pathToFileURL(join(here, 'plugin/audio.js')).href }];
+  const pluginAudio = [{ plugin: '@termtrkr/plugin-virtual', url: pathToFileURL(join(here, 'plugin/audio.js')).href }];
   if (fault) {
     const binary = process.platform === 'win32' ? 'fault.exe' : 'fault';
     env = { ...env, TRKR_FAULT: fault, TRKR_PLUGHOST: join(here, 'target/debug/examples', binary) };
