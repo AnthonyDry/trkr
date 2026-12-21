@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.3.0](https://github.com/AnthonyDry/trkr/compare/v1.2.0...v1.3.0) (2026-12-21)
+
+
+### Features
+
+* **plugins:** hear AU edits while the editor is open ([5ecf978](https://github.com/AnthonyDry/trkr/commit/5ecf9782bd78ad5721b9a0429281fb5e83bba5d9))
+* **plugins:** host CLAP, VST3 and AU synths ([582de6b](https://github.com/AnthonyDry/trkr/commit/582de6b2ee1282599118e9d66891ed354454f4d1))
+* **plugins:** let plugins add instruments ([718ff7b](https://github.com/AnthonyDry/trkr/commit/718ff7bdd59e32675a9ce4a5916172a9eb0d7c27))
+* **plugins:** let plugins ship guides ([1914339](https://github.com/AnthonyDry/trkr/commit/1914339a39709fbc54772ada7ae139deb5cd5b17))
+* **virtual:** publish with prebuilt helpers ([944268f](https://github.com/AnthonyDry/trkr/commit/944268ff4db7cf0aa37e14bc9e50141807b5c022))
+
 ## [1.2.0](https://github.com/AnthonyDry/trkr/compare/v1.1.0...v1.2.0) (2026-12-20)
 
 
