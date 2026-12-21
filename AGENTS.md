@@ -259,7 +259,13 @@ Releases are automatic from Conventional Commits (`.github/workflows/release.yml
    then tags `vx.y.z` and creates the GitHub release.
 3. The `publish` job runs `npm publish` for each released package with
    npm trusted publishing (OIDC, no stored token, with provenance), then
-   runs a new termtrkr with `npx` to check it installs.
+   runs a new termtrkr with `npx` to check it installs. The virtual
+   plugin has its own jobs (`helpers`, then `publish-virtual`; helpers for
+   Apple Silicon macOS, Linux x64 and Windows x64, no Intel Macs), so a
+   helper build that fails or never gets a runner holds up nothing else.
+   If its release didn't reach npm, the user reruns just that part:
+   Actions > Release > Run workflow, with "Publish
+   @termtrkr/plugin-virtual" ticked. It skips a version npm already has.
 
 The npm package is `termtrkr`, "terminal tracker" (npm refused `trkr`
 as too close to an existing name). Its one bin is still `trkr`, which is

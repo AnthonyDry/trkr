@@ -32,6 +32,10 @@ describe('helperPath', () => {
     expect(helperPath({ env: {}, platform: 'linux', arch: 'x64', dir, exists })).toBe(helperFile('linux', 'x64', dir));
   });
 
+  it('says Intel Macs need their own helper', () => {
+    expect(() => helperPath({ env: {}, platform: 'darwin', arch: 'x64', dir })).toThrow(/needs an Apple Silicon Mac/);
+  });
+
   it('says what to do when there is no helper for the platform', () => {
     expect(() => helperPath({ env: {}, platform: 'freebsd', arch: 'riscv64', dir })).toThrow(
       'Virtual has no helper for freebsd-riscv64. Build one and set TRKR_PLUGHOST (see trkr docs virtual).',
@@ -62,13 +66,13 @@ describe('the package', () => {
     const build = readFileSync(join(root, 'scripts', 'build-helper.js'), 'utf8');
     const platforms: Record<string, string> = {
       'darwin-arm64': 'aarch64-apple-darwin',
-      'darwin-x64': 'x86_64-apple-darwin',
       'linux-x64': 'x86_64-unknown-linux-gnu',
       'win32-x64': 'x86_64-pc-windows-msvc',
     };
     expect(HELPER_TARGETS).toEqual(Object.keys(platforms));
+    const built = [...release.matchAll(/targets: (.+?) \}/g)].flatMap((m) => m[1]!.split(' '));
+    expect(built.sort()).toEqual(Object.values(platforms).sort());
     for (const target of Object.values(platforms)) {
-      expect(release).toContain(`target: ${target}`);
       expect(build).toContain(`'${target}'`);
     }
   });
