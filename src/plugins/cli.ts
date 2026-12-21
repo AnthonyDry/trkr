@@ -3,10 +3,10 @@
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { PluginError, type PluginManifest } from './manifest';
-import { npmRunner, PluginStore, resolveSpec, type NpmRunner } from './install';
+import { npmRunner, OFFICIAL_PLUGINS, officialPackage, PluginStore, resolveSpec, type InstalledPlugin, type NpmRunner } from './install';
 import { pluginsDir } from './paths';
 
-export const PLUGIN_USAGE = `  trkr plugin list                    list installed plugins
+export const PLUGIN_USAGE = `  trkr plugin list                    list official plugins and installed ones
   trkr plugin add <name> [--yes]      install a plugin: a short name (tools),
                                       an npm package, a folder or a .tgz
   trkr plugin remove <name>           uninstall a plugin
@@ -36,6 +36,35 @@ export function describeContributions(m: PluginManifest): string {
   return parts.length ? parts.join('; ') : 'no contributions listed';
 }
 
+/**
+ * What `trkr plugin list` prints: every official plugin, installed or not
+ * (with the command to add it), then any other installed plugins.
+ */
+export function listPlugins(plugins: readonly InstalledPlugin[]): string[] {
+  const describe = (p: InstalledPlugin) => (p.manifest ? describeContributions(p.manifest) : `can't load: ${p.error}`);
+  const version = (p: InstalledPlugin | undefined) => (p ? (p.manifest?.version ?? '?') : 'not installed');
+  const width = Math.max(...OFFICIAL_PLUGINS.map((o) => o.short.length));
+  const lines = ['Official plugins:'];
+  const rows = OFFICIAL_PLUGINS.map((o) => {
+    const installed = plugins.find((p) => p.name === officialPackage(o.short));
+    return { o, installed, status: installed ? `installed ${version(installed)}` : 'not installed' };
+  });
+  const statusWidth = Math.max(...rows.map((r) => r.status.length));
+  for (const { o, installed, status } of rows) {
+    const what = installed ? describe(installed) : `${o.summary} · trkr plugin add ${o.short}`;
+    lines.push(`  ${o.short.padEnd(width)}  ${status.padEnd(statusWidth)}  ${what}`);
+  }
+  const official = new Set(OFFICIAL_PLUGINS.map((o) => officialPackage(o.short)));
+  const others = plugins.filter((p) => !official.has(p.name));
+  if (others.length) {
+    lines.push('', 'Other plugins:');
+    for (const p of others) lines.push(`  ${p.name} ${p.manifest ? p.manifest.version + '  ' : ''}${describe(p)}`);
+  }
+  if (!plugins.length) lines.push('', 'No plugins installed. Add one with: trkr plugin add <name>');
+  lines.push('');
+  return lines;
+}
+
 /** Runs a plugin subcommand and returns the exit code. */
 export async function pluginCommand(args: string[], io: PluginIo, deps: PluginDeps = {}): Promise<number> {
   let parsed;
@@ -55,11 +84,7 @@ export async function pluginCommand(args: string[], io: PluginIo, deps: PluginDe
     case undefined:
     case 'list': {
       const plugins = await store.list();
-      if (plugins.length === 0) io.out('No plugins installed. Try: trkr plugin add tools');
-      for (const p of plugins) {
-        if (p.manifest) io.out(`${p.name} ${p.manifest.version}  ${describeContributions(p.manifest)}`);
-        else io.out(`${p.name}  (can't load: ${p.error})`);
-      }
+      for (const line of listPlugins(plugins)) io.out(line);
       io.out(`Folder: ${store.dir}`);
       return 0;
     }

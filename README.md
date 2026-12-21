@@ -353,7 +353,7 @@ small. They are npm packages, installed into trkr's own folder:
 ```sh
 trkr plugin add tools            # an official plugin, by its short name
 trkr plugin add ./my-plugin      # a folder or .tgz, while writing one
-trkr plugin list                 # what is installed, and what it adds
+trkr plugin list                 # official plugins, installed or not, and what each adds
 trkr plugin remove tools
 trkr plugin update               # update every plugin
 ```
@@ -408,7 +408,8 @@ trkr docs virtual                # the guide
 ```
 
 Virtual plays the synths you already have: VST3 and CLAP on macOS,
-Linux and Windows, and Audio Units on macOS. It is experimental. On
+Linux and Windows, and Audio Units on macOS (Apple Silicon Macs, x64
+Linux and Windows). It is experimental. On
 Instr, set TYPE to **Virtual** and press Enter to pick a synth (/
 searches, Tab filters by format, R rescans). On macOS, Enter on **Open
 plugin editor** in SOUND opens the synth's own window; with an Audio

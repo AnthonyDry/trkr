@@ -14,6 +14,26 @@ const OFFICIAL_PREFIX = `${OFFICIAL_SCOPE}plugin-`;
 /** Third-party plugins without a scope use this prefix, so a bare word can mean an official plugin. */
 export const THIRD_PARTY_PREFIX = 'trkr-plugin-';
 
+/** An official plugin, listed by `trkr plugin list` whether it is installed or not. */
+export interface OfficialPlugin {
+  /** What to type after `trkr plugin add`. */
+  short: string;
+  summary: string;
+}
+
+/**
+ * The official plugins this trkr knows about, so `trkr plugin list` can
+ * offer the ones not installed yet. Each is plugins/<short> in the repo,
+ * published as @termtrkr/plugin-<short>; test/package.test.ts checks the
+ * two lists match. A newer one still installs by name.
+ */
+export const OFFICIAL_PLUGINS: readonly OfficialPlugin[] = [
+  { short: 'tools', summary: 'pattern tools: Euclid, Arpeggiate, Humanize and Reverse' },
+  { short: 'virtual', summary: 'Virtual instruments: play your VST3, CLAP and AU synths' },
+];
+
+export const officialPackage = (short: string) => `${OFFICIAL_PREFIX}${short}`;
+
 /** What to type after `trkr plugin add`: `tools` for `@termtrkr/plugin-tools`, the full name otherwise. */
 export function shortPluginName(name: string): string {
   return name.startsWith(OFFICIAL_PREFIX) ? name.slice(OFFICIAL_PREFIX.length) : name;
@@ -190,7 +210,9 @@ export class PluginStore {
     const result = await this.npm(this.args(args));
     if (result.code !== 0) {
       const tail = result.output.trim().split('\n').slice(-12).join('\n');
-      throw new PluginError(`npm could not ${what}${tail ? `:\n${tail}` : ''}`);
+      // A mistyped short name reaches npm as an official package that doesn't exist.
+      const known = /\bE404\b|404 Not Found/.test(result.output) ? `\nOfficial plugins: ${OFFICIAL_PLUGINS.map((p) => p.short).join(', ')}` : '';
+      throw new PluginError(`npm could not ${what}${tail ? `:\n${tail}` : ''}${known}`);
     }
   }
 

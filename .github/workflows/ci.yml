@@ -59,7 +59,8 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/data" LOCALAPPDATA="$RUNNER_TEMP/data"
           cd "$RUNNER_TEMP"
           npx --yes --package "$tarball" trkr plugin add "$plugin"
-          npx --yes --package "$tarball" trkr plugin list | grep -q "pattern tools: euclid"
+          npx --yes --package "$tarball" trkr plugin list | grep -q "tools *installed .*pattern tools: euclid"
+          npx --yes --package "$tarball" trkr plugin list | grep -q "virtual *not installed"
           npx --yes --package "$tarball" trkr docs tools | grep -q "# Pattern tools"
           npx --yes --package "$tarball" trkr plugin remove tools
           npx --yes --package "$tarball" trkr plugin list | grep -q "No plugins installed"
