@@ -5,8 +5,8 @@ import { accessSync, chmodSync, constants, existsSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import process from 'node:process';
 
-/** The platforms the release workflow builds a helper for. */
-export const HELPER_TARGETS = ['darwin-arm64', 'darwin-x64', 'linux-x64', 'win32-x64'];
+/** The platforms the release workflow builds a helper for. Not Intel Macs. */
+export const HELPER_TARGETS = ['darwin-arm64', 'linux-x64', 'win32-x64'];
 
 const packageDir = join(import.meta.dirname, '..');
 
@@ -26,6 +26,9 @@ export function helperPath({ env = process.env, platform = process.platform, arc
   }
   const file = helperFile(platform, arch, dir);
   if (!exists(file)) {
+    if (platform === 'darwin' && arch === 'x64') {
+      throw new Error('Virtual needs an Apple Silicon Mac. On an Intel Mac, build the helper and set TRKR_PLUGHOST (see trkr docs virtual).');
+    }
     throw new Error(`Virtual has no helper for ${platform}-${arch}. Build one and set TRKR_PLUGHOST (see trkr docs virtual).`);
   }
   if (platform !== 'win32') executable(file);

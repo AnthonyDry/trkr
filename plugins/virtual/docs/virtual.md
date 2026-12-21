@@ -1,7 +1,8 @@
 # Virtual instruments: play VST3, CLAP and AU synths
 
 Virtual lets trkr play the synths you already have: VST3 and CLAP on
-macOS, Linux and Windows, and Audio Units (AU) on macOS. A Virtual
+macOS, Linux and Windows, and Audio Units (AU) on macOS. It needs an
+Apple Silicon Mac, 64-bit Linux (x64) or 64-bit Windows (x64). A Virtual
 instrument works like any other instrument. You play it from the
 pattern, it gets the volume column, transpose and the chorus, delay and
 reverb sends, and it exports exactly as you hear it.
@@ -88,8 +89,9 @@ saved sound untouched. Synths that load sample libraries need those too.
 
 ## When something goes wrong
 
-- **"Virtual has no helper for ..."**: there is no prebuilt helper for
-  your system. Build one (see the plugin's README in the repository)
+- **"Virtual has no helper for ..."** or **"Virtual needs an Apple
+  Silicon Mac"**: there is no prebuilt helper for your system, such as
+  an Intel Mac. Build one (see the plugin's README in the repository)
   and set `TRKR_PLUGHOST` to its full path.
 - **A synth is missing from the picker**: press R to scan again. trkr
   plays synths with a stereo or mono output and note input only. Audio

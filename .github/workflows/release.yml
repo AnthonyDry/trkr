@@ -7,6 +7,14 @@ name: Release
 on:
   push:
     branches: [main]
+  # By hand, to publish the Virtual plugin at the version on main when its
+  # release didn't reach npm (Actions > Release > Run workflow).
+  workflow_dispatch:
+    inputs:
+      virtual:
+        description: Publish @termtrkr/plugin-virtual at the version on main
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -14,6 +22,7 @@ permissions:
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     outputs:
       any: ${{ steps.rp.outputs.releases_created }}
@@ -34,18 +43,20 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   # The virtual plugin carries trkr-plughost, a native program, built here
-  # for each platform. The publish job puts all of them in the package.
+  # for each platform and published in one package. It has jobs of its
+  # own, so a slow or failed helper build never holds up the others.
   helpers:
     needs: release-please
-    if: needs.release-please.outputs.virtual == 'true'
+    if: ${{ !cancelled() && (needs.release-please.outputs.virtual == 'true' || inputs.virtual) }}
+    timeout-minutes: 30
     strategy:
       matrix:
         include:
-          - { os: macos-latest, target: aarch64-apple-darwin }
-          - { os: macos-latest, target: x86_64-apple-darwin }
+          # Apple Silicon only: Intel Macs aren't supported.
+          - { os: macos-latest, targets: aarch64-apple-darwin }
           # The oldest supported runner, so the helper needs an older glibc.
-          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: ubuntu-22.04, targets: x86_64-unknown-linux-gnu }
+          - { os: windows-latest, targets: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -57,18 +68,58 @@ jobs:
       - name: Install the XCB headers
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -yq libxcb1-dev
-      - run: rustup target add ${{ matrix.target }}
-      - run: node plugins/virtual/scripts/build-helper.js --target ${{ matrix.target }}
+      - name: Build the helpers
+        shell: bash
+        run: |
+          for target in ${{ matrix.targets }}; do
+            rustup target add "$target"
+            node plugins/virtual/scripts/build-helper.js --target "$target"
+          done
       - uses: actions/upload-artifact@v7
         with:
-          name: helper-${{ matrix.target }}
+          name: helpers-${{ matrix.os }}
           path: plugins/virtual/bin
           if-no-files-found: error
 
-  publish:
+  publish-virtual:
     needs: [release-please, helpers]
-    # Runs when helpers is skipped (no virtual release), not when it failed.
-    if: always() && needs.release-please.outputs.any == 'true' && needs.helpers.result != 'failure' && needs.helpers.result != 'cancelled'
+    if: ${{ !cancelled() && needs.helpers.result == 'success' }}
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: npm install -g npm@11
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: helpers-*
+          path: plugins/virtual/bin
+          merge-multiple: true
+      # Artifacts lose the executable bit; check every platform is there.
+      - run: |
+          chmod +x plugins/virtual/bin/*/trkr-plughost
+          node plugins/virtual/scripts/check-helpers.js
+      # A manual run may come after a publish that did work: skip a
+      # version npm already has instead of failing on it.
+      - name: Publish @termtrkr/plugin-virtual
+        shell: bash
+        run: |
+          version=$(node -p "require('./plugins/virtual/package.json').version")
+          if npm view "@termtrkr/plugin-virtual@$version" version >/dev/null 2>&1; then
+            echo "@termtrkr/plugin-virtual@$version is already on npm"
+          else
+            npm publish --workspace plugins/virtual
+          fi
+
+  publish:
+    needs: release-please
+    if: needs.release-please.outputs.any == 'true'
     runs-on: ubuntu-latest
     environment: npm
     permissions:
@@ -98,19 +149,6 @@ jobs:
         run: npm publish --workspace plugins/api
       - if: needs.release-please.outputs.tools == 'true'
         run: npm publish --workspace plugins/tools
-      - if: needs.release-please.outputs.virtual == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          pattern: helper-*
-          path: plugins/virtual/bin
-          merge-multiple: true
-      # Artifacts lose the executable bit; check every platform is there.
-      - if: needs.release-please.outputs.virtual == 'true'
-        run: |
-          chmod +x plugins/virtual/bin/*/trkr-plughost
-          node plugins/virtual/scripts/check-helpers.js
-      - if: needs.release-please.outputs.virtual == 'true'
-        run: npm publish --workspace plugins/virtual
 
       - name: Run the published package with npx
         if: needs.release-please.outputs.created == 'true'
